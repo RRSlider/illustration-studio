@@ -7,7 +7,7 @@ mkdir -p "$base/optimizer-app" "$menu"
 if [ ! -x "$base/env/bin/python" ]; then python3 -m venv "$base/env"; fi
 "$base/env/bin/python" -m pip install 'PySide6==6.12.1' numpy pillow onnxruntime
 "$base/env/bin/python" vision.py
-cp desktop.py gallery_sources.py optimizer.py postcheck.py projects.py studio.py tagger.py train_project.py vision.py index.html projects.js studio-icon.svg "$base/optimizer-app/"
+cp desktop.py batch.py hardware.py gallery_sources.py optimizer.py postcheck.py projects.py studio.py tagger.py train_project.py vision.py index.html projects.js studio-icon.svg "$base/optimizer-app/"
 extra=
 if [ "${1:-}" = "--local-cpu" ]; then extra=--local-cpu; fi
 cat >"$menu/illustration-studio.desktop" <<ENTRY

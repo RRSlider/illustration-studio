@@ -1,0 +1,143 @@
+import tempfile, unittest
+from pathlib import Path
+from unittest.mock import patch
+import batch, gallery_sources as g, studio, postcheck
+
+LINK = "https://e-hentai.org/g/42/0123456789/"
+TAGS = [
+    "female:blond hair",
+    "location:beach",
+    "female:gloves",
+    "artist:sky",
+    "language:english",
+    "other:unrecognized",
+]
+META = dict(count=2, tags=TAGS, title="Two pages")
+PRED = dict(raw={"blonde_hair": 0.9, "beach": 0.52, "sky": 0.99}, preview="YQ==")
+
+
+class Matching(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for m in [
+            patch.object(postcheck, "dbfile", Path(folder.name) / "fixture.db"),
+            patch.object(batch, "THUMBS", {}),
+            patch.object(
+                batch,
+                "vocabulary",
+                return_value={"blonde_hair", "beach", "gloves", "sky"},
+            ),
+            patch.object(batch.gallery, "lookup", return_value=META),
+        ]:
+            m.start()
+            self.addCleanup(m.stop)
+        batch.load()
+        self.src = batch.page_info(batch.source(LINK))
+
+    def call(self, op, **args):
+        return studio.action(dict(action="page" + op, **args))
+
+    def test_no_guess_as_lesson(self):
+        batch.page_record(self.src, 1, "a", PRED)
+        row = self.call("List")["rows"][0]
+        self.assertEqual(
+            [x["state"] for x in row["matches"]], ["match", "review", "weak"]
+        )
+        self.assertIn("artist:sky", row["unsupported"])
+        self.assertIsNone(row["matches"][2]["score"])
+        self.assertEqual(
+            self.call("List", query="blonde hair,beach", cut=50)["total"], 0
+        )
+        self.assertEqual(
+            self.call("List", filter="positive", query="beach")["total"], 0
+        )
+        self.assertEqual(self.call("List", filter="review")["total"], 1)
+        self.assertNotIn("preview", self.call("Export")["rows"][0])
+        with postcheck.database() as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0], 0
+            )
+
+    def test_corrections_and_votes(self):
+        postcheck.check(2, "another", {"beach": 0.2}, {"beach"}, True)
+        batch.page_record(self.src, 1, "a", PRED)
+        self.assertGreater(
+            next(
+                x["score"]
+                for x in self.call("List")["rows"][0]["matches"]
+                if x["tag"] == "beach"
+            ),
+            0.52,
+        )
+        for n in (1, 2):
+            batch.page_record(self.src, n, "a", PRED)
+        args = dict(gid=42, page=1, digest="a", label="female:blond hair")
+        self.call("Vote", **args, vote="no")
+        batch.page_record(self.src, 1, "a", PRED)
+        self.assertEqual(self.call("List", filter="rejected")["total"], 1)
+        self.assertEqual(self.call("List", filter="match", query="blond")["total"], 1)
+        self.call("Vote", **args, vote="yes")
+        self.assertEqual(self.call("Export", filter="confirmed")["total"], 1)
+        self.call("Vote", **args, vote="auto")
+        self.assertEqual(self.call("List", filter="confirmed")["total"], 0)
+        batch.page_record(self.src, 1, "b", PRED)
+        with self.assertRaises(ValueError):
+            self.call("Vote", **args, vote="yes")
+
+    def test_new_watch_match_and_resume(self):
+        rule = g.watch_action(
+            dict(
+                action="watchAdd",
+                words="Sample",
+                depth=1,
+                hours=1,
+                mode="notify",
+                images=1,
+            )
+        )["rules"][0]
+        with patch.object(
+            g,
+            "search_titles",
+            side_effect=[
+                {1: ("https://e-hentai.org/g/1/0123456789/", "Sample")},
+                {42: (LINK, "Sample two")},
+            ],
+        ):
+            self.assertEqual(g.search_due(), 0)
+            g.watch_action(dict(action="watchMode", id=rule["id"], mode="match"))
+            g.watch_action(dict(action="watchNow", id=rule["id"]))
+            self.assertEqual(g.search_due(), 1)
+        g.dispatch_watch(studio)
+        g.dispatch_watch(studio)
+        self.assertEqual(len(self.call("State")["jobs"]), 1)
+        self.call("Job", gid=42, command="paused")
+        self.assertFalse(batch.page_step(studio))
+        self.call("Job", gid=42, command="queued")
+        with patch.object(batch.hardware, "hold", return_value=""), patch.object(
+            g, "scan_index"
+        ), patch.object(batch, "retrieve", return_value=(b"a", set())), patch.object(
+            batch.tagger, "analyze_bytes", return_value=PRED
+        ):
+            self.assertTrue(batch.page_step(studio))
+            self.assertTrue(batch.page_step(studio))
+            self.assertFalse(batch.page_step(studio))
+        self.assertEqual(self.call("State")["jobs"][0]["state"], "complete")
+        self.assertEqual(self.call("List")["total"], 2)
+        self.call("Job", command="remove", gid=42)
+        self.assertEqual(self.call("State")["galleries"], [])
+
+    def test_batch_duplicate_pixels_keep_each_page(self):
+        s = batch.create(dict(links=LINK, pages=1, mode="dataset"))
+        with patch.object(
+            g, "scan_index", return_value=dict(numbers=[1, 2])
+        ), patch.object(batch, "retrieve", return_value=(b"x", set())), patch.object(
+            batch.tagger, "analyze_bytes", return_value=PRED
+        ):
+            while not s["finished"]:
+                batch.step(s, {})
+        self.assertEqual(self.call("List")["total"], 2)
+        self.assertEqual(s["duplicates"], 1)
+        self.assertIn("galleryMatches", s["recent"][0])
+        batch.action(studio, dict(action="batchClear"))
+        self.assertEqual(self.call("List")["total"], 2)

@@ -1,0 +1,66 @@
+<div id="workbench" hidden>
+<details class="box" id="refPane" open><summary>Selected reference<small id="compactRef"></small></summary>
+<label id="artistGroup" hidden>Comparison set<select id="artistFilter"></select><small>Filters visual scores and aggregate tag frequencies for linked images only. All originals remain available for editing and assignment.</small></label>
+<div class="row"><button id="pick">Add images</button><button id="folder">Add folder</button><button id="cancelImport" disabled>Stop import</button><button id="remove">Remove selected</button><button id="clear">Clear set</button></div>
+<input type="file" style="display:none" id="files" multiple accept="image/png,image/jpeg,image/webp"><input type="file" style="display:none" id="folders" webkitdirectory multiple>
+<p id="refcount" role="status">Drop PNG, JPEG or WebP files here.</p>
+<div class="row"><button id="prev">←</button><button id="next">→</button><label style="flex:1">Region<select id="region"><option>Full image</option><option>Face</option><option>Eyes</option><option>Hair</option><option>Custom</option></select></label><button id="zoom">Show crops</button></div>
+<div class="pair" id="previewPair"><div><small>Reference</small><button id="pickVisual" aria-haspopup="dialog"><span id="pickTitle"></span> ▾</button><details><summary>Choose by filename</summary><label>Reference<select id="reference"></select></label></details><canvas width="420" height="480" id="left" aria-label="Reference crop area"></canvas><button id="clearLeft">Clear crop</button></div>
+<div class="compareOnly"><label>Generated image<select id="result"></select></label><canvas width="420" height="480" id="right" aria-label="Result crop area"></canvas><button id="clearRight">Clear crop</button></div></div><div class="compareOnly"><div class="row"><button id="facesFirst">Emphasize faces</button><button id="allFirst">Full frames only</button><button id="balance">Balanced</button></div><p id="match"></p><div id="metrics"></div>
+<details><summary>Scoring and reference sets</summary>
+<p>Change the relative importance of each region. Each marked reference contributes once per region. A result needs crops for every active reference region before it receives a complete score.</p>
+<div class="grid" id="regionWeights"></div>
+<p>Visual properties</p><div class="grid" id="metricWeights"></div>
+<p>Points compare image statistics to the median of the active set. A high score can reflect composition or color. Review the eyes, expression and contours visually.</p>
+<div class="row"><button id="saveRefs">Save reference measurements</button><button id="loadRefs">Open measurements</button><input style="display:none" type="file" id="refFile" accept=".json"></div>
+<small>Measurement files include no source images or filenames. Imported statistics support scoring only. Add originals again for visual review. Avoid loading the same set twice.</small></details></div></details>
+<div id="spaceReferences" role="tabpanel" aria-labelledby="refOpen" hidden>
+<section><h2>Reference library</h2><div class="row"><button data-jump="ehFinder">Search galleries</button><button data-jump="watchPanel">Watchlist</button><button data-jump="pageMatches">Page matches</button></div>
+<div class="row"><label style="flex:1">Active style project<input id="projectTitle" maxlength="80" value="My style" autocomplete="off"></label><button id="freshProject">New project ↗</button></div>
+<div class="row"><button id="saveStyle">Save style project</button><button id="loadStyle">Open style project</button><input id="styleFile" type="file" accept=".zip" hidden style="display:none"></div>
+<small id="styleState" role="status"></small>
+<details id="sources"><summary>Gallery links and API key</summary>
+<p>Each entry joins the active project. Gallery tags describe the collection. Studio measures the imported images separately. This does not update model weights.</p>
+<label>nhentai API key · optional for local folders<input type="password" id="galleryKey" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste a key here, never in chat"></label>
+<div class="row"><button id="forgetKey">Clear key</button><small id="keyState">This window only · never included in exports</small></div>
+<button data-jump="ehFinder">Search E-Hentai by title</button><label>E-Hentai or nhentai gallery links · one per line<textarea rows="3" id="sourceLinks" autocomplete="off" placeholder="https://nhentai.net/g/…/ or https://e-hentai.org/g/…/"></textarea></label>
+<label>nhentai pages per gallery<select id="pageCount"><option value="4">4 evenly spaced pages</option><option value="1">First page</option><option value="8">8 evenly spaced pages</option><option value="16">16 evenly spaced pages</option><option value="0">Metadata only</option></select></label>
+<small>Use sources you have permission to access. nhentai uses its API and image servers. E-Hentai links are scanned for public image pages. Choose a page, preview it, then use it as a reference. Only selected images enter the project. Add the link again to refresh an expired list. Images stay out of LoRA training unless you assign them.</small>
+<label><input type="checkbox" id="matchOnImport" checked> Automatically match E-Hentai tags to each public preview after indexing</label>
+<div class="row"><button id="joinSource" class="primary">Add to active project</button><button id="stopSource" disabled>Stop import</button></div>
+<section id="onlineDesk" hidden style="padding:14px;border:1px solid var(--accent);border-radius:10px">
+<h3>Browse online</h3><p>1. Choose a gallery and page. The count shows pages found online. When enabled, Page matches then analyzes previews in the background.</p><p>2. Preview the page. Previous and Next fetch neighboring images. If a preview times out, retry or attach local images.</p><p>3. Choose Use as reference to add the image to the Reference dropdown. Save style project keeps your selected files. Re-add links to browse again after reopening.</p><label>Gallery<select id="onlineGallery"></select></label><small id="onlineSummary" role="status"></small>
+<label>Gallery image<select id="onlinePage"></select></label><div class="row"><button id="onlinePrev">← Previous</button><button id="onlineShow">Preview page</button><button id="onlineNext">Next →</button><button id="onlineUse" class="primary" disabled>Use as reference</button></div>
+<p id="onlineNotice" role="status"></p><img hidden id="onlineImage" alt="Selected gallery page" style="max-width:100%;max-height:55vh;object-fit:contain"></section>
+<p id="sourceMsg" role="status"></p><div id="sourceList"></div>
+</details>
+<p>Add images or a folder. The same selection follows you into Tagger and LoRA. The optional analyzer sends a resized preview only to this computer. Draw matching boxes on the reference and result for each region. Full image is automatic. Reference scoring does not condition generation.</p>
+<details><summary>Advanced · import and display</summary>
+<p>Limits apply to new imports only. Lowering a limit never removes existing entries. Large folders may take several minutes.</p>
+<label>Reference limit<select id="limitMode"><option>All supported images</option><option>Custom limit</option></select></label>
+<label id="limitLabel" style="display:none">Maximum references<input type="number" min="1" step="1" value="500" id="limitCount"></label>
+<label><input type="checkbox" id="skipDuplicates" checked> Skip repeated files by name, size and modification time</label>
+<label><input type="checkbox" id="lockSize"> Keep canvas dimensions when changing framing</label>
+<button id="restoreLimits">Restore import defaults</button></details>
+<details id="libraryTools"><summary>Organize references and check duplicates</summary>
+<label>Collection for selected reference<input id="collection" list="collections" maxlength="80" placeholder="e.g. Face studies"></label><datalist id="collections"></datalist>
+<div class="row"><button id="findCollection">Browse collection</button><button id="reviewPairs">Review similar images</button><button hidden id="stopIndex">Stop</button></div>
+<label><input type="checkbox" id="reviewAll"> Include previously reviewed pairs</label>
+<small id="indexInfo" role="status">Local checks compare file contents and thumbnail patterns. Decisions never delete or reassign images.</small></details>
+<details id="remix"><summary>Build a prompt from two images</summary>
+<p>1. Add two originals using Add images or Browse online. Select each in Reference, then assign its role below. You can use the same scene with different characters.</p>
+<div class="pair"><div><button id="assignScene">Use selected reference as scene</button><p id="sceneFile">No scene yet</p></div><div><button id="assignPerson">Use selected reference as character</button><p id="personFile">No character yet</p></div></div>
+<p>2. Build an editable draft. The local tagger estimates visible details. This is a text prompt, so an exact pose or likeness is not guaranteed. The original generation prompt may be missing. No image is sent to a training job.</p>
+<div class="row"><button id="makeDraft" class="primary">Build draft</button><button id="resetMix">Clear pair</button></div>
+<p id="mixStatus" role="status"></p>
+<div id="editMix" hidden>
+<details id="embeddedInfo"><summary>Original prompt in scene file</summary><p id="embeddedText" style="white-space:pre-wrap;overflow-wrap:anywhere"></p></details>
+<label>Character image · appearance<textarea id="mixPerson" rows="2"></textarea></label>
+<label>Scene image · setting and expression<textarea id="mixScene" rows="2"></textarea></label>
+<label>Scene image · framing<textarea id="mixFrame" rows="2"></textarea></label>
+<label>Scene image · lighting<textarea id="mixLight" rows="2"></textarea></label>
+<p>3. Review the words. Add clothing, an action and anything missed. Check for conflicting tags. Blank framing or lighting fields preserve your current settings. Style, negative prompt, seed and model stay unchanged.</p>
+<label>New subject and setting<textarea readonly id="mixReview" rows="3"></textarea></label>
+<button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
+</div></details>
+</section></div>

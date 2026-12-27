@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import request, parse, error
 
+import hardware, projects
+
 desktop_mode = False
 HERE = Path(__file__).resolve().parent
 client = request.build_opener(request.ProxyHandler({}))
@@ -249,40 +251,34 @@ def worker(plans, managed=False, deadline=None):
         import tagger
 
         tagger.release()
+        project = state.get("project") if desktop_mode and not managed else None
         for n, p in enumerate(plans, 1):
             with lock:
                 state["msg"] = f"{n} / {len(plans)} · {p['label']}"
-            while (
-                state["paused"]
-                and not state["stop"]
-                and (not managed or time.time() < deadline)
-            ):
-                time.sleep(0.4)
-            if state["stop"]:
-                break
-            q = api("queue")
-            if q["queue_running"] or q["queue_pending"]:
-                raise ValueError("ComfyUI is busy. Wait for its queue to clear.")
-            if state["stop"]:
-                break
-            if state["paused"]:
-                while (
-                    state["paused"]
-                    and not state["stop"]
-                    and (not managed or time.time() < deadline)
-                ):
-                    time.sleep(0.4)
-                if state["stop"]:
-                    break
+            while not state["stop"] and (not managed or time.time() < deadline):
+                info, config, limits = hardware.current()
+                reason = hardware.hold(info, config, limits)
+                with lock:
+                    state["waiting"] = reason
+                if reason or state["paused"]:
+                    time.sleep(1)
+                    continue
                 q = api("queue")
                 if q["queue_running"] or q["queue_pending"]:
-                    raise ValueError("ComfyUI is busy.")
+                    raise ValueError("ComfyUI is busy. Wait for its queue to clear.")
+                if not state["paused"]:
+                    break
+            if state["stop"] or (managed and time.time() >= deadline):
+                break
             if managed:
                 if state["stop"] or time.time() >= deadline:
                     return
                 import optimizer
 
                 optimizer.guard()
+            if project:
+                # Never replay a possibly submitted job after a crash.
+                projects.batch(project, plans[n:])
             start = time.time()
             job = api("prompt", build(p))["prompt_id"]
             with lock:
@@ -307,6 +303,11 @@ def worker(plans, managed=False, deadline=None):
                 or "\\" in f["filename"]
             ):
                 raise ValueError("Unexpected output path. Check the ComfyUI gallery.")
+            if config["learn"]:
+                try:
+                    hardware.record(info.get("key"), job, h)
+                except OSError:
+                    pass  # A full stats directory must not discard the result.
             with lock:
                 state["items"].append(
                     dict(
@@ -331,6 +332,7 @@ def worker(plans, managed=False, deadline=None):
             state["msg"] = "Stopped · " + str(exc) + " Check the queue before retrying."
     finally:
         with lock:
+            state["waiting"] = ""
             if not managed:
                 state.update(busy=False, paused=False, stop=False, job=None)
 
@@ -338,9 +340,85 @@ def worker(plans, managed=False, deadline=None):
 inference = threading.Lock()
 
 
+def stable_request(d):
+    a = d["action"]
+    if (a in ("optPreview", "gapPlan", "gapStart") or d.get("adaptive") or
+            (a in ("watchAdd","watchMode") and d.get("mode") in ("study","dataset")) or
+            d.get("visualStudy") or d.get("styleFeatures") or d.get("quality") or
+            (a == "pageLearning" and d.get("mode") == "auto")):
+        raise ValueError("This option requires Studio Dev.")
+    return action(d)
+
+
 def action(d):
     a = d["action"]
-    if a in ("optState", "optVote", "optStart", "optResume", "optMeasure"):
+    if a in ("promptStatus", "promptSetup", "promptAnalyze", "promptStop"):
+        import tagger
+        return tagger.prompt_action(sys.modules[__name__], d)
+    if a in ("artistFind","artistPreview"):
+        import postcheck
+        return postcheck.artist_action(d)
+    if a == "characterFind":
+        import postcheck
+        return postcheck.character_find(d["query"])
+    if a in ("characterManifest", "characterFile"):
+        import postcheck
+        return postcheck.character_manifest(d) if a == "characterManifest" else postcheck.character_file(d)
+    if a == "learningDashboard":
+        import batch
+        return batch.dashboard()
+    if a in ("batchArchive","batchArchives","characterForget","artistImport"):
+        import batch
+        return batch.action(sys.modules[__name__],d)
+    if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
+        import batch
+        return batch.page_action(d)
+    if a == "gallerySearch":
+        import gallery_sources
+        return gallery_sources.search_once(d)
+    if a in ("watchMode","watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
+        import gallery_sources
+        return gallery_sources.watch_action(d)
+    if a in ("gapPlan", "gapStart", "batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
+        import batch
+        return batch.action(sys.modules[__name__], d)
+    if a == "taskState":
+        import batch
+        if type(d.get("suspended")) is bool:
+            (hardware.suspended.set if d["suspended"] else hardware.suspended.clear)()
+        if d.get("priority") in ("scans","galleries"):
+            hardware.priority = d["priority"]
+        info, cfg, limits = hardware.current()
+        if info.get("backend") not in ("cpu","offline"):
+            try:
+                gpu = api("system_stats")["devices"][0]
+                info["gpuFree"] = int(gpu["vram_free"]) >> 20
+            except (OSError, KeyError, IndexError, ValueError, TypeError):
+                pass
+        return dict(cpu=hardware.utilization(), info=info, wait=hardware.hold(info,cfg,limits),
+                    suspended=hardware.suspended.is_set(),priority=hardware.priority,
+                    batch=batch.action(sys.modules[__name__],dict(action="batchState")),
+                    pages=batch.page_action(dict(action="pageState"))["jobs"])
+    if a == "performance":
+        return hardware.report()
+    if a in ("benchmark", "configureHardware"):
+        with hardware.mutex:
+            if a == "benchmark":
+                if d.get("force") and state["busy"]:
+                    raise ValueError("Finish the current batch before benchmarking.")
+                return hardware.benchmark(api, bool(d.get("force")))
+            hardware.configure(d["config"])
+        import tagger
+        tagger.release()
+        return hardware.report()
+    if desktop_mode and a in ("unfinished", "discardBatch"):
+        with lock:
+            if state["busy"]:
+                raise ValueError("Wait for the current batch to finish.")
+            if a == "discardBatch":
+                projects.batch(d["project"], [])
+            return projects.batch(d["project"])
+    if a in ("optState", "optVote", "optStart", "optResume", "optMeasure", "optPreview"):
         import optimizer
 
         return optimizer.action(sys.modules[__name__], d)
@@ -348,6 +426,9 @@ def action(d):
         import gallery_sources
 
         return gallery_sources.action(d)
+    if a == "reviewUpload":
+        import postcheck
+        return postcheck.review_upload(d)
     if a in ("analyze", "postCheck", "calibrated", "forgetPost"):
         import tagger
 
@@ -364,13 +445,23 @@ def action(d):
             if a == "forgetPost":
                 return postcheck.forget(int(d["post"]))
             identify = bool(d.get("characters"))
-            prediction = tagger.analyze(d["pixels"], characters=identify)
+            profiles = {}
+            if identify and a == "calibrated":
+                with postcheck.database() as db:
+                    postcheck.profile_tables(db)
+                    profiles = postcheck.models(db)
+            prediction = tagger.analyze(d["pixels"], characters=identify,
+                                        **({"profile": True} if profiles else {}))
             raw = prediction["raw"] if identify else prediction
             if a == "calibrated":
                 with postcheck.database() as db:
                     return dict(
                         raw=raw,
-                        scores=postcheck.adjusted(db, raw),
+                        visualFeatures=prediction.get("visualFeatures") if identify else None,
+                        **postcheck.upload_scores(db, d["pixels"], raw),
+                        learned=postcheck.rank_profiles(
+                            postcheck.descriptor(prediction["profile"]), profiles
+                        ) if profiles else [],
                         characters=prediction["characters"] if identify else {},
                     )
             if identify:
@@ -393,6 +484,14 @@ def action(d):
         if a == "run":
             if state["busy"] or inference.locked():
                 raise ValueError("Session already active.")
+            if desktop_mode:
+                pid = projects.key(d["project"])
+                remaining = projects.batch(pid)
+                if remaining and (not d.get("recover") or remaining != plans):
+                    raise ValueError("Review or dismiss the unfinished batch in Hardware & performance first.")
+                if d.get("recover") and not remaining:
+                    raise ValueError("This batch was already cleared.")
+                projects.batch(pid, plans)
             state.update(
                 busy=True,
                 paused=False,
@@ -413,7 +512,7 @@ def action(d):
             if 0 <= count <= len(state["items"]) and (
                 not count or d.get("last") == state["items"][count - 1]["id"]
             ):
-                return {**state, "items": state["items"][count:], "after": count}
+                return {**state, "suspended":hardware.suspended.is_set(), "items": state["items"][count:], "after": count}
         return {**state, "items": list(state["items"])}
 
 
@@ -499,6 +598,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.rfile.read(n)
                 if len(data) != n:
                     raise ValueError("Incomplete transfer.")
+                if self.path.startswith(token + "projects/measure/"):
+                    raise ValueError("Visual profiles require Studio Dev.")
                 result = projects.dispatch(self.path[len(token + "projects/") :], data)
                 return self.send(
                     result,
@@ -520,7 +621,7 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers["Content-Length"])
             if not 1 <= n <= 1100000:
                 raise ValueError("Request too large.")
-            self.send(action(json.loads(self.rfile.read(n))))
+            self.send(stable_request(json.loads(self.rfile.read(n))))
         except Exception as exc:
             self.send(str(exc), code=400)
 
@@ -548,6 +649,8 @@ if __name__ == "__main__":
     if not args.no_browser:
         webbrowser.open(url)
     try:
+        import gallery_sources
+        threading.Thread(target=gallery_sources.watch_loop, args=(sys.modules[__name__], threading.Event()),daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         server.server_close()

@@ -2,7 +2,15 @@
 
 A desktop workspace for reference images, local tagging, ComfyUI generation, side-by-side comparisons and manga layouts. Prepare and validate a LoRA dataset here, then train with a separate GPU environment. Overnight optimization compares prompt and sampling changes. It leaves model weights untouched.
 
-**Experimental preview · v0.1.0-preview.2**
+## Stable workspace update
+
+[Download current stable source](https://github.com/RRSlider/illustration-studio/archive/refs/heads/main.zip). Close Studio before rerunning the installer. Stable keeps the original project directory and uses manual updates. The Preview 2 links below are for rollback.
+
+Start in Generate and expand the project dashboard. Choose Simple, Advanced or Expert, inspect the final prompt, and use Tasks to check background work or benchmark the device. Review holds comparisons and swipe feedback. Learning organizes tag corrections, character profiles and artist tag studies. Check captions and held-out examples in the LoRA guide before exporting. File → Back up project saves project assets without installed model weights, credentials or running jobs. Restore creates a separate copy.
+
+Visual style measurement, automatic gallery corrections, automated gap searches, adaptive prompt editing, Quality Lab and adaptive training remain exclusive to Studio Dev. Shared analysis modules include internal helpers for compatibility.
+
+**Previous release · v0.1.0-preview.2**
 
 [Download Preview 2](https://github.com/RRSlider/illustration-studio/releases/download/v0.1.0-preview.2/Illustration-Studio-Desktop-preview.2.zip) · [Release notes and checksums](https://github.com/RRSlider/illustration-studio/releases/tag/v0.1.0-preview.2) · [Restore a release](#restore-a-release)
 

@@ -1,5 +1,7 @@
 # Desktop edition
 
+Use Generate for prompts, References for images, Tagger for feedback, Learning for studies, LoRA for guided training, Manga for pages and Review for comparisons. Start with Simple mode. Back up a project from File before moving computers.
+
 **Optimize** runs persistent comparisons. **Swipe review** records preferences. **References** opens the searchable image picker, tagger and training tools. **Tools** opens gallery links, the two-image prompt builder, image tagger, LoRA preparation, GPU guide, display preferences and presets. Use **Start here** for step-by-step guides.
 
 After extracting the ZIP, run the installer once with 64-bit Python 3.12 and internet access. Setup installs PySide6 into an isolated environment. Setup also installs NumPy, Pillow and ONNX Runtime and downloads two verified face and eye detection models. The normal app opens in a dedicated Qt window with no terminal or browser tab.

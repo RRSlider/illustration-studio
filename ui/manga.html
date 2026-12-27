@@ -1,0 +1,73 @@
+<div id="mangaDesk" role="tabpanel" aria-labelledby="mangaSwitch" hidden>
+<div class="mgTop"><div><small id="mgLink"></small><h2>Manga Studio</h2></div>
+<div class="row"><button id="mgSave">Save chapter</button><button id="mgLoad">Open chapter</button><button id="mgProof">Spread preview</button><button id="mgExport" class="primary">Export pages</button></div></div>
+<input id="mgZip" type="file" accept=".zip" hidden style="display:none">
+<input id="mgImage" type="file" accept="image/png,image/jpeg,image/webp" hidden style="display:none">
+<div class="mgBody">
+<section class="mgLeft">
+<h3>Chapter</h3>
+<label>Title<input id="mgTitle" maxlength="100"></label>
+<div class="row" id="mgPages"></div>
+<div class="row"><button id="mgAdd">+ Page</button><button id="mgDuplicate">Duplicate</button><button id="mgDelete">Remove</button></div>
+<div class="row"><button id="mgEarlier">Move earlier</button><button id="mgLater">Move later</button></div>
+<label>Publication<select id="mgPublication"><option>Digital chapter</option><option>Doujinshi · A5</option><option>Doujinshi · B5</option></select></label>
+<div id="mgBooklet" hidden><label>Page role<select id="mgRole"><option>Story</option><option>Front cover</option><option>Back cover</option><option>Credits</option></select></label>
+<label>Extra inside margin · mm<input id="mgBinding" min="0" max="15" type="range"></label>
+<small id="mgPrintInfo"></small></div>
+<label>Reading direction<select id="mgDirection"><option>Right to left</option><option>Left to right</option></select></label>
+<label>Page format<select id="mgFormat"><option>Story page</option><option>4-koma · one strip</option><option>4-koma · two strips</option><option>Splash page</option></select></label>
+<label>Story preset<select id="mgGenre"><option>Slice of life</option><option>Psychological suspense</option><option>Action</option><option>Dialogue</option><option>Romance</option><option>Comedy</option><option>Quiet drama</option></select></label>
+<label>Panel layout<select id="mgLayout"></select></label>
+<p id="mgHint"></p>
+<details><summary>Page design</summary>
+<label>Finish<select id="mgInk"><option>Grayscale</option><option>Ink contrast</option><option>Color</option></select></label>
+<label>Margin<input type="range" id="mgMargin" min="0" max="88" step="2"></label>
+<label>Gutter<input type="range" id="mgGap" min="4" max="28"></label>
+<label>Frame weight<input type="range" id="mgLine" min="0" max="10"></label>
+<label><input type="checkbox" id="mgNumber"> Print page numbers</label>
+<label>Page width<select id="mgSize"><option>1200</option><option>2400</option><option>3600</option></select></label>
+</details>
+<details><summary>Cast and continuity</summary>
+<small>One character per line. Name | appearance, outfit, distinctive details</small>
+<textarea id="mgCast" rows="5" aria-label="Character descriptions" placeholder="Rin | adult archivist, short black curls, linen coat"></textarea>
+<label>Shared setting and continuity<textarea id="mgWorld" rows="3"></textarea></label>
+<label>Chapter style cues<textarea id="mgStyle" rows="3"></textarea></label>
+<button id="mgSync">Use current Studio style</button>
+</details>
+</section>
+<div class="mgStage">
+<div class="row"><b id="mgPageLabel"></b><button id="mgUndo">Undo</button><button id="mgRedo">Redo</button><button id="mgClean">Hide guides</button></div>
+<canvas id="mgPaper" width="1200" height="1700" aria-label="Page preview. Select a panel to edit it."></canvas>
+<small id="mgMessage" role="status"></small>
+</div>
+<section class="mgRight">
+<h3 id="mgPanelLabel">Panel</h3>
+<div class="row" id="mgPanels"></div>
+<small id="mgBeat"></small>
+<label>Action or scene<textarea id="mgAction" rows="3" placeholder="A letter falls out of the returned book"></textarea></label>
+<label>Shot<select id="mgShot"><option>Suggested</option><option>Wide establishing shot</option><option>Medium shot</option><option>Face close-up</option><option>Extreme eye close-up</option><option>Over the shoulder</option><option>Detail insert</option><option>Low angle</option></select></label>
+<div class="row" id="mgWho"></div>
+<div class="row"><button id="mgImport">Place artwork</button><button id="mgRemove">Clear art</button></div>
+<label>From Illustration Studio<select id="mgResult"></select></label><button id="mgPlace">Place selected result</button>
+<details><summary>Framing and crop</summary>
+<label>Zoom<input type="range" id="mgZoom" min="100" max="300"></label>
+<label>Horizontal position<input type="range" id="mgX" min="0" max="100"></label>
+<label>Vertical position<input type="range" id="mgY" min="0" max="100"></label>
+</details>
+<details open><summary>Lettering</summary>
+<div class="row"><select aria-label="Text layer" id="mgLayer"><option>First</option><option>Second</option><option>Third</option></select>
+<select id="mgKind" aria-label="Lettering style"><option>Speech</option><option>Narration</option><option>Thought</option><option>Sound effect</option></select></div>
+<textarea id="mgText" aria-label="Dialogue" rows="2" placeholder="Type dialogue, then drag it on the page"></textarea>
+<div class="grid"><label>Size<input type="range" id="mgFont" min="18" max="72"></label><label>Width<input type="range" id="mgWidth" min="20" max="96"></label></div>
+<label>Tail<select id="mgTail"><option>Left</option><option>Right</option><option>None</option></select></label>
+</details>
+<details><summary>Generate panel art</summary>
+<p>Uses the checkpoint, LoRA mix, negative prompt and sampling controls from Illustration Studio. Each panel is a separate image. Lettering stays editable.</p>
+<label>Panel seed<input type="number" id="mgSeed" min="0" max="2147483647"></label>
+<label>Combined prompt<textarea id="mgPrompt" rows="5" readonly></textarea></label>
+<button id="mgReview">Review panel</button><button id="mgReviewPage">Review blank panels</button>
+</details>
+</section>
+</div>
+<dialog id="mgSpread" aria-label="Spread preview"><div class="row"><button id="mgSpreadPrev">Previous</button><b id="mgSpreadLabel"></b><button id="mgSpreadNext">Next</button><button id="mgPrint">Print chapter</button><button id="mgClose">Close</button></div><div id="mgProofPages"></div></dialog>
+</div><div id="mgPrintPages"></div>

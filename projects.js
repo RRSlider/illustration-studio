@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor').split(' ').concat(Object.keys(sourcesUI).map(k=>'include_'+k)).concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -16,7 +16,10 @@ async function localRequest(route,body='',binary=false){
  if(!r.ok)throw Error(await r.json())
  return binary?r.blob():r.json()
 }
-function captureProject(){
+// Remember the tab with a real edit or explicit save. Merely browsing tabs
+// must not evict a previous recovery revision or create an empty project.
+let savedSpace=currentSpace
+function captureProject(view=savedSpace){
  const assets=new Map()
  function add(obj,blob,url){
   if(!obj)return null
@@ -36,9 +39,9 @@ function captureProject(){
  }
  const fields=Object.fromEntries(projectFieldsUI.map(k=>[k,$(k).type==='checkbox'?$(k).checked:val(k)]))
  const imageDraft={values:draftKeys.map(val),include:$('includeNames').checked,selected:[...chosen],view:val('scanView'),filter:val('tagFilter')}
- const data={version:1,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
+ const data={version:1,loadedEdits,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
   selected:[$('reference').selectedIndex,val('result'),refs.indexOf(mixA),refs.indexOf(mixB),mp,mi,ml],
-  manga:document.body.classList.contains('manga'),artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
+  workspaceTab:view,manga:view==='manga',artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
  return {text:JSON.stringify(data),assets}
 }
 async function persistProject(force=false,close=false){
@@ -52,8 +55,10 @@ async function persistProject(force=false,close=false){
  savingProject=(async()=>{
   do{
    saveAgain=false
-   const {text,assets}=captureProject()
+   let {text,assets}=captureProject()
    if(text===committed&&!force&&!(close&&projectRev))continue
+   const view=(text!==committed||force)?currentSpace:savedSpace
+   if(view!==savedSpace)text=captureProject(view).text
    const missing=[...assets].filter(([k])=>!storedAssets.has(k))
    let done=0
    projectStatus('Saving…')
@@ -70,7 +75,7 @@ async function persistProject(force=false,close=false){
     storedAssets.add(id);done++
    }
    projectRev=await localRequest((close?'close/':'save/')+workspaceID+'/'+projectRev,text)
-   committed=text
+   savedSpace=view;committed=text
    projectStatus('Saved locally · '+new Date().toLocaleTimeString())
   }while(saveAgain&&!close)
  })()
@@ -114,11 +119,19 @@ async function readProject(id,rev,copy=false){
   }
   $('projectTitle').value=(data.title+(copy?' · recovered':'')).slice(0,80)
   if(data.fields.targetLab==='local'&&!Array.from($('targetLab').options).some(o=>o.value==='local'))$('targetLab').add(new Option('Local measurement profile','local'))
+  resetArtist()
+  loadedEdits=data.loadedEdits||null
+  $('autoGenerateTags').checked=false
+  $('projectMemory').checked=true
+  for(const key of Object.values(draftGroup))$(key+'Floor').value=15
   for(const k of projectFieldsUI){
    if(!(k in data.fields))continue
    if($(k).type==='checkbox')$(k).checked=data.fields[k]
    else $(k).value=data.fields[k]
   }
+  if(!copy){await refreshArtist()}
+  else resetArtist()
+  displayMode()
   savedQueries=data.savedQueries||[]
   restoreParts(data.modules)
   if(data.training)selectTraining(data.training.target,data.training.recipes)
@@ -149,7 +162,8 @@ async function readProject(id,rev,copy=false){
   }
   $('editMix').hidden=!data.draft;mixReview();refreshMix()
   $('limitLabel').style.display=$('limitMode').selectedIndex?'':'none'
-  mgEnter(data.manga);update();draw();gallery()
+  const tab=spaceTabs.some(t=>t.dataset.space===data.workspaceTab)?data.workspaceTab:(data.manga?'manga':'generate')
+  savedSpace=tab;switchWorkspace(tab,{restore:true});update();draw();gallery()
   $('library').close()
   readyProject=true;openingProject=false
   await persistProject(true)
@@ -188,10 +202,49 @@ async function showLibrary(startup=false){
    window.open(location.pathname+'#workspace-'+r.id+'-'+rev+(copy?'-copy':''),'_blank')
   }
   if(r.id!==workspaceID)button(r.clean?'Open':'Recover',()=>open(r.rev,false))
-  const previous=rows.find(p=>p.id===r.id&&p.rev<r.rev)
+  const previous=rows.filter(p=>p.id===r.id&&p.rev<r.rev).sort((a,b)=>b.rev-a.rev)[0]
   if(previous)button('Previous as copy',()=>open(previous.rev,true))
+  const history=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div')
+  summary.textContent='Versions and storage';history.append(summary,body);row.append(history)
+  history.ontoggle=async()=>{
+   if(!history.open)return
+   try{
+    body.replaceChildren()
+    const data=await localRequest('storage/'+r.id+'/'+r.rev)
+    const note=document.createElement('p'),keep=document.createElement('input')
+    note.textContent=(data.size/1048576).toFixed(1)+' MiB in images · '+(data.unused/1048576).toFixed(1)+' MiB unused for over a day. Cleanup makes space reusable within the library.'
+    const label=document.createElement('label');label.textContent='Recent saves to keep'
+    Object.assign(keep,{type:'number',min:2,max:50,value:data.keep,required:true})
+    label.append(keep);body.append(note,label)
+    function edit(title,change,warning){
+     const b=document.createElement('button');b.textContent=title
+     b.onclick=async()=>{try{
+      if(!keep.reportValidity())return
+      const extra=change()
+      if(!extra)return
+      if((warning||+keep.value<data.keep)&&!confirm('Apply changes and prune older unpinned versions outside the limit?'))return
+      await localRequest('history/'+r.id+'/'+r.rev,JSON.stringify({keep:+keep.value,...extra}))
+      await showLibrary()
+     }catch(e){projectStatus(e.message,true)}}
+     body.append(b)
+    }
+    edit('Apply retention',()=>({}))
+    edit('Clean unused images',()=>({cleanup:true}),true)
+    for(const version of rows.filter(v=>v.id===r.id).sort((a,b)=>b.rev-a.rev)){
+     const pin=data.pins[version.rev],description=document.createElement('p')
+     description.textContent='v'+version.rev+' · '+new Date(version.stamp*1000).toLocaleString()+(pin?' · '+pin:'')
+     body.append(description)
+     edit(pin?'Unpin':'Name restore point',()=>{
+      const name=pin?'':prompt('Name this restore point')
+      return pin||name?.trim()?{name,pin:version.rev}:null
+     },!!pin)
+     const restore=document.createElement('button');restore.textContent='Restore as copy'
+     restore.onclick=()=>Promise.resolve(open(version.rev,true)).catch(e=>projectStatus(e.message,true));body.append(restore)
+    }
+   }catch(e){body.textContent=e.message}
+  }
   if(r.id!==workspaceID)button('Delete',async()=>{
-   if(confirm('Delete both local revisions and images for “'+r.title+'”? Close other windows using this project first. Original files are unaffected.')){
+   if(confirm('Delete all local versions, restore points and images for “'+r.title+'”? Close other windows using this project first. Original files are unaffected.')){
     await localRequest('delete/'+r.id+'/'+r.rev);await showLibrary()
    }
   })
@@ -207,7 +260,7 @@ async function saveWorkspace(copy=false){
   if(projectRev){
    try{await localRequest('close/'+workspaceID+'/'+projectRev,committed)}catch{/* A stale window can still fork its edits. */}
   }
-  workspaceID=newKey();projectRev=0;storedAssets.clear();committed=''
+  workspaceID=newKey();resetArtist();projectRev=0;storedAssets.clear();committed=''
   if(val('libraryName')===val('projectTitle'))$('libraryName').value=(projectName().slice(0,72)+' · copy')
  }
  if($('library').open)$('projectTitle').value=val('libraryName').trim()||'Untitled'

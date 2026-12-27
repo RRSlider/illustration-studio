@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Illustration Studio</title>
+<style><!-- CSS --></style>
+<dialog id="library" aria-label="Local projects">
+<div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
+<p id="libraryHint" role="status"></p>
+<label>Project name<input maxlength="80" id="libraryName"></label>
+<div class="row"><button id="saveWorkspace" class="primary">Save now</button><button id="copyWorkspace">Save a copy</button><button id="blankWorkspace">New window</button></div>
+<p><small>Autosave keeps originals, results, prompts, captions and manga pages on this computer. Keep 2–50 saves plus named restore points. File → Back up project saves the current workspace and retained versions. Restore backup creates a separate project. Gallery API keys are excluded. Jobs never restart automatically.</small></p>
+<div id="localList"></div>
+</dialog>
+<header><div class="brand"><svg aria-hidden="true" width="42" height="42" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="a" x2=".8" y2="1"><stop stop-color="#27505a"/><stop offset="1" stop-color="#111924"/></linearGradient></defs><rect width="128" height="128" rx="29" fill="url(#a)"/><path d="M19 105 32 56l39-21 22 22-21 39-53 9" fill="#a3ebcd"/><path d="m19 105 33-34" stroke="#19303a" stroke-width="6"/><circle cx="54" cy="70" r="9" fill="#19303a"/><path d="m77 29 11-11q6-6 12 0l11 11q6 6 0 12l-11 11z" fill="#fbd394"/><path d="M34 12q2 19 19 20-17 1-19 19-2-18-19-19 17-1 19-20" fill="#fff"/></svg>
+<h1>Illustration Studio</h1></div>
+<div class="row"><button hidden id="openLibrary">Projects</button><label class="density"><select id="density" aria-label="Workspace detail"><option>Simple</option><option selected>Advanced</option><option>Expert</option></select></label><details id="tools"><summary>Tools</summary><div class="row">
+<div class="jumpLinks"><small>Workspace</small>
+<button data-jump="sources">Gallery links</button>
+<button data-jump="remix">Two-image prompt</button>
+<button data-jump="analyzer">Image tagger</button>
+<button data-jump="learningPanel">Learning Dashboard</button>
+<button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
+<button data-jump="gpuGuide">GPU training guide</button>
+</div><small>Display</small><label><input id="hideManga" type="checkbox"> Hide Manga tab</label><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
+<nav id="workspaceTabs" role="tablist" aria-label="Studio workspace">
+<button role="tab" id="generateTab" data-space="generate" aria-controls="spaceGenerate" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z M19 2v4m-2-2h4"/></svg>Generate</button>
+<button role="tab" id="refOpen" data-space="references" aria-controls="spaceReferences" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 8h.5"/></svg>References</button>
+<button role="tab" id="taggerTab" data-space="tagger" aria-controls="spaceTagger" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9Z M8 7a1 1 0 1 0 .01 0"/></svg>Tagger</button>
+<button role="tab" id="learningTab" data-space="learning" aria-controls="spaceLearning" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 4v16h17 M8 15l4-5 3 2 6-8"/></svg>Learning</button>
+<button role="tab" id="loraTab" data-space="lora" aria-controls="spaceLora" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h4m4 0h10M11 5h4v4h-4zM7 15h4v4H7z"/></svg>LoRA</button>
+<button role="tab" id="mangaSwitch" data-space="manga" aria-controls="mangaDesk" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 3h16v18H4z M4 11h16 M13 3v8 M10 11v10"/></svg>Manga</button>
+<button role="tab" id="reviewTab" data-space="review" aria-controls="spaceReview" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12l5 5L20 6"/></svg>Review</button>
+</nav>
+<div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tasksOpen">Tasks</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
+<aside id="tourPanel" hidden aria-label="Quick tour">
+<div class="row"><select id="tourTopic" aria-label="Choose a tutorial"><option>Tag a local image</option><option>Check a Danbooru link</option><option>Test accuracy on new art</option><option>Build a prompt</option><option>Compare illustration styles</option><option>Prepare a LoRA project</option></select>
+<button id="tourBack">Back</button><button id="tourNext">Next</button><button id="tourShow">Show me</button><button id="tourClose">Close</button></div>
+<div aria-live="polite"><strong id="tourTitle"></strong> <span id="tourCopy"></span></div>
+</aside>
+<div id="error" role="alert"></div></div>
+<div id="projectStrip" hidden><button id="projectBadge"></button><small id="saveInfo" role="status"></small><button id="quickSave">Save now</button></div>
+<details id="overview" class="box"><summary>Project dashboard · <span id="overviewName"></span></summary>
+<div class="studioGrid" id="projectStats"></div>
+<h3>Learning center</h3><small>Project settings follow your saved workspace. Computer settings are shared by all projects. Experiments keep their own settings.</small>
+<div id="systems" class="studioGrid"></div>
+<small id="overviewTime" role="status"></small></details>
+<details id="helpDesk"><summary>Start here · What would you like to do?</summary>
+<p>The tabs share one project. A dot means work is running. Switching tabs keeps it going. In the desktop app, Ctrl+Tab cycles through tabs and Ctrl+1 to Ctrl+7 selects one directly.</p>
+<p>Pick a walkthrough. Each step highlights a control. Show me returns to it. Close the tour with Escape.</p>
+<div class="row" id="goTours"></div>
+<h3>What does Studio remember?</h3>
+<p>On desktop, Projects keeps local autosaves. Check the saved time before leaving. Open Projects after a crash and choose Recover. Previous as copy preserves the latest version. Browser windows require manual exports.</p>
+<p>For text alone use Tools → Save prompts and Open prompts. For an image, add a reference and use Tools → Image tagger → Analyze reference → Prompts from this image.</p>
+<p><b>Save preset</b> keeps prompts and generation settings. <b>Save style project</b> keeps selected images, measurements and captions. Finish the save dialog and check the file before leaving. Gallery indexes are temporary. A page is only saved if you added it to References.</p>
+<h3>Why is the list empty?</h3>
+<p><b>Gallery image</b> lists online pages. <b>Reference</b> lists the images you added. Click Preview page, then Use as reference. A preview error may be temporary. Retry once or expand the gallery title to attach local files. A failed scan keeps earlier pages.</p>
+<h3>What changes the picture?</h3>
+<p>Generation uses the prompt, model, seed and sampling settings. Reference boxes change comparison scores. Analyze reference estimates tags. Build draft lets you edit and apply them. None of those steps trains a LoRA. The training project exports a dataset for a separate training run.</p>
+<h3>Where is the result?</h3><p>Review batch shows a plan. Confirm starts rendering. With previews off, the gallery stays empty until an image finishes. Keep Studio and ComfyUI running. The local tagger may wait for a render to finish.</p></details>
+<!-- manga -->
+<!-- generate -->
+<!-- references -->
+<!-- tagger -->
+<!-- lora -->
+<!-- learning -->
+<dialog id="compareView" aria-label="Visual comparisons">
+<div class="row"><h2>Compare results</h2><button id="exportRatings">Save ratings</button><button id="closeCompare">Close</button></div>
+<div class="grid"><label>Reference<select id="compareRef"></select></label><label>Seed group<select id="compareSeed"></select></label></div>
+<div class="row"><label>View<select id="compareMode"><option value="frame">Full frame</option><option value="face">Face</option><option value="eyes">Eyes</option></select></label>
+<label>Zoom <output id="compareZoomValue"></output><input aria-label="Comparison zoom" id="compareZoom" type="range" min="100" max="300" step="25" value="100"></label>
+<button id="detectComparison">Detect faces and eyes</button></div>
+<small id="compareInfo" role="status"></small><details><summary>Choose up to four results</summary><div id="compareList"></div></details>
+<div id="compareGrid"></div><small>Values show each region minus its reference on a 0–100 scale. Detected eye values are averaged. Rate likeness, rendering and expression separately from 1 (poor) to 5 (close). Ratings are saved per reference and never change model weights.</small></dialog>
+<dialog id="parts" aria-label="Prompt builder">
+<div class="row"><h2>Prompt builder</h2><button id="closeParts">Close</button></div>
+<p>Check how the text was split. Lock keeps that row unchanged. Vary uses alternatives separated by |. Loading a source replaces only Edit rows. The main prompt stays unchanged until you apply.</p>
+<div class="row"><button id="editorParts">Load editor</button><button id="imageParts">Load image draft</button></div>
+<div id="partRows"></div>
+<div class="grid"><label>Variation seed<input id="partSeed" type="number" min="0" max="4294967295" value="42"></label><label>Prompts to try<input type="number" min="1" max="16" id="partCount" value="4"></label></div>
+<p id="partMessage" role="status"></p><div id="partPreview"></div>
+<div class="row"><button id="applyParts">Apply first to editor</button><button id="runParts" class="primary">Review variations</button></div></dialog>
+<dialog id="imagePicker" aria-label="Reference thumbnails"><div class="row"><h2>Choose a reference</h2><button id="closePicker">Close</button></div>
+<input id="filterImages" maxlength="256" list="savedSearches" type="search" aria-label="Filter images" placeholder="Search tags, name, number or collection"><small>Separate terms with commas. Use - to exclude a term. Visual tags need a full-image scan and use the analyzer cutoff.</small>
+<datalist id="savedSearches"></datalist><div class="row"><button id="bookmarkSearch" disabled>Save search</button><button id="backPage">← Previous</button><small id="thumbStatus" role="status"></small><button id="nextPage">Next →</button></div>
+<div id="tiles"></div></dialog>
+<dialog id="lab" aria-label="Overnight optimization">
+<div class="row"><h2>Generation optimizer</h2><button id="exitLab">Close</button></div>
+<p>Each batch compares your leader against one change on two matching seeds. Choose how Studio proposes changes below. The model stays fixed. Closing this panel keeps the run going.</p>
+<div class="grid"><label>Saved experiment<select id="past"></select></label><label>Start from<select id="origin"><option value="new">Current editor · new experiment</option><option value="resume">Resume saved experiment</option></select></label></div>
+<div id="freshLab">
+<label id="memoryLabel" hidden><input type="checkbox" id="projectMemory" checked> Share swipe reasons across experiments in this project
+<small style="display:block">Uses all matching project reviews. Turn off for a private experiment using its last 32 images. Resume keeps the original choice.</small></label>
+<label>Experiment name<input id="studyName" value="Face study" maxlength="80"></label>
+<label>Reference measurements<select id="targetLab"><option value="refs">Analyze up to 12 evenly spaced project images</option><option value="marked">Use marked face and eye regions</option><option value="saved">Reuse saved experiment target</option></select></label>
+<p id="refHelp"></p>
+<details><summary>Scoring weights and experiment settings</summary>
+<div id="classicBox">
+<label>Try one addition per line · up to three can be combined<textarea id="choices" rows="5">fine tapered upper lashes, delicate lower lash line
+dark pupils, subtle off-center catchlights, shaded upper irises
+soft cheek gradients, fine diagonal blush hatching
+clean facial contours, subtle nose shadow
+layered hair with broken highlight bands</textarea></label>
+<label>CFG change · 0 disables<input id="cfgDelta" type="number" min="0" max="1" step=".1" value=".3"></label></div>
+<div class="grid">
+<label>Eyes weight<input id="owEye" type="number" min="0" max="100" value="55"></label>
+<label>Face weight<input id="owFace" type="number" min="0" max="100" value="35"></label>
+<label>Frame weight<input id="owFrame" type="number" min="0" max="100" value="10"></label>
+<label>Minimum gain<input id="gain" type="number" min="0" max="10" step=".1" value="1"></label>
+<label>Swipe points<input id="influence" type="number" min="0" max="25" value="8"></label>
+</div></details></div>
+<div class="grid"><label>Maximum batches<input id="rounds" type="number" min="1" max="24" value="4"></label><label>Hours before cutoff<input id="hours" type="number" step=".25" min=".25" max="24" value="8"></label></div>
+<p id="labBudget"></p>
+<div class="row"><button id="beginLab" class="primary">Review overnight plan</button><button id="haltLab">Stop after image</button><button id="rateLab">Swipe experiment</button></div>
+<p id="labMessage" role="status"></p>
+<div id="labHistory"><h3>Current leader</h3><p id="leader"></p><p id="trend"></p><p id="focusHint" hidden></p><button id="copyLeader">Load leader into editor</button> <button id="restoreLab">Restore original prompt</button>
+<ol id="labLog"></ol></div>
+<details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. With Swipe points enabled, a pass blocks promotion and Keep adds points. Choose optional reasons on either swipe. Pass guides improvements. Keep favors candidates that retain the selected features of liked images. Measurements are approximate. Anatomy and character tags only approximate appearance. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
+</dialog>
+<dialog id="cards" aria-label="Swipe review"><div class="row"><h2>Swipe review</h2><button id="exitCards">Close</button></div>
+<small id="cardCount"></small><div id="deck"><img id="cardImage" draggable="false" alt="Result for review"><strong id="gesture"></strong></div>
+<div class="row"><button id="zoomCard">Face & eyes</button><button id="skipCard">Skip ↓</button><button id="undoCard">Undo vote</button></div>
+<p id="cardMeta"></p><div class="row"><button id="passCard">← Pass</button><button id="keepCard" class="primary">Keep →</button></div>
+<div id="passFeedback" hidden><small id="reasonLabel"></small>
+<div id="reasonList" role="group" aria-labelledby="reasonLabel"></div></div>
+<small id="reasonStatus" role="status"></small>
+<small>Swipe left to improve or right to preserve. Pick reasons or keep swiping. Passing never deletes an image. Only experiment votes affect optimization.</small></dialog>
+<dialog id="tasks" aria-label="Background tasks" style="width:min(730px,95vw)">
+<div class="row"><h2>Background tasks</h2><button id="tasksClose">Close</button></div>
+<p id="resources"></p><div class="row"><button id="tasksHold">Pause queues</button><label>Priority after renders<select id="tasksPriority"><option value="scans">Learning scans first</option><option value="galleries">Gallery pages first</option></select></label></div>
+<small>Applies to this Studio session across projects. Pauses renders, batch scans and gallery matches between items. External training and file imports run separately. Time limits keep counting.</small>
+<p id="tasksNote" role="status"></p><div class="studioGrid" id="taskRows"></div>
+<button data-jump="performancePanel" id="resourcesLink">Hardware settings</button></dialog>
+<dialog id="review" aria-label="Review batch"><h2>Review batch</h2><p id="details"></p><ol id="queue"></ol><details><summary>First positive prompt</summary><p id="prompt"></p></details><div class="row"><button id="confirm" class="primary">Start</button><button id="cancel">Back to settings</button></div></dialog>
+<dialog id="viewer" aria-label="Full image"><button id="close">Close</button><img id="big" alt="Enlarged result"></dialog>
+<script><!-- SCRIPTS --></script></html>

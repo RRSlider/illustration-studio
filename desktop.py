@@ -11,7 +11,7 @@ from PySide6.QtWebEngineCore import (
     QWebEngineSettings,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
-import studio
+import studio, batch
 
 here = Path(__file__).resolve().parent
 app = QApplication(sys.argv[:1])
@@ -27,12 +27,19 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 windows = set()
 downloads = set()
 smoke = "--self-test" in sys.argv
+
 profile = QWebEngineProfile.defaultProfile()
 if smoke:
     import tempfile, projects
 
     smoke_dir = tempfile.TemporaryDirectory()
     projects.root = Path(smoke_dir.name)
+    import hardware
+
+    hardware.root = projects.root / "performance"
+    import postcheck
+
+    postcheck.dbfile = projects.root / "smoke.sqlite"
     observed = set()
     original_action = studio.action
 
@@ -47,7 +54,7 @@ if smoke:
         print("Studio endpoints:", sorted(observed), flush=True)
         app.exit(
             0
-            if ok and "state" in observed and (not connected() or "options" in observed)
+            if ok and {"state", "watchState", "learningDashboard"} <= observed and (not connected() or "options" in observed)
             else 1
         )
 
@@ -132,8 +139,8 @@ class Window(QMainWindow):
         menu = self.menuBar().addMenu("&File")
         for text, frag, keys in [
             ("New workspace", "", "Ctrl+N"),
-            ("Open image tagger", "#analyzer", "Ctrl+T"),
-            ("Open Manga Studio", "#manga", "Ctrl+M"),
+            ("New tagger window", "#analyzer", "Ctrl+T"),
+            ("New Manga window", "#manga", "Ctrl+M"),
         ]:
             a = menu.addAction(text)
             a.setShortcut(QKeySequence(keys))
@@ -155,6 +162,12 @@ class Window(QMainWindow):
             QKeySequence("Ctrl+S"),
         )
         menu.addSeparator()
+        self.transferring = False
+        menu.addAction("Back up project…", lambda: self.transfer(False))
+        menu.addAction("Restore backup…", lambda: self.transfer(True))
+        menu.addAction("Install LoRA…", self.install_lora)
+        # Keep desktop file operations behind a native file picker.
+        menu.addSeparator()
         menu.addAction("Close window", self.close, QKeySequence("Ctrl+W"))
         view = self.menuBar().addMenu("&View")
         for name, key, step in [
@@ -170,11 +183,120 @@ class Window(QMainWindow):
                 )
             )
         view.addAction("Toggle full screen", self.full, QKeySequence("F11"))
+        tabs = self.menuBar().addMenu("&Tabs")
+        for i, label in enumerate(("Generate", "References", "Tagger", "Learning", "LoRA", "Manga", "Review"), 1):
+            action = tabs.addAction(label)
+            action.setShortcut(QKeySequence(f"Ctrl+{i}"))
+            action.triggered.connect(
+                lambda checked=False, tab=label.lower(): self.page.runJavaScript(
+                    f"switchWorkspace('{tab}', {{focus:true}})"
+                )
+            )
+        tabs.addSeparator()
+        for label, key, delta in [
+            ("Next tab", "Ctrl+Tab", 1),
+            ("Previous tab", "Ctrl+Shift+Tab", -1),
+        ]:
+            action = tabs.addAction(label)
+            action.setShortcut(QKeySequence(key))
+            action.triggered.connect(
+                lambda checked=False, step=delta: self.page.runJavaScript(f"stepWorkspace({step})")
+            )
         self.statusBar().showMessage("Opening local workspace…")
         self.page.loadFinished.connect(self.loaded)
         self.web.load(QUrl(base + section))
         if not smoke:
             self.show()
+
+    def transfer(self, restore):
+        import projects
+        if self.transferring:
+            return
+        if restore:
+            path, _ = QFileDialog.getOpenFileName(self,"Restore as a new project","","Studio backup (*.studio-backup.zip *.zip)")
+        else:
+            path, _ = QFileDialog.getSaveFileName(self,"Save private project backup","Project.studio-backup.zip","Studio backup (*.zip)")
+        if not path:
+            return
+        if not restore and Path(path).exists():
+            QMessageBox.warning(self,"Choose a new name","Existing backups are preserved. Choose an unused filename.")
+            return
+        self.transferring = True
+        self.statusBar().showMessage("Restoring a copy…" if restore else "Saving private backup…")
+        result = []
+        def finish():
+            if not result:
+                QTimer.singleShot(200,finish)
+                return
+            self.transferring=False
+            ok, value=result[0]
+            self.statusBar().showMessage("Transfer complete" if ok else "Transfer failed")
+            if not ok:
+                QMessageBox.warning(self,"Workspace transfer failed",value)
+            elif restore:
+                Window(f"#workspace-{value[0]}-{value[1]}")
+            else:
+                QMessageBox.information(self,"Backup saved","Keep this file private. It includes images, prompts and retained history.")
+        def work(pid):
+            try:
+                value=projects.restore(path) if restore else projects.backup(pid,path)
+                result.append((True,value))
+            except Exception as exc:
+                result.append((False,str(exc)))
+        def wait_for_save(value):
+            if not value:
+                if time.monotonic()-start>120:
+                    result.append((False,"Save timed out. Check project status."))
+                else:
+                    QTimer.singleShot(150,lambda:self.page.runJavaScript("window.backupStatus",wait_for_save))
+            elif value.startswith("!"):
+                result.append((False,value[1:]))
+            else:
+                threading.Thread(target=work,args=(value,),daemon=True).start()
+        start=time.monotonic()
+        if restore:
+            threading.Thread(target=work,args=(None,),daemon=True).start()
+        else:
+            self.page.runJavaScript("""window.backupStatus='';
+                saveArtistOwner().then(id=>window.backupStatus=id).catch(e=>window.backupStatus='!'+e.message);void 0""")
+            wait_for_save(None)
+        finish()
+
+    def install_lora(self):
+        import json, shutil
+        selected, _ = QFileDialog.getOpenFileName(self, "Choose a trusted LoRA", "", "LoRA (*.safetensors)")
+        if not selected:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose the ComfyUI folder containing models")
+        if not folder:
+            return
+        source = Path(selected)
+        dest = Path(folder) / "models" / "loras" / source.name
+        try:
+            if not dest.parent.is_dir() or source.suffix.lower() != ".safetensors":
+                raise ValueError("Check the ComfyUI folder and LoRA filename.")
+            with source.open("rb") as reader:
+                size = int.from_bytes(reader.read(8), "little")
+                if not 1 <= size <= 16*1024*1024 or size+8 >= source.stat().st_size:
+                    raise ValueError("Unexpected safetensors header.")
+                header = json.loads(reader.read(size))
+                if not isinstance(header,dict) or not any("lora" in k.lower() for k in header):
+                    raise ValueError("Could not identify LoRA tensors.")
+                reader.seek(0)
+                with dest.open("xb") as writer:
+                    try:
+                        shutil.copyfileobj(reader, writer)
+                        writer.flush()
+                    except OSError:
+                        writer.close()
+                        dest.unlink(missing_ok=True)
+                        raise
+            self.page.runJavaScript("document.getElementById('refresh').click()")
+            QMessageBox.information(self, "LoRA installed", f"Copied to {dest}. Choose a mixer slot in LoRA.")
+        except FileExistsError:
+            QMessageBox.warning(self, "File already exists", "Choose a distinct filename. Existing weights are unchanged.")
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Could not install LoRA", str(exc))
 
     def full(self):
         self.showNormal() if self.isFullScreen() else self.showFullScreen()
@@ -209,18 +331,19 @@ class Window(QMainWindow):
                 "window.desktopProof=true;document.getElementById('mgPrint').textContent='Save proof PDF'"
             )
         self.statusBar().showMessage(
-            "Studio ready   •   Ctrl+N new workspace   •   Ctrl+T tagger   •   Ctrl+M manga"
+            "Studio ready   •   Ctrl+1–7 switch tabs   •   Ctrl+Tab next tab   •   Ctrl+N new workspace"
             if ok
             else "Studio could not load"
         )
         if smoke:
             print("Desktop loaded:", ok, "ComfyUI:", connected(), flush=True)
+            self.page.runJavaScript("document.querySelector('[data-jump=learningPanel]').click()")
             QTimer.singleShot(3500, lambda: verify(ok))
 
     def closeEvent(self, event):
         if smoke:
             return
-        if self.proof_active or downloads or studio.state["busy"]:
+        if self.transferring or self.proof_active or downloads or studio.state["busy"]:
             QMessageBox.information(
                 self,
                 "Studio is working",
@@ -302,10 +425,16 @@ if (
                     break
                 time.sleep(0.15)
             waiting.close()
-window = Window()
+watch_stop = threading.Event()
+if not smoke:
+    import gallery_sources
+    threading.Thread(target=gallery_sources.watch_loop,args=(studio,watch_stop),daemon=True).start()
+window = Window("#artists" if "--artists" in sys.argv else "#matches" if "--matches" in sys.argv else "#watch" if "--watch" in sys.argv else "#batch" if "--batch" in sys.argv else "")
 if smoke:
     QTimer.singleShot(20000, lambda: app.exit(2))
 code = app.exec()
+watch_stop.set()
+batch.stop.set()
 server.shutdown()
 server.server_close()
 if smoke:

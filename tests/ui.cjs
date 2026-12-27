@@ -3,23 +3,112 @@ const html=fs.readFileSync('index.html','utf8')
 let errors=[],requests=[],fake={items:[],busy:false,msg:'Ready'}
 const dom=new JSDOM(html,{url:'http://127.0.0.1:3000/test/',runScripts:'dangerously',beforeParse(w){
  w.addEventListener('error',e=>errors.push(e.error))
- w.HTMLCanvasElement.prototype.getContext=()=>({clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
+ w.HTMLCanvasElement.prototype.getContext=()=>({fillRect(){},clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
  w.HTMLDialogElement.prototype.close=function(){this.open=false}
  w.HTMLImageElement.prototype.decode=async()=>{}
+ w.requestAnimationFrame=()=>1;w.cancelAnimationFrame=()=>{}
+ w.scrollTo=(_,y)=>{w.scrollY=y}
  w.fetch=async(url,opts)=>{let d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='options'?{model:['Sample'],lora:['LoRA','Portrait'],vae:['vae'],sampler:['euler_ancestral'],scheduler:['normal']}:fake}}
 }})
 const w=dom.window,el=k=>w.document.getElementById(k),go=code=>w.eval(code),tick=()=>new Promise(r=>setTimeout(r,60))
 w.HTMLElement.prototype.scrollIntoView=()=>{}
 ;(async()=>{
  await tick();assert.deepEqual(errors,[]);assert.equal(el('run').disabled,false);assert.equal(go('plans().length'),1)
+ for(const id of ['qualityLab','adaptiveTraining','visualStudy','gapPanel'])assert(!el(id))
+ assert(!el('galleryMode').querySelector('[value=auto]'))
+ const original=go('JSON.stringify(snapshot())')
+ go(`showPerformance({info:{device:'cpu',backend:'cpu',free:1400,total:7600},config:{mode:'Auto',threads:2,reserve:1024,temperature:85,learn:true},limits:{name:'Conservative',threads:2,reserve:1024,temperature:85},recommended:'Conservative',ms:7,samples:[{...base(),seconds:1200},{...base(),seconds:1080}]},true)`)
+ assert.match(el('estimate').textContent,/19 min/)
+ assert.match(el('profileBadge').textContent,/Conservative/)
+ assert.equal(go('JSON.stringify(snapshot())'),original)
+ el('perfMode').value='Custom';el('perfMode').onchange()
+ assert(!el('perfCustom').hidden)
+ el('perfSave').click();await tick()
+ assert(requests.some(d=>d.action==='configureHardware'&&d.config.threads===2))
+ go('hardwareReport=null;update()')
+ console.log('Performance controls, time estimates and artistic settings isolation passed')
+ el('batchLinks').value='https://danbooru.donmai.us/posts?tags=sky'
+ assert.equal(el('batchMode').value,'test')
+ el('batchPages').value='3'
+ el('batchGo').click();await tick()
+ assert(requests.some(d=>d.action==='batchStart'&&d.pages===3&&d.mode==='test'))
+ go(`renderBatch({active:false,message:'Paused',queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:1,pages:3,mode:'test',scanned:1,checked:20,duplicates:0,learned:0,skipped:0,held:0,top:[['sky',10]],metrics:{},recent:[],issues:[]}})`)
+ assert(el('batchStatus').textContent.includes('Page 2'))
+ assert(!el('batchResume').hidden)
+ assert(el('batchReport').textContent.includes('sky (10)'))
+ go('renderBatch({})')
+ console.log('Multi-page tagger defaults and resume controls passed')
+ const artistFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body);requests.push(d)
+  const results={artistFind:{artists:[{name:'sample_artist',count:45,link:'https://danbooru.donmai.us/artists/23'}]},artistPreview:{jpeg:'YWJj'},batchArchives:{archives:[],lessons:3}}
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>results[d.action]||{}}
+ }
+ const prior=requests.length
+ el('findArtist').value='sample'
+ await go('searchArtists(true)')
+ assert(el('artistList').querySelector('img').src.startsWith('data:image/jpeg;base64,'))
+ const artistKey=key=>el('findArtist').dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))
+ artistKey('ArrowDown');artistKey('Enter')
+ assert(el('batchLinks').value.endsWith('/artists/23'))
+ el('findArtist').value='sample';await go('searchArtists(true)')
+ el('artistList').firstChild.click()
+ assert.equal(el('batchLinks').value.split('/artists/23').length,2)
+ assert(!requests.slice(prior).some(d=>d.action==='batchStart'))
+ await go('showArchives()')
+ assert(el('savedLessons').textContent.includes('3 saved lessons'))
+ w.fetch=artistFetch
+ console.log('Artist preview, keyboard selection, duplicate prevention and lesson counter passed')
+ const watchFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('watch'))return watchFetch(url,opts)
+  requests.push(d)
+  const rules=[{id:1,words:'Example',unread:1,total:1,depth:2,hours:6,enabled:1,mode:'notify'}]
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='watchList'?[{link:'https://e-hentai.org/g/1/abcdef1234/',title:'Example gallery'}]:{rules}}
+ }
+ el('watchWords').value='Example';el('watchAdd').click();await tick()
+ assert(requests.some(d=>d.action==='watchAdd'&&d.hours===6&&d.depth===2&&d.mode==='match'))
+ assert(!el('watchAlert').hidden)
+ el('watchRules').querySelector('button').click();await tick()
+ assert(el('watchResults').textContent.includes('Example gallery'))
+ w.fetch=watchFetch
+ console.log('Watchlist defaults, notifications and match review passed')
+ const matchFetch=w.fetch
+ let reviewed='auto'
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('page'))return matchFetch(url,opts)
+  requests.push(d)
+  if(d.action==='pageVote')reviewed=d.vote
+  const rows=[{gid:5,page:1,title:'Example',lessons:0,digest:'fixture',matches:[{label:'location:beach',tag:'beach',score:.86,raw:.82,state:'match',decision:reviewed}],unsupported:['artist:sample']}]
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({rows,total:1})}
+ }
+ await go('loadMatches()')
+ assert(el('matchGrid').textContent.includes('location:beach · 86%'))
+ assert(el('matchGrid').textContent.includes('artist:sample'))
+ ;[...el('matchGrid').querySelectorAll('button')].find(b=>b.textContent==='Confirm').click()
+ await tick()
+ assert(el('matchGrid').textContent.includes('Confirmed'))
+ assert(requests.some(d=>d.action==='pageVote'&&d.page===1&&d.vote==='yes'))
+ go("showGalleryLearning({mode:'review',reviewed:2,automatic:8,checks:34,shifts:{sky:.11},pending:['rain'],blocked:{sunlight:{losses:3}}})")
+ assert.equal(el('galleryMode').value,'review')
+ assert(el('galleryReport').textContent.includes('Rolled back — sunlight'))
+ assert(el('galleryReport').textContent.includes('Waiting — rain'))
+ w.fetch=async(url,opts)=>{requests.push(JSON.parse(opts.body));return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({mode:'off'})}}
+ el('galleryMode').value='off';await el('galleryMode').onchange()
+ assert(requests.some(d=>d.action==='pageLearning'&&d.mode==='off'))
+ assert(el('galleryReport').textContent.includes('is off'))
+ w.fetch=matchFetch
+ console.log('Page evidence and local review passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
  assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
  for(const button of w.document.querySelectorAll('[data-jump]')){
    el('refPane').open=false
    el('tools').open=true
    button.click()
-   assert((button.dataset.jump==='mixer'||el('refPane').open) && !el('tools').open)
+   assert(!el(button.dataset.jump).closest('[role=tabpanel]').hidden && !el('tools').open)
    const section=el(button.dataset.jump)
    assert(section.open && section.querySelector('summary')===w.document.activeElement)
    section.open=false
@@ -139,11 +228,46 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  el('deck').onpointerup({isPrimary:true,clientX:25})
  await tick()
  assert.equal(reviewRequests.at(-1).vote,-1)
+ const lastPass=reviewRequests.at(-1).file
+ assert(!el('passFeedback').hidden)
+ const chips=el('reasonList').children
+ assert.equal(chips.length,8)
+ chips[0].click();chips[1].click();chips[0].click()
+ await go('reasonWrites')
+ assert.equal(reviewRequests.at(-1).file,lastPass)
+ assert.deepEqual([...reviewRequests.at(-1).reasons],['Eyes'])
+ assert.equal(chips[1].getAttribute('aria-pressed'),'true')
+ await el('undoCard').onclick()
+ assert.equal(reviewRequests.at(-1).vote,0)
+ assert.equal(reviewRequests.at(-1).reasons.length,0)
+ assert(el('passFeedback').hidden)
+ await el('passCard').onclick()
+ chips[2].click()
+ await go('reasonWrites')
  el('cards').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight'}))
  await tick()
  assert.equal(reviewRequests.at(-1).vote,1)
  assert.equal(el('cardCount').textContent,'Review complete')
- el('cards').close();el('lab').close()
+ assert(!el('passFeedback').hidden)
+ assert.equal(reviewRequests.at(-1).reasons.length,0)
+ assert.equal(chips[4].textContent,'Matched tags')
+ const keptFile=reviewRequests.at(-1).file
+ chips[1].click();chips[4].click()
+ await go('reasonWrites')
+ assert.equal(reviewRequests.at(-1).vote,1)
+ assert.deepEqual([...reviewRequests.at(-1).reasons],['Eyes','Matched tags'])
+ assert.notEqual(keptFile,lastPass)
+ await el('undoCard').onclick()
+ assert.equal(reviewRequests.at(-1).vote,0)
+ assert.equal(chips[4].textContent,'Missing tags')
+ assert.equal(chips[2].getAttribute('aria-pressed'),'true')
+ await el('keepCard').onclick()
+ assert.equal(chips[2].getAttribute('aria-pressed'),'false')
+ console.log('Keep reasons, final image, undo and switching direction passed')
+ assert.deepEqual([...optFixture.reasons[lastPass]],['Anatomy'])
+ console.log('Optional multi-reason passes, undo and next-image isolation passed')
+ el('cards').close()
+ el('lab').close()
  el('trainPy').value='/a b/python';el('trainRoot').value='/art';el('trainCode').value='/scripts';el('trainModel').value='/a.safetensors'
  el('buildCommand').click()
  assert.equal(el('dryCommand').value,"'/a b/python' '/art/train_project.py' --sd-scripts '/scripts' --checkpoint '/a.safetensors'")
@@ -160,6 +284,19 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  }
  assert.equal(go('JSON.stringify(snapshot())'),before)
  assert(!requests.slice(reqCount).some(x=>!['state','options'].includes(x.action)))
+ {
+  const prev=w.fetch
+  w.fetch=async(url,opts)=>JSON.parse(opts.body).action==='gallerySearch'?{ok:true,headers:{get:()=> 'application/json'},json:async()=>[{title:'Example <b>gallery</b>',link:'https://e-hentai.org/g/4/abcdef1234/'}]}:prev(url,opts)
+  el('ehQuery').value='Example'
+  await el('ehSearch').onclick()
+  assert(!el('ehHits').querySelector('b'))
+  assert(el('batchAllGallery').checked)
+  const add=[...el('ehHits').querySelectorAll('button')].find(b=>b.textContent==='Add to batch')
+  await add.onclick()
+  assert(el('batchLinks').value.includes('/g/4/abcdef1234/'))
+  el('batchLinks').value=''
+  w.fetch=prev
+ }
  w.Blob=Blob;w.TextEncoder=TextEncoder
  el('touchMode').click();assert(w.document.body.classList.contains('handheld'))
  el('touchMode').click();assert(!w.document.body.classList.contains('handheld'))
@@ -171,6 +308,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(packed.includes(Buffer.from('holdout/00002.png')));assert(packed.includes(Buffer.from('train/00001.txt')))
  assert(packed.includes(Buffer.from('my_style, blue eyes')));assert(!packed.includes(Buffer.from('private-')))
  assert(!packed.includes(Buffer.from('00003.png')))
+ assert(!packed.includes(Buffer.from('vision.py')))
  go("selectTraining('character')")
  assert.equal(el('trigger').value,'')
  await assert.rejects(go('buildProject()'))
@@ -239,7 +377,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  }
  el('sourceLinks').value='https://e-hentai.org/g/55/abcdef1234/'
  await el('joinSource').onclick()
- assert.deepEqual(actions,['gallerySource','galleryIndex','galleryIndex'])
+ assert.deepEqual(actions,['gallerySource','galleryIndex','galleryIndex','pageEnqueue'])
  el('onlineGallery').value='E-Hentai-55';el('onlineGallery').onchange()
  assert.equal(el('onlinePage').options.length,21)
  el('onlinePage').value='21';await el('onlineShow').onclick()
@@ -287,7 +425,94 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  w.fetch=net
  go('refs=[];sourceMap.clear();refreshRefs()')
  go('refs=[{name:"example",file:{},f:{},boxes:{}}];refreshRefs();scans.set(refs[0],{full:{purple_eyes:.7,blue_hair:.95,smile:.25}});renderScan()')
+ go('corrections.set(refs[0],{purple_eyes:.7,blue_hair:.95,smile:.51});renderScan(true)')
+ assert(go('imagePrompts().text.scene').includes('smile'))
+ el('useLearning').checked=false;go('renderScan()')
+ assert(!go('imagePrompts().text.scene').includes('smile'))
+ el('useLearning').checked=true;go('corrections.delete(refs[0]);renderScan()')
+ go('corrections.set(refs[0],{light_brown_hair:.8,alternate_hairstyle:.7,from_above:.4,candlelight:.3,anime_coloring:.2});renderScan(true)')
+ assert(el('tagSubject').value.includes('light_brown_hair'))
+ assert(el('tagSubject').value.includes('alternate_hairstyle'))
+ assert.equal(el('tagFraming').value,'from_above')
+ assert.equal(el('tagLighting').value,'')
+ assert.equal(el('tagStyle').value,'')
+ assert(el('fieldSuggestions').textContent.includes('candlelight · 0.30 calibrated'))
+ const oldSubject=el('tagSubject').value
+ el('fieldSuggestions').querySelector('button').click()
+ assert.equal(el('tagLighting').value,'candlelight')
+ el('tagStyleFloor').value=35;el('tagStyleFloor').dispatchEvent(new w.Event('input'))
+ assert(!el('fieldSuggestions').textContent.includes('anime_coloring'))
+ assert.equal(el('tagLighting').value,'candlelight')
+ assert.equal(el('tagSubject').value,oldSubject)
+ el('tagStyleFloor').value=15
+ el('useLearning').checked=false;go('renderScan()')
+ assert(!el('fieldSuggestions').textContent.includes('candlelight'))
+ assert.equal(go('visualSuggestions({f:{0:[.3,.01,.01,.1,.1,.1,.6,.1]},boxes:{1:[0,0,.4,.5]}}).length'),4)
+ el('useLearning').checked=true;go('corrections.delete(refs[0]);renderScan()')
+ console.log('Learned confidence, draft grouping, individual thresholds and visual hints passed')
+ const initialOpinionDraft=el('tagSubject').value
+ el("tagFraming").value="from_above";el("characterTags").value="";el("tagLighting").value=""
+ go("secondOpinions.set(selectedRef(),{general_tags:['moonlight','from above','from_above'],character_tags:['test_name'],copyright_tags:[]});showOpinion()")
+ assert(!el('promptCompare').hidden)
+ assert.equal(el('promptChoices').querySelectorAll('button').length,2)
+ el('promptChoices').querySelector('button').click()
+ assert(el('tagLighting').value.includes('moonlight'))
+ assert.equal(el('promptChoices').querySelectorAll('button').length,1)
+ el('includeNames').checked=true
+ el('promptChoices').querySelector('button').click()
+ assert(!el('includeNames').checked)
+ assert.equal(el('characterTags').value,'test_name')
+ assert.equal(el('tagSubject').value,initialOpinionDraft)
+ el('characterTags').value=''
+ go('secondOpinions.delete(selectedRef());showOpinion();renderScan()')
+ console.log('Image2Prompt suggestions, grouping, duplicate suppression and name review passed')
+ {
+  const prior=go('snapshot()'),prevFetch=w.fetch
+  w.fetch=async(url,opts)=>{const d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({count:d.vote?1:0})}}
+  el('tagReview').open=true
+  go('uploadReviews.set(selectedRef(),{digest:"sample",votes:{}});renderReviews()')
+  for(const [label,vote] of [['Correct',1],['Incorrect',-1],['Undo',0]]){
+   await el('voteList').querySelector('[aria-label="'+label+' blue_hair"]').onclick()
+   assert.equal(requests.filter(r=>r.action==='reviewUpload').at(-1).vote,vote)
+   assert.equal(go('uploadReviews.get(selectedRef()).votes.blue_hair||0'),vote)
+  }
+  el('missingTag').value='blue_e';el('missingTag').oninput()
+  assert([...el('missingChoices').children].some(o=>o.value==='blue_eyes'))
+  el('missingTag').value='morning haze'
+  await el('learnMissing').onclick()
+  assert(requests.some(d=>d.action==='reviewUpload'&&d.missing&&d.tag==='morning_haze'&&d.vote===1))
+  assert(el('voteList').textContent.includes('Added manually'))
+  el('voteList').querySelector('button').click()
+  assert(el('tagSubject').value.includes('morning_haze'))
+  await el('voteList').querySelector('[aria-label="Undo morning_haze"]').onclick()
+  assert(!go('uploadReviews.get(selectedRef()).votes.morning_haze'))
+  go("uploadReviews.get(selectedRef()).memory=[{tag:'cloudy_day',examples:2,similarity:.88}];renderReviews()")
+  assert(el('memoryHints').textContent.includes('88% similarity'))
+  await el('memoryHints').querySelector('button').onclick()
+  assert.equal(go('uploadReviews.get(selectedRef()).votes.cloudy_day'),1)
+  console.log('Missing tags, autocomplete, manual draft, visual memory review and undo passed')
+  el('tagReview').open=false;w.fetch=prevFetch
+  assert(!el('autoGenerateTags').checked)
+  el('tagSubject').value='test_scene';el('tagLighting').value='sunlight';el('tagStyle').value=''
+  go('transferScan(selectedRef(),generateSignature())')
+  assert.equal(el('scene').value,prior.scene)
+  el('autoGenerateTags').checked=true
+  go('transferScan(selectedRef(),"outdated")')
+  assert.equal(el('scene').value,prior.scene)
+  go('transferScan(selectedRef(),generateSignature())')
+  assert.equal(el('scene').value,'test_scene')
+  assert.equal(el('lighting').value,'sunlight')
+  assert.equal(el('style').value,prior.style)
+  assert.equal(el('negative').value,prior.negative)
+  el('undo').click()
+  assert.equal(el('scene').value,prior.scene)
+  el('autoGenerateTags').checked=false;go('previewTags(true)')
+  console.log('Upload review, automatic transfer, change guards, empty fields and undo passed')
+ }
  assert(!el('truth').disabled)
+ el('truth').value=JSON.stringify({tag_string_general:'blue_hair',tag_string_meta:'watercolor_(medium) traditional_media highres'})
+ el('compareTruth').click()
+ assert(go('refs[0].answer.includes("watercolor_(medium)")&&refs[0].answer.includes("traditional_media")&&!refs[0].answer.includes("highres")'))
  el('truth').value=JSON.stringify({tag_string_general:'blue_hair smile unsupported_label'})
  el('compareTruth').click();assert(el('comparison').textContent.includes('F1 50.0%'))
  el('cut').value=20;el('cut').dispatchEvent(new w.Event('input'));assert(el('comparison').textContent.includes('F1 80.0%'))
@@ -300,8 +525,10 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  el('normalCut').click();assert.equal(el('cut').value,'35')
  w.fetch=async(url,opts)=>{const d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({truth:['sky'],post:1,raw:{sky:.34},scores:{sky:.38},count:0})}}
  const paste=new w.Event('paste',{cancelable:true});paste.clipboardData={getData:()=> 'https://danbooru.donmai.us/posts/1'}
+ const beforePaste=requests.length
  el('postMode').selectedIndex=1;el('postUrl').dispatchEvent(paste);await tick()
- assert.equal(requests.at(-1).action,'postCheck');assert.equal(requests.at(-1).learn,false)
+ const singleChecks=requests.slice(beforePaste).filter(d=>d.action==='postCheck')
+ assert.equal(singleChecks.length,1);assert.equal(singleChecks[0].learn,false)
  assert(el('postReport').textContent.includes('Changed decisions (1)'))
  assert(el('postStatus').textContent.includes('Test only'))
  el('scanView').selectedIndex=0
@@ -336,5 +563,222 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(go("regionBoxes({detected:{boxes:[[.1,.2,.3,.4],[.5,.2,.6,.4]]}},'eyes').length"),2)
  assert.equal(go("regionBoxes({boxes:{2:[.5,.5,.1,.1]},detected:{boxes:[[0,0,1,1]]}},'eyes')[0][2]"),.1)
  console.log('Character review, collection search, similarity, split warnings, locks and face/eye regions passed')
+ const empty={runs:[],paused:[],better:[],worse:[],events:[],saved:0,lifetime:0}
+ w.dashboardExample=empty
+ go('renderLearning(dashboardExample)')
+ assert(el('learnHistory').hidden)
+ w.dashboardExample={...empty,saved:242,lifetime:244,
+  runs:[{mode:'learn',n:42,stamp:1,original:[1124,1598,1861],adjusted:[1181,1724,1861]}],
+  better:[['blue_hair',3,1]],worse:[['<img>',1,3]],paused:[['sky',1,0,9]],events:[[1,'sky','Paused',0,9]]}
+ go('renderLearning(dashboardExample)')
+ assert.match(el('learnHealth').textContent,/up 0.90/)
+ assert.match(el('learnRanks').textContent,/blue hair · \+2/)
+ assert.equal(el('learnRanks').querySelector('img'),null)
+ assert.match(el('learnPaused').textContent,/sky/)
+ assert.equal(el('learnGraph').querySelectorAll('i').length,2)
+ assert.match(el('learnCompare').textContent,/65.9%/)
+ console.log('Learning dashboard, health, history and paused tags passed')
+ const charFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  const fixture={
+   characterFind:[{name:'hero_(series)',count:50}],
+   batchArchive:{preferred:'character'},batchArchives:{archives:[],lessons:4},
+   characterManifest:[{post:1,role:'train',look:'A',caption:'hood'},{post:2,role:'holdout',look:'A',caption:'coat'}],
+   characterFile:{content:'YWJj',ext:'png'}
+  }
+  if(!fixture[d.action])return charFetch(url,opts)
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>fixture[d.action]}
+ }
+ go("preferenceLoaded=false;renderBatch({preferred:'learn'})")
+ assert.equal(el('batchMode').value,'learn')
+ el('batchLinks').value='https://danbooru.donmai.us/posts?tags=hero_%28series%29'
+ el('batchMode').value='character';el('batchMode').onchange()
+ assert.equal(el('studyCharacter').value,'hero_(series)')
+ assert(!el('characterOptions').hidden)
+ el('studyCharacter').value='her';await el('findCharacter').onclick()
+ el('characterHits').firstChild.click()
+ assert.equal(el('studyCharacter').value,'hero_(series)')
+ await el('archiveScan').onclick()
+ assert.equal(el('batchMode').value,'character')
+ assert.equal(el('studyCharacter').value,'')
+ go("renderProfiles([{name:'hero',train:6,held:2,faces:4,ready:['A'],traits:['hood'],counts:{A:[6,2]},tested:2,hits:1,lookHits:1,wrong:0}])")
+ assert.match(el('profileResults').textContent,/1 of 2/)
+ go("refs=[];active=false;selectTraining('character');$('trigger').value='';selectTraining('style');$('limitMode').selectedIndex=0")
+ w.File=File
+ await go('prepareCharacter()')
+ assert.equal(go('refs.length'),2,el('profileProgress').textContent)
+ assert.equal(go('trainingTarget'),'character')
+ assert.equal(el('trigger').value,'char_hero')
+ const charZip=Buffer.from(await (await go('buildProject()')).arrayBuffer())
+ assert(charZip.includes(Buffer.from('char_hero, hood')))
+ assert(charZip.includes(Buffer.from('holdout/00002.png')))
+ await go('prepareCharacter()')
+ assert.equal(go('refs.length'),2)
+ go("refs[0].characterScores={full:{}};refs[0].localMatches=[{score:.88,name:'hero',look:'A'}];$('scanView').selectedIndex=0;$('nameCut').value='80';renderNames()")
+ assert.match(el('nameChoices').textContent,/Local · hero/)
+ w.fetch=charFetch
+ console.log('Character lookup, archive preference, local recognition and LoRA dataset import passed')
+ // All workspaces share live controls. Simulate responses arriving off-tab.
+ const tabs=[...w.document.querySelectorAll('#workspaceTabs button')]
+ assert.deepEqual(tabs.map(t=>t.textContent),['Generate','References','Tagger','Learning','LoRA','Manga','Review'])
+ const current=()=>w.document.querySelector('[role=tab][aria-selected=true]')
+ const selectTab=i=>{
+  tabs[i].click()
+  assert.equal(current(),tabs[i])
+  const visible=w.document.querySelectorAll('[role=tabpanel]:not([hidden])')
+  assert.equal(visible.length,1)
+  assert.equal(visible[0].id,tabs[i].getAttribute('aria-controls'))
+  assert(!visible[0].closest('[hidden]'))
+ }
+ selectTab(0)
+ w.scrollTo(0,355)
+ const editor=el('scene'),prompt=editor.value
+ const reference=go('selectedRef()')
+ const tabFetch=w.fetch,tabRequests=[]
+ let releaseScan
+ const scanGate=new Promise(done=>{releaseScan=done})
+ let batchChecks=0,finishJobs=false
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  const ok=data=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>data})
+  tabRequests.push(d.action)
+  if(d.action==='learningDashboard')return ok(empty)
+  if(d.action==='batchState'){
+   batchChecks++
+   return ok({active:!finishJobs,queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:0,pages:1,mode:'test',scanned:1,checked:batchChecks,duplicates:0,skipped:0,learned:0,held:0,top:[],metrics:{},recent:[],issues:[],finished:finishJobs}})
+  }
+  if(d.action==='batchArchives')return ok({archives:[],lessons:0})
+  if(d.action==='state')return ok({busy:!finishJobs,items:[],msg:'Background job'})
+  if(d.action==='calibrated'){await scanGate;return ok({raw:{sky:.93},scores:{sky:.96}})}
+  return tabFetch(url,opts)
+ }
+ selectTab(2)
+ assert.equal(reference,go('selectedRef()'))
+ const scanTask=go('scan(0)');await tick()
+ assert(go('scanning'),el('scanMsg').textContent)
+ selectTab(5)
+ el('mgAction').value='Wait at the station';el('mgAction').oninput()
+ releaseScan();await scanTask
+ assert.equal(current(),tabs[5]);assert.equal(go('scans.get(selectedRef()).full.sky'),.93)
+ selectTab(3)
+ while(go('batchBusy||polling'))await tick()
+ await go('batchAction("batchState")')
+ while(go('polling'))await tick()
+ await go('poll()')
+ go('tabActivity()')
+ assert(tabs[3].hasAttribute('data-working')&&tabs[0].hasAttribute('data-working'))
+ for(const i of [4,1,2,5,0])selectTab(i)
+ assert.equal(w.scrollY,355)
+ assert.equal(editor,el('scene'));assert.equal(editor.value,prompt)
+ assert.equal(el('mgAction').value,'Wait at the station')
+ assert.equal(reference,go('selectedRef()'))
+ assert(go('active && batchWorking'))
+ finishJobs=true
+ tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft'}))
+ assert.equal(current(),tabs[6])
+ tabs[6].dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home'}))
+ assert.equal(current(),tabs[0])
+ go('stepWorkspace(1)')
+ assert.equal(current(),tabs[1])
+ await go('poll()')
+ await new Promise(resolve=>setTimeout(resolve,2650))
+ assert(batchChecks>=2)
+ assert.equal(el('batchStatus').textContent,'Scan complete')
+ assert.equal(current(),tabs[1])
+ assert(!go('active || batchWorking || scanning'))
+ assert(!tabRequests.some(op=>['run','pause','stop','batchStart','batchPause','batchResume','batchClear'].includes(op)))
+ el('autoGenerateTags').checked=true
+ const prevNegative=el('negative').value
+ el('cut').value=35;el('tagFilter').value=''
+ await go('scan(0)')
+ assert.equal(el('scene').value,'sky')
+ assert.equal(el('negative').value,prevNegative)
+ assert.equal(current(),tabs[1])
+ assert(el('scanMsg').textContent.includes('Sent to Generate'))
+ el('scene').value='keep during batch'
+ await go('scan(2)')
+ assert.equal(el('scene').value,'keep during batch')
+ el('autoGenerateTags').checked=false
+ w.fetch=tabFetch
+ console.log('Auto-import runs only on single full-image scans and preserves tab focus')
+ console.log('Tab navigation, retained drafts, delayed scan, render and background batch polling passed')
+ {
+  const before=go('snapshot()'),id=go('workspaceID')
+  go("workspaceID='a'.repeat(32);artistData={owner:workspaceID,images:10,scans:1,counts:{lineart:7,anime_coloring:6,sketch:2,eyelashes:8,candlelight:9,monochrome:5,sky:10}}")
+  el('scene').value='landscape';el('lighting').value='daylight';el('style').value='lineart';el('negative').value='monochrome'
+  el('promptMode').value='Danbooru tags';el('tagFormat').value='Underscores'
+  const plain=go('base().positive')
+  el('artistStudyUse').click()
+  assert.equal(go('base().positive'),plain+', anime_coloring')
+  assert.equal(el('style').value,'lineart')
+  assert(el('artistApplied').textContent.includes('60%'))
+  el('artistEyes').checked=el('artistLight').checked=true
+  assert(go('base().positive').includes('eyelashes'))
+  assert(!go('base().positive').includes('candlelight'))
+  el('lighting').value=''
+  assert(go('base().positive').includes('candlelight'))
+  el('mode').selectedIndex=7
+  assert(go('plans().every(p=>p.positive.includes("anime_coloring"))'))
+  go("workspaceID='b'.repeat(32)")
+  assert(!go('base().positive').includes('anime_coloring'))
+  go("workspaceID='a'.repeat(32)")
+  el('artistAuto').click()
+  assert(!go('base().positive').includes('anime_coloring'))
+  w.artistBefore=before;w.artistOwner=id
+  go('workspaceID=window.artistOwner;resetArtist();apply(window.artistBefore)')
+  console.log('Project artist opt-in, prompt filters, light priority, LoRA comparison and owner isolation passed')
+ }
+ {
+  const original=go('snapshot()')
+  el('density').value='Simple';el('density').onchange()
+  el('hideManga').click()
+  assert(el('mangaSwitch').hidden)
+  go("switchWorkspace('lora');stepWorkspace(1)")
+  assert.equal(current(),tabs[6])
+  el('hideManga').click()
+  el('density').value='Expert';el('density').onchange()
+  assert(el('sampling').open)
+  el('density').value='Advanced';el('density').onchange()
+  el('guideNext').click();assert(el('guideHeading').textContent.includes('Artwork'))
+  el('guidePrev').click()
+  el('mode').selectedIndex=0;el('style').value='special test style';el('finalPreview').open=true
+  go('update()')
+  assert(el('finalText').textContent.includes(go('base().positive')))
+  el('include_style').click()
+  assert(!go('base().positive').includes('special test style'))
+  assert.equal(el('style').value,'special test style')
+  el('restoreInfluences').click()
+  assert(go('base().positive').includes('special test style'))
+  el('finalPreview').open=false
+  w.restoreView=original;go("apply(window.restoreView);switchWorkspace('generate')")
+  console.log('Workspace modes, Review shortcuts, final prompts and training guide passed')
+ }
+ // Exercise the actual desktop project serializer without touching a user library.
+ const persistence=fs.readFileSync('projects.js','utf8').split('async function showLibrary')[0]
+ const report=await go(persistence+`
+ ;(async()=>{
+  const writes=[]
+  localRequest=async (route,text)=>{if(route.startsWith('put/'))return true;writes.push(JSON.parse(text));return writes.length}
+  committed=captureProject().text;readyProject=true
+  for(const tab of spaceTabs){
+   tab.click()
+   await persistProject()
+  }
+  const untouched=writes.length
+  switchWorkspace('lora')
+  $('autoGenerateTags').checked=true
+  $('trigger').value='changed_for_test'
+  await persistProject()
+  switchWorkspace('generate')
+  await persistProject()
+  const saved=writes.at(-1)
+  $('autoGenerateTags').checked=false
+  localRequest=async route=>route.startsWith('read/')?saved:route.startsWith('get/')?new Blob(['fixture']):1
+  await readProject('b'.repeat(32),1)
+  return [untouched,writes.length,currentSpace,val('trigger'),$('autoGenerateTags').checked]
+ })()`)
+ assert.deepEqual(Array.from(report),[0,1,'lora','changed_for_test',true])
+ console.log('Tab-only switches preserve project revisions and saved edits restore their tab')
  await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

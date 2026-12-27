@@ -1,0 +1,99 @@
+<div id="spaceTagger" role="tabpanel" aria-labelledby="taggerTab" hidden>
+<details class="box" open id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<label><input id="useLearning" type="checkbox" checked> Apply learned corrections to new full-image scans</label>
+<p>Add or drop an image, choose Analyze reference, then expand Prompts from this image to review and save a draft. Mark a region to compare it with the full image. For a new installation run Setup Tagger once. Local images stay on this computer.</p>
+<div class="row"><button id="scanOne" class="primary">Analyze reference</button><button id="scanCrop">Analyze marked region</button><button id="scanSet">Analyze all references</button><button id="stopScan" disabled>Stop after current</button></div>
+<p id="scanMsg" role="status">WD ViT v3 · Full image and detail analysis for lighting and rendering</p>
+<div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
+<div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
+<label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
+<small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
+<p>Mark only tags you know. One vote per image and tag, saved locally across projects. Search includes scores below the cutoff. Future full-image scans use these votes with learned corrections on. This leaves the current draft and model weights unchanged.</p>
+<div class="row"><input id="missingTag" type="text" list="missingChoices" maxlength="100" autocomplete="off" placeholder="Type a missing tag" aria-label="Missing tag"><datalist id="missingChoices"></datalist><button id="learnMissing">Add missing tag</button></div>
+<small>Choose a Danbooru suggestion or enter your own label. Studio remembers a visual example locally. Use + Draft to include it in this prompt.</small>
+<div id="memoryHints"></div>
+<div class="row"><input id="voteFilter" type="search" aria-label="Find a predicted tag" placeholder="Find any scored tag"><label><input type="checkbox" id="votedOnly"> Reviewed only</label></div>
+<small id="voteNotice" role="status"></small><div id="voteList"></div></details>
+<details id="promptPanel">
+<summary>Image2Prompt · optional second opinion</summary>
+<p>Run damoncao’s model on one full reference. Analyze with the standard tagger first to compare suggestions. Download once, then analyze locally. This uses more memory than the standard tagger and can take several minutes on CPU.</p>
+<div class="row"><button id="promptInstall" hidden>Install · 4.43 GB + runtime</button><button id="promptLocal" disabled>Analyze with Image2Prompt</button><button hidden id="promptCancel">Stop</button></div>
+<p id="promptNotice" role="status"></p>
+<div hidden id="promptCompare"><strong id="promptShared"></strong>
+<p>Tap to add individual tags to the draft. Character and series guesses can be wrong. Review names separately. These suggestions have no confidence scores and never become automatic lessons.</p>
+<div id="promptChoices"></div><button id="promptDownload">Save Image2Prompt JSON</button></div>
+<small>Anime_Image2Prompt · Apache 2.0 · Hugging Face revision 640f50c0</small>
+</details>
+<details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
+<label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
+<small>Local matches compare full images with your character profiles. Set the cutoff to 0.70 to match dashboard testing. Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
+<div class="row" id="nameChoices"></div><p id="nameStatus" role="status"></p></details>
+<small id="scanInfo"></small><div id="predictions"></div>
+<div class="row"><button id="selectShown">Select visible</button><button id="clearChosen">Deselect all</button><button id="copyChosen">Copy selected</button><button id="exportScan">Save analysis</button></div>
+<details id="imageDraft"><summary>Prompts from this image</summary>
+<p>Review the inferred tags below. Select individual tags above or leave them unselected to use all visible predictions. The file contains only prompt text. Loading it replaces the four positive fields, including blank ones. Open it with Tools → Open prompts. Your negative prompt stays in place.</p>
+<div class="row"><button id="externalTags">Import Image2Prompt JSON</button><input type="file" id="externalTagsFile" accept=".json" hidden style="display:none"></div>
+<div class="grid"><label>Character tags · optional<input id="characterTags" autocomplete="off"></label><label>Series tags · optional<input id="seriesTags" autocomplete="off"></label></div>
+<label><input type="checkbox" id="includeNames"> Include these names in the prompt</label>
+<small>Enter names, select local suggestions or import Image2Prompt JSON. Review character and series tags before enabling them.</small>
+<small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
+<label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
+<label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
+<label>Lighting<textarea id="tagLighting" rows="2"></textarea></label>
+<label>Rendering<textarea id="tagStyle" rows="2"></textarea></label>
+<details id="draftExtras" hidden><summary>More framing, lighting and rendering suggestions</summary>
+<p>Tap a suggestion to append it to that field. These minimum scores only affect this list. Check low scores visually. Pixel and marked face hints are separate estimates. Refresh draft or changing tags replaces edits.</p>
+<div class="grid"><label>Framing minimum<select id="tagFramingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Lighting minimum<select id="tagLightingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Rendering minimum<select id="tagStyleFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label></div><div id="fieldSuggestions"></div></details></details>
+<label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
+<button id="applyChosen">Append selected</button>
+<details><summary>Blind check · Your own labels or a Danbooru post</summary>
+<p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Visual metadata such as traditional_media is included from post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
+<small>Blind check measures agreement only. Selecting tags edits your draft. Use Teach from this image for individual votes or Learning for new Danbooru posts.</small>
+<textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
+<button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
+<details class="box" id="pageMatches">
+<summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
+<details><summary>Learn from galleries <span id="galleryBadge"></span></summary>
+<label>Use saved and future page matches across projects<select id="galleryMode" disabled><option value="off">Off · keep page reviews only</option><option value="review">Reviewed only</option></select></label>
+<p>Confirm or reject individual matches below. Turning learning off removes these adjustments and keeps your reviews.</p>
+<small>Use Danbooru Test only or Check and learn batches for independent checks. Harmful changes are rolled back automatically. Reanalyze references to see updated scores.</small>
+<p id="galleryReport" role="status"></p></details>
+<p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
+<div class="row"><label style="flex:1">E-Hentai gallery link<input id="matchLink" type="url" placeholder="https://e-hentai.org/g/…/"></label><button class="primary" id="matchStart">Scan all pages</button><button data-jump="ehFinder">Search E-Hentai</button><button id="fromWatch">Pick from watchlist</button></div>
+<p id="pageStatus" role="status"></p>
+<div id="matchJobs"></div>
+<div class="grid">
+<label>Gallery<select id="matchGallery"><option value="0">All galleries</option></select></label>
+<label>Gallery tags on page<input id="matchQuery" type="search" placeholder="beach, swimsuit"></label>
+<label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option></select></label>
+<label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
+</div>
+<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Reviews affect future scores only when gallery learning is enabled.</small>
+<div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
+<p id="matchNote" role="status"></p>
+<div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
+<details><summary>Storage and scores</summary>
+<p>Recent thumbnails are kept in memory. Load preview fetches a public page again. The local match library stores links, titles, fingerprints, scores and reviews separately from your projects and batch queue. Remove a gallery here to delete its matches. Clearing the batch alone keeps this library.</p>
+<p>Danbooru corrections apply at scan time. A dash means the tagger returned no score above its reporting floor. Unknown labels are listed separately. Confirm or reject to override a suggestion. Reset returns to the model score.</p>
+</details>
+</details>
+<details class="box" id="watchPanel">
+<summary>Gallery watchlist · E-Hentai titles <span id="watchBadge"></span></summary>
+<p>Check public gallery titles for new matches. The first scan records existing galleries silently. The next checks highlight new gallery IDs.</p>
+<div id="watchRules"></div>
+<p id="watchMsg" role="status"></p>
+<div id="watchResults" hidden></div>
+<details id="watchForm"><summary>Add a title watch</summary>
+<label>Required title words<input id="watchWords" placeholder="Artist name or series" maxlength="120"></label>
+<label><input type="checkbox" id="watchPhrase"> Match words together in this order</label>
+<label>Exclude titles containing<input id="watchExclude" placeholder="Separate exclusions with commas" maxlength="240"></label>
+<div class="grid"><label>Search pages per check<input type="number" id="watchDepth" min="1" max="20" value="2"></label>
+<label>Hours between checks<input type="number" id="watchHours" min="1" max="168" value="6"></label></div>
+<label>When new galleries appear<select id="watchMode"><option value="match">Match all gallery pages</option><option value="notify">Notify only</option></select></label>
+<label id="watchFull" hidden><input type="checkbox" checked id="watchAll"> Scan every page of each new gallery</label><label id="watchLimit" hidden>Gallery index pages per match<input id="watchImages" type="number" min="1" max="100" value="1"></label>
+<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Page matching checks all new public previews separately. Study and caption batches wait for an empty queue. They never save tagger lessons. Leave Studio open for image analysis.</small>
+<button class="primary" id="watchAdd">Save and check now</button>
+</details>
+</details>
+</div>
