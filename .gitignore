@@ -18,3 +18,6 @@ node_modules/
 
 !docs/workspace.png
 !docs/manga.png
+
+!ui/categories.json
+!ui/vocabulary.json
