@@ -17,9 +17,21 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 In **Image tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.
 
-Choose **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. This feature does not save training lessons.
+Choose **Match all gallery pages**, **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. This feature does not save training lessons.
 
 Checks resume on launch. On Linux, optionally run `sh enable-title-watch-linux.sh` after installing Dev for title checks while signed in with Studio closed. The user timer polls for due watches every five minutes. Stop it with `systemctl --user disable --now illustration-dev-titles.timer`. Pause individual watches inside the app.
+
+## Page matches
+
+Open **Image tagger → Page matches**. Paste a public E-Hentai gallery link or use **Pick from watchlist → View matches → Match pages**. New watches default to matching all accessible preview pages on new gallery IDs. The initial baseline stays unqueued. A notify-only watch can be switched to page matching without resetting that baseline. Background title checks can find galleries while the app is closed. Image analysis needs Dev running. The queue resumes on launch, yields to active batch work and checks memory, temperature and power between pages. Pause or remove individual jobs here.
+
+E-Hentai batch scans also match the pages they analyze. Gallery links added to a project queue whole-gallery matching by default. Uncheck the import option for index-only browsing. Site access limits can interrupt a job. Unavailable individual pages may be skipped.
+
+Each mapped gallery tag needs independent pixel evidence. Supported visual namespaces and aliases map to the local tagger vocabulary. Artist, character, language and unsupported labels stay separate. Scores use saved Danbooru corrections at scan time. A score of 65% suggests a match and 35% begins the review range. The model cannot attribute a tag to a particular person. A missing score means the model did not report it above the 5% floor.
+
+Search comma-separated terms to require every tag on a page. In All pages, a text search selects suggested or confirmed matches. Use Needs review to find uncertain tags. Confirm, reject, swipe or reset a page decision. The override survives rescanning identical content. Reviews do not update global lessons. Export filtered pages to JSON for full scores, decisions and unsupported labels.
+
+The local page library retains titles, gallery links, image fingerprints and match records across batch clears. Remove a gallery from Page matches to forget it. Only the last 48 thumbnails are cached in memory. Load preview retrieves the remote page again and checks its fingerprint.
 
 ## Batch learning in Dev
 

@@ -342,7 +342,10 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
-    if a in ("watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
+    if a in ("pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
+        import batch
+        return batch.page_action(d)
+    if a in ("watchMode","watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
         import gallery_sources
         return gallery_sources.watch_action(d)
     if a in ("batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):

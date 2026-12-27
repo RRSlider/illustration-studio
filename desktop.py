@@ -368,7 +368,7 @@ watch_stop = threading.Event()
 if not smoke:
     import gallery_sources
     threading.Thread(target=gallery_sources.watch_loop,args=(studio,watch_stop),daemon=True).start()
-window = Window("#watch" if "--watch" in sys.argv else "#batch" if "--batch" in sys.argv else "")
+window = Window("#matches" if "--matches" in sys.argv else "#watch" if "--watch" in sys.argv else "#batch" if "--batch" in sys.argv else "")
 if updates_enabled:
     QTimer.singleShot(4000, check_updates)
     update_timer = QTimer()

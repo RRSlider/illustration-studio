@@ -145,8 +145,7 @@ def listing(src, n, auth):
     if "post" in src:
         return [src["post"]], True
     if src["site"] == "eh":
-        if "count" not in src:
-            src["count"] = gallery.lookup(src["url"])["count"]
+        page_info(src)
         if (n - 1) * 20 >= src["count"]:
             return [], True
         return gallery.scan_index(src["url"], n - 1)["numbers"], n * 20 >= src["count"]
@@ -210,15 +209,22 @@ def process(s, src, pid, auth):
     data, labels = retrieve(src, pid, auth)
     digest = hashlib.sha256(data).hexdigest()
     with DB() as db:
-        if db.execute(
+        duplicate = db.execute(
             "SELECT 1 FROM queue_results WHERE digest=?", (digest,)
-        ).fetchone() or (
+        ).fetchone()
+        if (duplicate and site != "eh") or (
             s["mode"] in ("learn", "test")
             and db.execute("SELECT 1 FROM lessons WHERE digest=?", (digest,)).fetchone()
         ):
             s["duplicates"] += 1
             return
-    raw = tagger.analyze_bytes(data, True)["raw"]
+    prediction = tagger.analyze_bytes(data, True)
+    raw = prediction["raw"]
+    if site == "eh":
+        evidence, raw = page_record(page_info(src), pid, digest, prediction)
+        if duplicate:
+            s["duplicates"] += 1
+            return
     held = s["mode"] == "learn" and int(digest[:8], 16) % 5 == 0
     if site == "dan" and s["mode"] in ("test", "learn"):
         result = postcheck.check(
@@ -249,6 +255,8 @@ def process(s, src, pid, auth):
         confidence={k: raw[k] for k in tags},
         held=held,
     )
+    if site == "eh":
+        row["galleryMatches"] = evidence
     with DB() as db:
         db.execute(
             "INSERT INTO queue_results VALUES (?,?,?)", (key, digest, json.dumps(row))
@@ -407,3 +415,382 @@ def action(st, d):
                 else message or "Paused · Resume when ready"
             ),
         )
+
+
+# E-Hentai metadata is a candidate list. Only independent image scores count.
+ALIASES = {
+    "blond_hair": "blonde_hair",
+    "blonde": "blonde_hair",
+    "swimsuits": "swimsuit",
+    "swimwear": "swimsuit",
+    "school_swimsuits": "school_swimsuit",
+    "schoolgirl_uniform": "school_uniform",
+    "school_uniforms": "school_uniform",
+    "one_piece_swimsuit": "one-piece_swimsuit",
+    "eyeglasses": "glasses",
+    "thigh_highs": "thighhighs",
+    "thigh_high_stockings": "thighhighs",
+    "twintail": "twintails",
+    "twin_tails": "twintails",
+    "ponytails": "ponytail",
+    "bunny_ears": "rabbit_ears",
+    "animal_ear": "animal_ears",
+    "tan_lines": "tanlines",
+    "sweating": "sweat",
+    "big_breasts": "large_breasts",
+    "big_ass": "large_ass",
+    "long_gloves": "elbow_gloves",
+    "high_heel": "high_heels",
+    "blue_eye": "blue_eyes",
+    "sailor_uniform": "serafuku",
+    "hair_clips": "hairclip",
+}
+THUMBS = {}
+page_lock = threading.Lock()
+page_status = ""
+
+
+def page_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS page_library(
+        gid INTEGER,page INTEGER,link TEXT,title TEXT,digest TEXT,result TEXT,
+        votes TEXT DEFAULT '{}', PRIMARY KEY(gid,page))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS page_jobs(
+        gid INTEGER PRIMARY KEY, link TEXT, cursor INTEGER DEFAULT 1, total INTEGER DEFAULT 0,
+        state TEXT DEFAULT 'queued', detail TEXT DEFAULT '', lease INTEGER DEFAULT 0,
+        metadata TEXT DEFAULT '{}', skipped INTEGER DEFAULT 0)""")
+
+
+def mapped_tag(label, known):
+    ns, sep, value = label.partition(":")
+    if sep and ns.lower() not in (
+        "female",
+        "male",
+        "mixed",
+        "other",
+        "misc",
+        "location",
+    ):
+        return None
+    tag = re.sub(r"[ _]+", "_", gallery.fold(value if sep else label))
+    tag = ALIASES.get(tag, tag)
+    return tag if tag in known else None
+
+
+def page_info(src):
+    if "labels" not in src:
+        with gallery.guard:
+            meta = gallery.lookup(src["url"])
+        src.update(
+            count=meta["count"],
+            title=meta.get("title", str(src["gid"])),
+            labels=list(dict.fromkeys(meta.get("tags", []))),
+        )
+    return src
+
+
+def page_record(src, pid, digest, prediction):
+    raw = prediction["raw"]
+    known = vocabulary() if (tagger.root / "selected_tags.csv").exists() else set(raw)
+    key = (src["gid"], pid)
+    with DB() as db:
+        page_schema(db)
+        adjusted = postcheck.adjusted(db, raw, digest=digest)
+        matches = []
+        unsupported = []
+        for label in src["labels"]:
+            tag = mapped_tag(label, known)
+            if not tag:
+                unsupported.append(label)
+                continue
+            score = adjusted.get(tag)
+            state = (
+                "match"
+                if score is not None and score >= 0.65
+                else "review" if score is not None and score >= 0.35 else "weak"
+            )
+            matches.append(
+                dict(label=label, tag=tag, score=score, raw=raw.get(tag), state=state)
+            )
+        matches.sort(key=lambda x: x["score"] or 0, reverse=True)
+        result = dict(
+            matches=matches,
+            unsupported=unsupported,
+            lessons=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
+        )
+        db.execute(
+            """INSERT INTO page_library(gid,page,link,title,digest,result)
+            VALUES(?,?,?,?,?,?) ON CONFLICT(gid,page) DO UPDATE SET
+            link=excluded.link,title=excluded.title,result=excluded.result,
+            votes=CASE WHEN digest=excluded.digest THEN votes ELSE '{}' END,digest=excluded.digest""",
+            (*key, src["url"], src["title"], digest, json.dumps(result)),
+        )
+    with page_lock:
+        if prediction.get("preview"):
+            THUMBS[key] = prediction["preview"]
+            while len(THUMBS) > 48:
+                THUMBS.pop(next(iter(THUMBS)))
+    return result, adjusted
+
+
+def enqueue_pages(db, link):
+    src = source(link)
+    if src["site"] != "eh":
+        raise ValueError("Use an E-Hentai gallery link.")
+    page_schema(db)
+    db.execute(
+        "INSERT OR IGNORE INTO page_jobs(gid,link) VALUES(?,?)",
+        (src["gid"], src["url"]),
+    )
+
+
+def page_step(st):
+    global page_status
+    with DB() as db:
+        page_schema(db)
+        job = db.execute(
+            """SELECT gid,link,cursor,metadata FROM page_jobs
+            WHERE state='queued' AND lease<=? ORDER BY rowid LIMIT 1""",
+            (time.time(),),
+        ).fetchone()
+        if not job:
+            page_status = ""
+            return False
+    gid, link, pid, metadata = job
+    page_status = hardware.hold(*hardware.current())
+    if (
+        page_status
+        or st.state["busy"]
+        or (worker and worker.is_alive() and not message.startswith("Watching"))
+        or not st.inference.acquire(False)
+    ):
+        page_status = page_status or "Waiting for Studio"
+        return False
+    try:
+        if st.state["busy"]:
+            return False
+        lease = int(time.time()) + 300
+        with DB() as db:
+            if not db.execute(
+                """UPDATE page_jobs SET lease=? WHERE gid=? AND state='queued'
+                AND lease<=? AND cursor=?""",
+                (lease, gid, time.time(), pid),
+            ).rowcount:
+                return False
+        page_status = f"Gallery {gid} · page {pid}"
+        src = json.loads(metadata) or source(link)
+        skipped = 0
+        detail = ""
+        state = "queued"
+        try:
+            page_info(src)
+            with DB() as db:
+                exists = db.execute(
+                    "SELECT 1 FROM page_library WHERE gid=? AND page=?", (gid, pid)
+                ).fetchone()
+            if not exists and pid <= src["count"]:
+                gallery.scan_index(link, (pid - 1) // 20)
+                data, _ = retrieve(src, pid, {})
+                page_record(
+                    src,
+                    pid,
+                    hashlib.sha256(data).hexdigest(),
+                    tagger.analyze_bytes(data, True),
+                )
+            pid += 1
+        except Exception as exc:
+            detail = (
+                str(exc)[:180]
+                if isinstance(exc, ValueError)
+                else "Preview or analysis failed. Retry to continue."
+            )
+            if detail.startswith(
+                (
+                    "No public preview",
+                    "Online preview unavailable",
+                    "Page is unavailable",
+                    "Unable to analyze this image",
+                    "Response too large",
+                )
+            ):
+                pid += 1
+                skipped = 1
+            else:
+                state = "paused"
+        if state == "queued" and pid > src.get("count", pid):
+            state = "complete"
+        with DB() as db:
+            db.execute(
+                """UPDATE page_jobs SET cursor=?,total=?,metadata=?,lease=0,
+                state=CASE WHEN state='paused' AND ?!='complete' THEN state ELSE ? END,
+                skipped=skipped+?,detail=? WHERE gid=? AND lease=?""",
+                (
+                    pid,
+                    src.get("count", 0),
+                    json.dumps(src),
+                    state,
+                    state,
+                    skipped,
+                    detail,
+                    gid,
+                    lease,
+                ),
+            )
+        return True
+    finally:
+        st.inference.release()
+
+
+def page_loop(st, halt):
+    while not halt.is_set():
+        try:
+            delay = 1.5 if page_step(st) else 6
+        except Exception:
+            delay = 15
+        halt.wait(delay)
+
+
+def reviewed(data, votes):
+    result = json.loads(data)
+    decisions = json.loads(votes)
+    for item in result["matches"]:
+        item["decision"] = decisions.get(item["label"], "auto")
+    return result
+
+
+def page_action(d):
+    op = d["action"]
+    gid, pid = d.get("gid", 0), d.get("page", 0)
+    with DB() as db:
+        page_schema(db)
+        if op == "pageEnqueue":
+            enqueue_pages(db, d["link"])
+        if op == "pageJob":
+            cmd = d.get("command")
+            if cmd in ("paused", "queued"):
+                db.execute(
+                    "UPDATE page_jobs SET state=?,detail='' WHERE gid=? AND state!='complete'",
+                    (cmd, gid),
+                )
+            elif cmd == "rescan":
+                db.execute(
+                    "UPDATE page_jobs SET cursor=1,metadata='{}',state='queued',skipped=0,detail='' WHERE gid=? AND lease<=?",
+                    (gid, time.time()),
+                )
+            elif cmd == "remove":
+                if db.execute(
+                    "SELECT 1 FROM page_jobs WHERE gid=? AND lease>?",
+                    (gid, time.time()),
+                ).fetchone():
+                    raise ValueError("Pause and wait for the current page to finish.")
+                db.execute("DELETE FROM page_jobs WHERE gid=?", (gid,))
+                db.execute("DELETE FROM page_library WHERE gid=?", (gid,))
+                with page_lock:
+                    for k in list(THUMBS):
+                        if k[0] == gid:
+                            THUMBS.pop(k)
+        if op == "pageVote":
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT result,votes,digest FROM page_library WHERE gid=? AND page=?",
+                (gid, pid),
+            ).fetchone()
+            if (
+                not row
+                or row[2] != d.get("digest")
+                or d.get("label")
+                not in [m["label"] for m in json.loads(row[0])["matches"]]
+            ):
+                raise ValueError("Page changed. Refresh the matches.")
+            votes = json.loads(row[1])
+            if d["vote"] == "auto":
+                votes.pop(d["label"], None)
+            elif d["vote"] in ("yes", "no"):
+                votes[d["label"]] = d["vote"]
+            else:
+                raise ValueError("Invalid review.")
+            db.execute(
+                "UPDATE page_library SET votes=? WHERE gid=? AND page=?",
+                (json.dumps(votes), gid, pid),
+            )
+            return True
+        if op == "pagePreview":
+            row = db.execute(
+                "SELECT link,digest FROM page_library WHERE gid=? AND page=?",
+                (gid, pid),
+            ).fetchone()
+            if not row:
+                raise ValueError("Page no longer available.")
+            data = gallery.public_page(row[0], pid)
+            if hashlib.sha256(base64.b64decode(data["content"])).hexdigest() != row[1]:
+                raise ValueError(
+                    "Preview changed. Scan this page again before reviewing."
+                )
+            return data
+        if op in ("pageList", "pageExport"):
+            offset = max(0, int(d.get("offset", 0)))
+            terms = [
+                gallery.fold(t).replace("_", " ")
+                for t in d.get("query", "").split(",")
+                if t.strip()
+            ]
+            show = d.get("filter", "all")
+            cutoff = float(d.get("cut", 0)) / 100
+            results = []
+            count = 0
+            for g, n, title, digest, data, votes in db.execute(
+                """SELECT gid,page,title,digest,result,votes FROM page_library
+                WHERE ?=0 OR gid=? ORDER BY gid DESC,page""",
+                (gid, gid),
+            ):
+                r = reviewed(data, votes)
+
+                def passes(m):
+                    status = {"yes": "confirmed", "no": "rejected"}.get(
+                        m["decision"], m["state"]
+                    )
+                    return (
+                        show == "all"
+                        or status == show
+                        or (show == "positive" and status in ("match", "confirmed"))
+                    ) and (not cutoff or (m["score"] or 0) >= cutoff)
+
+                candidates = [m for m in r["matches"] if passes(m)]
+                if (show != "all" or cutoff) and not candidates:
+                    continue
+                if show == "all" and terms:
+                    candidates = [
+                        m
+                        for m in candidates
+                        if m["decision"] == "yes"
+                        or (m["decision"] == "auto" and m["state"] == "match")
+                    ]
+                if not all(
+                    any(
+                        t in gallery.fold(m["label"] + " " + m["tag"]).replace("_", " ")
+                        for m in candidates
+                    )
+                    for t in terms
+                ):
+                    continue
+                count += 1
+                if op == "pageList" and not offset < count <= offset + 8:
+                    continue
+                entry = dict(gid=g, page=n, title=title, digest=digest, **r)
+                if op == "pageList":
+                    with page_lock:
+                        entry["preview"] = THUMBS.get((g, n))
+                results.append(entry)
+            return dict(total=count, rows=results)
+        jobs = [
+            dict(gid=g, state=s, done=min(c - 1, t), total=t, skipped=k, detail=e)
+            for g, s, c, t, k, e in db.execute(
+                "SELECT gid,state,cursor,total,skipped,detail FROM page_jobs ORDER BY gid DESC"
+            )
+        ]
+        galleries = [
+            dict(gid=g, title=t, count=n)
+            for g, t, n in db.execute(
+                "SELECT gid,max(title),count(*) FROM page_library GROUP BY gid ORDER BY gid DESC"
+            )
+        ]
+        return dict(jobs=jobs, galleries=galleries, status=page_status)

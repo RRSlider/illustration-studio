@@ -44,12 +44,31 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='watchList'?[{link:'https://e-hentai.org/g/1/abcdef1234/',title:'Example gallery'}]:{rules}}
  }
  el('watchWords').value='Example';el('watchAdd').click();await tick()
- assert(requests.some(d=>d.action==='watchAdd'&&d.hours===6&&d.depth===2&&d.mode==='notify'))
+ assert(requests.some(d=>d.action==='watchAdd'&&d.hours===6&&d.depth===2&&d.mode==='match'))
  assert(!el('watchAlert').hidden)
  el('watchRules').querySelector('button').click();await tick()
  assert(el('watchResults').textContent.includes('Example gallery'))
  w.fetch=watchFetch
  console.log('Watchlist defaults, notifications and match review passed')
+ const matchFetch=w.fetch
+ let reviewed='auto'
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('page'))return matchFetch(url,opts)
+  requests.push(d)
+  if(d.action==='pageVote')reviewed=d.vote
+  const rows=[{gid:5,page:1,title:'Example',lessons:0,digest:'fixture',matches:[{label:'location:beach',tag:'beach',score:.86,raw:.82,state:'match',decision:reviewed}],unsupported:['artist:sample']}]
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({rows,total:1})}
+ }
+ await go('loadMatches()')
+ assert(el('matchGrid').textContent.includes('location:beach · 86%'))
+ assert(el('matchGrid').textContent.includes('artist:sample'))
+ ;[...el('matchGrid').querySelectorAll('button')].find(b=>b.textContent==='Confirm').click()
+ await tick()
+ assert(el('matchGrid').textContent.includes('Confirmed'))
+ assert(requests.some(d=>d.action==='pageVote'&&d.page===1&&d.vote==='yes'))
+ w.fetch=matchFetch
+ console.log('Page evidence and local review passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
  assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
  for(const button of w.document.querySelectorAll('[data-jump]')){
@@ -276,7 +295,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  }
  el('sourceLinks').value='https://e-hentai.org/g/55/abcdef1234/'
  await el('joinSource').onclick()
- assert.deepEqual(actions,['gallerySource','galleryIndex','galleryIndex'])
+ assert.deepEqual(actions,['gallerySource','galleryIndex','galleryIndex','pageEnqueue'])
  el('onlineGallery').value='E-Hentai-55';el('onlineGallery').onchange()
  assert.equal(el('onlinePage').options.length,21)
  el('onlinePage').value='21';await el('onlineShow').onclick()

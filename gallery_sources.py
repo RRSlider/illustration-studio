@@ -337,7 +337,7 @@ def watch_config(d):
     for k, limit in (("depth",20),("hours",168),("images",100)):
         if type(d[k]) is not int or not 1 <= d[k] <= limit:
             raise ValueError(f"Choose a value from 1 to {limit} for {k}.")
-    if d["mode"] not in ("notify","study","dataset"):
+    if d["mode"] not in ("notify","study","dataset","match"):
         raise ValueError("Choose an action for new matches.")
     return dict(words=words, exclude=exclude, phrase=d.get("phrase") is True,
                 depth=d["depth"], hours=d["hours"], mode=d["mode"], images=d["images"])
@@ -382,6 +382,13 @@ def search_due():
 def dispatch_watch(st):
     import batch
     with batch.mutex:
+        with watch_db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for rule,link,raw in db.execute("""SELECT rule,link,config FROM title_hits JOIN title_rules ON rule=id
+                    WHERE pending=1 AND enabled=1""").fetchall():
+                if json.loads(raw)["mode"]=="match":
+                    batch.enqueue_pages(db,link)
+                    db.execute("UPDATE title_hits SET pending=0 WHERE rule=? AND link=?",(rule,link))
         if batch.load() or (batch.worker and batch.worker.is_alive()):
             return
         with watch_db() as db:
@@ -399,6 +406,8 @@ def dispatch_watch(st):
 
 
 def watch_loop(st, halted):
+    import batch
+    threading.Thread(target=batch.page_loop,args=(st,halted),daemon=True).start()
     while not halted.is_set():
         try:
             if search_due() is not None:
@@ -420,6 +429,16 @@ def watch_action(d):
             rule = watch_config(d)
             if not db.execute("INSERT OR IGNORE INTO title_rules(config) VALUES(?)", (json.dumps(rule),)).rowcount:
                 raise ValueError("This watch already exists.")
+        elif op == "watchMode":
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT config FROM title_rules WHERE id=?",(rid,)).fetchone()
+            if not row or d["mode"] not in ("match","notify"):
+                raise ValueError("Check the watch and action.")
+            config=json.loads(row[0])
+            config["mode"]=d["mode"]
+            db.execute("UPDATE title_rules SET config=? WHERE id=?",(json.dumps(config),rid))
+            if d["mode"]=="notify":
+                db.execute("UPDATE title_hits SET pending=0 WHERE rule=?",(rid,))
         elif op == "watchRemove":
             db.execute("DELETE FROM title_rules WHERE id=?", (rid,))
             db.execute("DELETE FROM title_hits WHERE rule=?", (rid,))

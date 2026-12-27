@@ -228,9 +228,10 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>Gallery links · one per line<textarea rows="3" id="sourceLinks" autocomplete="off" placeholder="https://nhentai.net/g/…/ or https://e-hentai.org/g/…/"></textarea></label>
 <label>nhentai pages per gallery<select id="pageCount"><option value="4">4 evenly spaced pages</option><option value="1">First page</option><option value="8">8 evenly spaced pages</option><option value="16">16 evenly spaced pages</option><option value="0">Metadata only</option></select></label>
 <small>Use sources you have permission to access. nhentai uses its API and image servers. E-Hentai links are scanned for public image pages. Choose a page, preview it, then use it as a reference. Only selected images enter the project. Add the link again to refresh an expired list. Images stay out of LoRA training unless you assign them.</small>
+<label><input type="checkbox" id="matchOnImport" checked> Automatically match E-Hentai tags to each public preview after indexing</label>
 <div class="row"><button id="joinSource" class="primary">Add to active project</button><button id="stopSource" disabled>Stop import</button></div>
 <section id="onlineDesk" hidden style="padding:14px;border:1px solid var(--accent);border-radius:10px">
-<h3>Browse online</h3><p>1. Choose a gallery and page. The count shows pages found online. Scanning only reads the index.</p><p>2. Preview the page. Previous and Next fetch neighboring images. If a preview times out, retry or attach local images.</p><p>3. Choose Use as reference to add the image to the Reference dropdown. Save style project keeps your selected files. Re-add links to browse again after reopening.</p><label>Gallery<select id="onlineGallery"></select></label><small id="onlineSummary" role="status"></small>
+<h3>Browse online</h3><p>1. Choose a gallery and page. The count shows pages found online. When enabled, Page matches then analyzes previews in the background.</p><p>2. Preview the page. Previous and Next fetch neighboring images. If a preview times out, retry or attach local images.</p><p>3. Choose Use as reference to add the image to the Reference dropdown. Save style project keeps your selected files. Re-add links to browse again after reopening.</p><label>Gallery<select id="onlineGallery"></select></label><small id="onlineSummary" role="status"></small>
 <label>Gallery image<select id="onlinePage"></select></label><div class="row"><button id="onlinePrev">← Previous</button><button id="onlineShow">Preview page</button><button id="onlineNext">Next →</button><button id="onlineUse" class="primary" disabled>Use as reference</button></div>
 <p id="onlineNotice" role="status"></p><img hidden id="onlineImage" alt="Selected gallery page" style="max-width:100%;max-height:55vh;object-fit:contain"></section>
 <p id="sourceMsg" role="status"></p><div id="sourceList"></div>
@@ -271,6 +272,27 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
 </div></details>
 <details id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<details id="pageMatches">
+<summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
+<p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
+<div class="row"><label style="flex:1">Gallery link<input id="matchLink" type="url" placeholder="https://e-hentai.org/g/…/"></label><button class="primary" id="matchStart">Scan all pages</button><button id="fromWatch">Pick from watchlist</button></div>
+<p id="pageStatus" role="status"></p>
+<div id="matchJobs"></div>
+<div class="grid">
+<label>Gallery<select id="matchGallery"><option value="0">All galleries</option></select></label>
+<label>Gallery tags on page<input id="matchQuery" type="search" placeholder="beach, swimsuit"></label>
+<label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option></select></label>
+<label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
+</div>
+<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Corrections stay on this page and never become automatic training labels.</small>
+<div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
+<p id="matchNote" role="status"></p>
+<div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
+<details><summary>Storage and scores</summary>
+<p>Recent thumbnails are kept in memory. Load preview fetches a public page again. The local match library stores links, titles, fingerprints, scores and reviews separately from your projects and batch queue. Remove a gallery here to delete its matches. Clearing the batch alone keeps this library.</p>
+<p>Danbooru corrections apply at scan time. A dash means the tagger returned no score above its reporting floor. Unknown labels are listed separately. Confirm or reject to override a suggestion. Reset returns to the model score.</p>
+</details>
+</details>
 <details id="watchPanel">
 <summary>Gallery watchlist · E-Hentai titles <span id="watchBadge"></span></summary>
 <p>Check public gallery titles for new matches. The first scan records existing galleries silently. The next checks highlight new gallery IDs.</p>
@@ -283,9 +305,9 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>Exclude titles containing<input id="watchExclude" placeholder="Separate exclusions with commas" maxlength="240"></label>
 <div class="grid"><label>Search pages per check<input type="number" id="watchDepth" min="1" max="20" value="2"></label>
 <label>Hours between checks<input type="number" id="watchHours" min="1" max="168" value="6"></label></div>
-<label>When new galleries appear<select id="watchMode"><option value="notify">Notify only</option><option value="study">Queue Artist study</option><option value="dataset">Queue caption drafts</option></select></label>
+<label>When new galleries appear<select id="watchMode"><option value="match">Match all gallery pages</option><option value="notify">Notify only</option><option value="study">Queue Artist study</option><option value="dataset">Queue caption drafts</option></select></label>
 <label id="watchLimit" hidden>Gallery index pages per match<input id="watchImages" type="number" min="1" max="100" value="1"></label>
-<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Automatic scans use public previews and wait for an empty batch queue. They never save tagger lessons. Leave Dev open for image analysis.</small>
+<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Page matching checks all new public previews separately. Study and caption batches wait for an empty queue. They never save tagger lessons. Leave Dev open for image analysis.</small>
 <button class="primary" id="watchAdd">Save and check now</button>
 </details>
 </details>
@@ -305,12 +327,12 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <small>Use the key from your account options. Enter it here, never in a link. Credentials are needed again to resume.</small></details>
 <details><summary>Supported links and privacy</summary>
 <p>Danbooru artist profiles, searches or posts. Rule34.xxx lists or posts with your own API key. Public E-Hentai gallery links use accessible preview pages. One page means up to 20 search results or one gallery index. A single post runs once.</p>
-<p>Only Danbooru can teach corrections. Rule34.xxx scores use exact tag overlaps. E-Hentai predictions use image pixels only. Predictions are drafts. Review captions before use.</p>
+<p>Only Danbooru can teach corrections. Rule34.xxx scores use exact tag overlaps. E-Hentai gallery tags are checked against independent page scores. Predictions are drafts. Review captions before use.</p>
 <p>One queue is shared across Dev projects. This PC keeps queue settings, source identifiers, predictions and counts until cleared. Images are processed in memory. Clearing the queue keeps learned corrections. Closing Dev pauses the scan. Reopen and resume to continue.</p></details>
 <div class="row"><button id="batchGo" class="primary">Start scan</button><button id="batchPause" hidden>Pause after current</button><button id="batchResume" hidden>Resume</button><button id="batchExport" hidden>Save predictions</button><button id="batchClear" hidden>Clear queue</button></div>
 <p id="batchStatus" role="status">Ready</p>
 <progress id="batchProgress" hidden style="width:100%"></progress>
-<p id="batchCounts"></p><div id="batchReport"></div>
+<p id="batchCounts"></p><div id="batchReport"></div><button id="browseMatches" hidden>Review page matches</button>
 </details>
 <section id="postCard" style="overflow-wrap:anywhere">
 <h3>Learn from a Danbooru post</h3>
@@ -1381,6 +1403,7 @@ $('batchLinks').oninput=()=>{
 function renderBatch(r){
  const q=r.queue,active=!!r.active
  for(const id of ['batchLinks','batchPages','batchMode','batchWatch'])$(id).disabled=!!q
+ $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
  $('batchGo').hidden=!!q;$('batchPause').hidden=!active
  $('batchResume').hidden=!q||active||q.finished
  $('batchClear').hidden=!q||active
@@ -1445,6 +1468,135 @@ function openBatch(links){
  setTimeout(()=>$('batchPanel').scrollIntoView({block:'start'}),100)
 }
 if(location.hash==='#batch')openBatch()
+let matchOffset=0,matchStamp='',matchRequest=0,matchDebounce
+const matchParams=()=>({gid:num('matchGallery'),query:val('matchQuery'),filter:val('matchFilter'),cut:Math.min(100,Math.max(0,num('matchCut'))),offset:matchOffset})
+function matchControl(title,fn){
+ const b=document.createElement('button');b.textContent=title
+ b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){$('matchNote').textContent=e.message}finally{b.disabled=false}}
+ return b
+}
+function matchLine(parent,tag,text){
+ const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
+}
+function openMatches(){
+ $('refPane').open=true;$('analyzer').open=true;$('pageMatches').open=true
+ setTimeout(()=>$('pageMatches').scrollIntoView({block:'start'}),110)
+}
+function pageCard(r){
+ const card=document.createElement('div');card.style.cssText='padding:12px;border:1px solid #64748b77;border-radius:10px;overflow-wrap:anywhere;min-width:0'
+ matchLine(card,'b','Page '+r.page+' · Gallery '+r.gid)
+ matchLine(card,'p',r.title)
+ const img=document.createElement('img')
+ img.style.cssText='width:100%;height:184px;object-fit:contain;border-radius:6px'
+ img.alt='Gallery '+r.gid+' page '+r.page;card.append(img)
+ if(r.preview)img.src='data:image/jpeg;base64,'+r.preview
+ else{
+  img.hidden=true
+  const load=matchControl('Load preview',async()=>{
+   const data=await api('pagePreview',{gid:r.gid,page:r.page})
+   img.src='data:image/'+data.extension+';base64,'+data.content
+   img.hidden=false;load.remove()
+  })
+  card.append(load)
+ }
+ matchLine(card,'p',r.matches.length+' comparable tags · '+r.lessons+' saved Danbooru lessons at scan time')
+ const weak=document.createElement('details')
+ matchLine(weak,'summary','Weak or missing scores')
+ for(const m of r.matches){
+  const line=document.createElement('div')
+  line.style.cssText='padding:9px 0;border-top:1px solid #64748b55;touch-action:pan-y'
+  const pct=s=>s==null?'—':Math.round(100*s)+'%'
+  matchLine(line,'b',m.label+' · '+pct(m.score))
+  const status=m.decision==='yes'?'Confirmed':m.decision==='no'?'Rejected':({match:'Suggested match',review:'Review',weak:'Weak or missing'})[m.state]
+  matchLine(line,'small',m.tag+' · '+status+(m.raw!==m.score?' · Original '+pct(m.raw):'')).style.display='block'
+  const buttons=document.createElement('div');buttons.className='row'
+  const vote=async value=>{
+   await api('pageVote',{gid:r.gid,page:r.page,digest:r.digest,label:m.label,vote:value})
+   await loadMatches()
+  }
+  const yes=matchControl('Confirm',()=>vote('yes')),no=matchControl('Reject',()=>vote('no'))
+  buttons.append(yes,no)
+  if(m.decision!=='auto')buttons.append(matchControl('Reset',()=>vote('auto')))
+  let start=null
+  line.onpointerdown=e=>{if(!e.target.closest('button')){start=[e.clientX,e.clientY];line.setPointerCapture?.(e.pointerId)}}
+  line.onpointercancel=()=>{start=null}
+  line.onpointerup=e=>{
+   if(!start)return
+   const dx=e.clientX-start[0],dy=e.clientY-start[1];start=null
+   if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*2)(dx>0?yes:no).click()
+  }
+  line.append(buttons)
+  ;(m.state==='weak'&&m.decision==='auto'&&val('matchFilter')!=='weak'?weak:card).append(line)
+ }
+ if(weak.children.length>1)card.append(weak)
+ if(r.unsupported.length){
+  const more=document.createElement('details')
+  matchLine(more,'summary','Unsupported gallery labels ('+r.unsupported.length+')')
+  matchLine(more,'p',r.unsupported.join(' · '));card.append(more)
+ }
+ return card
+}
+async function loadMatches(){
+ const request=++matchRequest
+ const data=await api('pageList',matchParams())
+ if(request!==matchRequest||!data?.rows)return
+ $('matchNote').textContent=''
+ if(!data.rows.length&&matchOffset){matchOffset=0;return loadMatches()}
+ $('matchGrid').replaceChildren(...data.rows.map(pageCard))
+ $('matchCount').textContent=data.total?(matchOffset+1)+'–'+(matchOffset+data.rows.length)+' of '+data.total:'No pages found'
+ $('matchPrev').disabled=!matchOffset
+ $('matchNext').disabled=matchOffset+8>=data.total
+ $('matchExport').disabled=!data.total
+}
+async function matchState(force=false){
+ const d=await api('pageState')
+ if(!d?.jobs)return
+ const stamp=JSON.stringify(d)
+ if(!force&&stamp===matchStamp)return
+ matchStamp=stamp
+ const n=d.galleries.reduce((a,g)=>a+g.count,0)
+ $('pageBadge').textContent=n?'· '+n+' pages':''
+ $('pageStatus').textContent=d.status||(n?'Matches saved locally.':'Paste a gallery link or choose a title from the watchlist.')
+ const old=val('matchGallery')
+ $('matchGallery').replaceChildren(new Option('All galleries','0'),...d.galleries.map(g=>new Option(g.title+' ('+g.count+')',g.gid)))
+ if(d.galleries.some(g=>String(g.gid)===old))$('matchGallery').value=old
+ const area=$('matchJobs');area.replaceChildren()
+ const jobs=[...d.jobs,...d.galleries.filter(g=>!d.jobs.some(j=>j.gid===g.gid)).map(g=>({gid:g.gid,state:'batch',done:g.count}))]
+ for(const j of jobs){
+  const row=document.createElement('div');row.className='row'
+  matchLine(row,'span','#'+j.gid+' · '+j.state+' · '+j.done+(j.total?' / '+j.total:'')+(j.skipped?' · '+j.skipped+' skipped':'')+(j.detail?' · '+j.detail:''))
+  const job=async command=>{await api('pageJob',{gid:j.gid,command});await matchState(true)}
+  if(j.state==='queued')row.append(matchControl('Pause',()=>job('paused')))
+  if(j.state==='paused')row.append(matchControl('Resume',()=>job('queued')))
+  if(j.state==='complete'&&j.skipped)row.append(matchControl('Retry missing',()=>job('rescan')))
+  if(j.state!=='queued')row.append(matchControl('Remove',async()=>{
+   if(confirm('Remove saved page matches and reviews for gallery '+j.gid+'?'))await job('remove')
+  }))
+  area.append(row)
+ }
+ if(force||!$('matchGrid').children.length||!document.activeElement?.closest('#matchGrid')&&matchOffset===0&&$('matchGrid').children.length<8)await loadMatches()
+ else $('matchNote').textContent='Scan updated. Refresh to see the latest pages.'
+}
+async function matchGalleryLink(link){
+ await api('pageEnqueue',{link})
+ openMatches()
+ $('matchNote').textContent='Queued for local analysis.'
+ await matchState(true)
+}
+bind('browseMatches',openMatches)
+bind('fromWatch',openWatches)
+bind('matchStart',()=>matchGalleryLink(val('matchLink').trim()))
+bind('matchNext',()=>{matchOffset+=8;return loadMatches()})
+bind('matchPrev',()=>{matchOffset=Math.max(0,matchOffset-8);return loadMatches()})
+bind('matchRefresh',()=>{$('matchNote').textContent='';return matchState(true)})
+bind('matchExport',async()=>save('gallery-page-matches.json',(await api('pageExport',matchParams())).rows))
+for(const id of ['matchGallery','matchQuery','matchFilter','matchCut'])$(id).oninput=()=>{
+ clearTimeout(matchDebounce);matchOffset=0
+ matchDebounce=setTimeout(()=>loadMatches().catch(e=>{$('matchNote').textContent=e.message}),220)
+}
+$('pageMatches').ontoggle=()=>{if($('pageMatches').open)matchState(true).catch(e=>{$('matchNote').textContent=e.message})}
+setInterval(()=>{if(!document.hidden&&$('pageMatches').open&&$('analyzer').open&&$('refPane').open)matchState().catch(()=>{})},6000)
+if(location.hash==='#matches')openMatches()
 let watchView=null, watchOffset=0, watchLast='', watchUnread=null
 const watchButton=(name,fn)=>{
  const b=document.createElement('button');b.textContent=name
@@ -1469,8 +1621,8 @@ async function listTitles(rule,offset=0){
  for(const item of items){
   const entry=document.createElement('div');entry.style.cssText='padding:10px 0;border-bottom:1px solid #64748b66;overflow-wrap:anywhere'
   const title=document.createElement('p')
-  title.textContent=(item.unread?'New · ':'')+(item.pending?'Waiting for batch · ':'')+item.title
-  entry.append(title,watchButton('Use in batch',()=>{
+  title.textContent=(item.unread?'New · ':'')+(item.pending?'Queued · ':'')+item.title
+  entry.append(title,watchButton('Match pages',()=>matchGalleryLink(item.link)),watchButton('Use in batch',()=>{
    if(batchKnown)throw Error('Export and clear the previous batch before adding a gallery.')
    const current=val('batchLinks').trim().split('\n').filter(Boolean)
    openBatch([...new Set([...current,item.link])].join('\n'))
@@ -1500,11 +1652,12 @@ async function watches(op='watchState',args={}){
   const card=document.createElement('div'),title=document.createElement('b'),status=document.createElement('p'),row=document.createElement('div')
   row.className='row';card.style.cssText='padding:12px 0;border-top:1px solid #64748b66;overflow-wrap:anywhere'
   title.textContent=r.words+' · '+r.total+' found · '+r.unread+' new'
-  const action={notify:'Notify only',study:'Artist study',dataset:'Caption drafts'}[r.mode]
+  const action={match:'Match all gallery pages',notify:'Notify only',study:'Artist study',dataset:'Caption drafts'}[r.mode]
   const timing=!r.enabled?'Paused':r.searching?'Checking…':!r.due?'Check scheduled': 'Next check '+new Date(r.due*1000).toLocaleString()
-  status.textContent=[timing,r.checked?'Last checked '+new Date(r.checked*1000).toLocaleString():'',r.depth+' pages every '+r.hours+'h',action,r.phrase?'Phrase':'',r.exclude?'Exclude '+r.exclude:'',r.pending?r.pending+' waiting for empty batch queue':'',r.error].filter(Boolean).join(' · ')
+  status.textContent=[timing,r.checked?'Last checked '+new Date(r.checked*1000).toLocaleString():'',r.depth+' pages every '+r.hours+'h',action,r.phrase?'Phrase':'',r.exclude?'Exclude '+r.exclude:'',r.pending?r.pending+(r.mode==='match'?' waiting for page matching':' waiting for empty batch queue'):'',r.error].filter(Boolean).join(' · ')
   const command=op=>watches(op,{id:r.id})
   row.append(watchButton('View matches',()=>listTitles(r)))
+  if(['match','notify'].includes(r.mode))row.append(watchButton(r.mode==='match'?'Change to notify only':'Auto-match new pages',()=>watches('watchMode',{id:r.id,mode:r.mode==='match'?'notify':'match'})))
   if(r.enabled&&!r.searching)row.append(watchButton('Check now',()=>command('watchNow')))
   row.append(watchButton(r.enabled?'Pause':'Resume',()=>command('watchToggle')))
   if(r.unread)row.append(watchButton('Mark read',()=>command('watchRead')))
@@ -1514,7 +1667,7 @@ async function watches(op='watchState',args={}){
  }
 }
 $('watchAlert').onclick=openWatches
-$('watchMode').onchange=()=>{$('watchLimit').hidden=val('watchMode')==='notify'}
+$('watchMode').onchange=()=>{$('watchLimit').hidden=['notify','match'].includes(val('watchMode'))}
 $('watchAdd').onclick=async()=>{
  try{
   await watches('watchAdd',{words:val('watchWords'),exclude:val('watchExclude'),depth:num('watchDepth'),hours:num('watchHours'),images:num('watchImages'),phrase:$('watchPhrase').checked,mode:val('watchMode')})
@@ -2032,6 +2185,7 @@ bind('joinSource',async()=>{
     const {pages,...g}=data,id=g.site+'-'+g.id
     sourceMap.set(id,g);showSources()
     const indexed=await indexGallery(g,id,url,pages)
+    if(g.site==='E-Hentai'&&indexed&&!haltSource&&$('matchOnImport').checked)await api('pageEnqueue',{link:url})
     let added=0
     for(const page of spread(pages,num('pageCount'))){
      if(haltSource||refs.length>=referenceLimit())break
