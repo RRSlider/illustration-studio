@@ -345,6 +345,9 @@ def action(d):
     if a in ("artistFind","artistPreview"):
         import postcheck
         return postcheck.artist_action(d)
+    if a == "learningDashboard":
+        import batch
+        return batch.dashboard()
     if a in ("batchArchive","batchArchives"):
         import batch
         return batch.action(sys.modules[__name__],d)

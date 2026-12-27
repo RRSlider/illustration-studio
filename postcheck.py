@@ -243,10 +243,21 @@ def database():
         db.execute(
             "CREATE TABLE IF NOT EXISTS lessons(post INTEGER PRIMARY KEY, digest TEXT UNIQUE, votes TEXT)"
         )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS paused_tags(tag TEXT PRIMARY KEY, stamp INTEGER, wins INTEGER, losses INTEGER)"
+        )
+        db.execute("CREATE TABLE IF NOT EXISTS lesson_total(id INTEGER PRIMARY KEY, n INTEGER)")
+        if not db.execute("SELECT 1 FROM lesson_total").fetchone():
+            db.execute("INSERT OR IGNORE INTO lesson_total SELECT 1,count(*) FROM lessons")
+        db.execute(
+            "CREATE TRIGGER IF NOT EXISTS tally_lessons AFTER INSERT ON lessons "
+            "BEGIN UPDATE lesson_total SET n=n+1 WHERE id=1; END"
+        )
+        db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
 
-def adjusted(db, raw, pid=0, digest=""):
+def offsets(db, pid=0, digest=""):
     totals = {}
     for row in db.execute(
         "SELECT votes FROM lessons WHERE post!=? AND digest!=?", (pid, digest)
@@ -254,11 +265,21 @@ def adjusted(db, raw, pid=0, digest=""):
         for tag, v in json.loads(row[0]).items():
             s, n = totals.get(tag, (0, 0))
             totals[tag] = (s + v, n + 1)
-    totals = {
+    return {
         tag: max(-0.8, min(0.8, s / (4 + 0.20 * n))) for tag, (s, n) in totals.items()
     }
+
+
+def shift(p, offset):
+    return round(p / (p + (1 - p) * math.exp(-offset)), 4) if offset else p
+
+
+def adjusted(db, raw, pid=0, digest=""):
+    totals = offsets(db, pid, digest)
+    for tag, in db.execute("SELECT tag FROM paused_tags"):
+        totals.pop(tag, None)
     return {
-        t: round(p / (p + (1 - p) * math.exp(-totals.get(t, 0))), 4)
+        t: shift(p, totals.get(t, 0))
         for t, p in raw.items()
     }
 

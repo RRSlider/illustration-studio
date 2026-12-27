@@ -13,6 +13,14 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Learning Dashboard
+
+Open **Tools → Learning Dashboard**. Choose **Open batch learning** and run a Danbooru search with **Check and learn**. About one in five new images is reserved for evaluation. **Test only** compares scores on eligible images without changing corrections. Single-post checks update the saved lesson count. The chart uses completed Danbooru batch passes only.
+
+- Compare original and adjusted F1 within the same pass at the 35% cutoff. A higher score means better agreement with the supplied labels. Different artists and incomplete labels can change the results. Tag rankings count correct decisions gained or lost during the latest pass.
+- At the end of a learning pass, Studio retests the final corrections on the held-out images. With at least 20 examples and 8 changed decisions for a tag, at least 90% wrong pauses that correction. New scans use the original score for that tag. A later qualifying pass with at least 90% right restores it. Open **Automatic rollback** for the decision log. Reanalyze previously scanned references to see new scores.
+- The local database keeps the last 60 comparisons and active pauses across queue clears. Scores near the cutoff and matching labels for rollback are temporary until the pass completes or the queue is cleared. No images are added to the dashboard. Lifetime lessons start with the saved count at upgrade and include future saves even if you later forget a post. Earlier archives have no per-tag history.
+
 ## Gallery watchlist
 
 In **Image tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.

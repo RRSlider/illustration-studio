@@ -69,7 +69,7 @@ if smoke:
         print("Studio endpoints:", sorted(observed), flush=True)
         app.exit(
             0
-            if ok and "state" in observed and "watchState" in observed and (not connected() or "options" in observed)
+            if ok and {"state", "watchState", "learningDashboard"} <= observed and (not connected() or "options" in observed)
             else 1
         )
 
@@ -277,6 +277,7 @@ class Window(QMainWindow):
         )
         if smoke:
             print("Desktop loaded:", ok, "ComfyUI:", connected(), flush=True)
+            self.page.runJavaScript("document.querySelector('[data-jump=learningPanel]').click()")
             QTimer.singleShot(3500, lambda: verify(ok))
 
     def closeEvent(self, event):

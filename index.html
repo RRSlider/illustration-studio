@@ -53,6 +53,21 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 .artistThumb{grid-row:1/3;display:grid;place-items:center;font-size:11px;text-align:center;border-radius:6px;color:var(--sub);background:var(--panel);height:68px;overflow:hidden}
 .artistThumb img{width:68px;height:68px;object-fit:contain}
 #artistMsg{font-size:13px;color:var(--accent);margin:6px 0}
+#learningPanel{--original:#9daecb;--adjusted:#75dbb4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.light #learningPanel{--original:#596881;--adjusted:#11644b}
+#learnHealth{flex:1}
+#learnStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:8px;margin:12px 0}
+#learnStats div,#learnRanks section{padding:12px;border:1px solid var(--line);background:var(--field);border-radius:10px;min-width:0}
+#learnStats b{font-size:21px;display:block}
+#learningPanel table{width:100%;text-align:right;font-size:14px;margin-bottom:10px}
+#learningPanel th:first-child{text-align:left}
+#learningPanel td,#learningPanel th{padding:5px 2px;border-bottom:1px solid var(--line)}
+#learningPanel tr:last-child,#learningPanel .adjusted{color:var(--adjusted)}
+#learnRanks{margin:10px 0}
+#learnGraph article{padding:9px 0;border-bottom:1px solid var(--line)}
+#learnGraph article div{display:grid;grid-template-columns:5em 1fr 4em;align-items:center;gap:7px;color:var(--original);font-size:14px}
+#learnGraph i{background:currentColor;height:8px;border-radius:4px}
+#learnGraph b{text-align:right}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -69,6 +84,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button data-jump="sources">Gallery links</button>
 <button data-jump="remix">Two-image prompt</button>
 <button data-jump="analyzer">Image tagger</button>
+<button data-jump="learningPanel">Learning Dashboard</button>
 <button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
 <button data-jump="gpuGuide">GPU training guide</button>
 </div><small>Display</small><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
@@ -280,6 +296,24 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
 </div></details>
 <details id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<details id="learningPanel">
+<summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
+<div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<div id="learnStats"></div>
+<p id="learnSummary"></p>
+<div id="learnCompare"></div>
+<div id="learnRanks" class="grid"></div>
+<details id="learnHistory"><summary>F1 history</summary>
+<small>Original and adjusted scores at a 35% cutoff. Higher F1 means better agreement with the labels. Different scans can have very different images.</small>
+<div id="learnGraph"></div>
+</details>
+<details><summary id="learnGuard">Automatic rollback · On</summary>
+<p>After each Check and learn pass, Studio tests the final corrections on at least 20 held-out images. If a tag changes at least 8 decisions and 90% or more of those changes are wrong, new scans use its original score. A later pass can restore it using the same rule for correct changes.</p>
+<small>Lessons stay saved. Reanalyze existing images to refresh their scores. Test only records results without changing corrections. Danbooru labels can be incomplete.</small>
+<div id="learnPaused"></div><div id="learnLog"></div>
+</details>
+<div class="row"><button id="learnScan">Open batch learning</button><small id="learnNotice"></small></div>
+</details>
 <details id="pageMatches">
 <summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
 <p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
@@ -1531,6 +1565,77 @@ batchHint()
 $('batchLinks').oninput=()=>{
  if(/rule34\.xxx/i.test(val('batchLinks')))$('ruleAuth').open=true
 }
+function renderLearning(d){
+ const latest=d.runs[0], pct=v=>v==null?'—':v.toFixed(1)+'%'
+ const metrics=([hit,pred,truth])=>[pred?100*hit/pred:null,truth?100*hit/truth:null,pred+truth?200*hit/(pred+truth):null]
+ const add=(parent,tag,text='')=>{
+  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
+ }
+ const reset=id=>{const box=$(id);box.replaceChildren();return box}
+ const date=t=>t?new Date(t*1000).toLocaleString():'Previous scan'
+ const stats=reset('learnStats'),compare=reset('learnCompare'),ranks=reset('learnRanks'),graph=reset('learnGraph')
+ for(const [name,value] of [['Lifetime lessons',d.lifetime],['Saved lessons',d.saved],['Paused tags',d.paused.length]]){
+  const card=add(stats,'div');add(card,'b',value.toLocaleString());add(card,'small',name)
+ }
+ $('learnHealth').textContent='Waiting for a comparison'
+ $('learnSummary').textContent='Run a Danbooru batch with Check and learn or Test only. Studio compares predictions with labels on images excluded from learning.'
+ $('learnHistory').hidden=!latest
+ if(latest){
+  const a=metrics(latest.original),b=metrics(latest.adjusted)
+  const delta=a[2]==null||b[2]==null?null:b[2]-a[2]
+  const small=latest.n==null||latest.n<20
+  $('learnHealth').textContent=delta==null?'Too few labels':(small?'Early result · ':'Latest scan · ')+(Math.abs(delta)<.005?'F1 unchanged':('F1 '+(delta>0?'up ':'down ')+Math.abs(delta).toFixed(2)+' points'))
+  $('learnSummary').textContent=(latest.n==null?'Previous test':latest.n+' '+(latest.mode==='learn'?'held-out':'test')+' images')+' · '+date(latest.stamp)+(small?' · More examples needed for a reliable comparison.':'')
+  const table=add(compare,'table')
+  table.setAttribute('aria-label','Latest Danbooru comparison at 35% cutoff')
+  for(const [i,row] of [['Scores','Precision','Recall','F1'],['Original',...a.map(pct)],['Adjusted',...b.map(pct)]].entries()){
+   const tr=add(table,'tr')
+   row.forEach((v,j)=>add(tr,i&&j?'td':'th',v))
+  }
+  add(compare,'small','Precision measures how often suggestions match. Recall measures how many labels were found. F1 balances both. Scores reflect decisions during the scan, before rollback.')
+  if(latest.legacy)add(compare,'p','Tag breakdowns start with your next Danbooru batch.')
+  else{
+   for(const [title,list] of [['Most improved',d.better],['More mistakes',d.worse]]){
+    const box=add(ranks,'section');add(box,'strong',title)
+    if(!list.length)add(box,'div','No net change in this direction.')
+    for(const [tag,w,l] of list)add(box,'div',tag.replaceAll('_',' ')+' · '+(w>l?'+':'')+(w-l))
+   }
+   add(compare,'div','Tag changes count correct decisions gained or lost at 35%.')
+  }
+  $('learnHistory').firstElementChild.textContent='F1 history · '+d.runs.length+' scan'+(d.runs.length===1?'':'s')+', newest first'
+  for(const r of d.runs){
+   const item=add(graph,'article')
+   add(item,'small',date(r.stamp)+' · '+(r.mode==='learn'?'Check and learn':'Test only')+(r.n==null?'':' · '+r.n+' images'))
+   for(const key of ['original','adjusted']){
+    const value=metrics(r[key])[2],line=add(item,'div')
+    line.className=key;add(line,'span',key==='original'?'Original':'Adjusted')
+    add(line,'i').style.width=(value??0)+'%';add(line,'b',pct(value))
+   }
+  }
+ }
+ $('learnGuard').textContent='Automatic rollback · On · '+d.paused.length+' paused'
+ const paused=reset('learnPaused'),log=reset('learnLog')
+ add(paused,'h4',d.paused.length?'Using original scores':'No corrections paused')
+ for(const [tag,t,w,l] of d.paused)add(paused,'div',tag+' · '+l+' of '+(w+l)+' changes wrong · '+date(t))
+ if(d.events.length)add(log,'h4','Recent decisions')
+ for(const [t,tag,action,w,l] of d.events)add(log,'div',action+' · '+tag+' · '+w+' right, '+l+' wrong · '+date(t))
+}
+let learningBusy=false,learningVersion=''
+async function refreshLearning(){
+ if(learningBusy||!$('learningPanel').open)return
+ learningBusy=true;$('learnRefresh').disabled=true
+ try{
+  const data=await api('learningDashboard'),version=JSON.stringify(data)
+  if(version!==learningVersion){renderLearning(data);learningVersion=version}
+  $('learnNotice').textContent='This PC · Updated '+new Date().toLocaleTimeString()
+ }catch(e){if(!learningVersion)$('learnHealth').textContent='Dashboard unavailable';$('learnNotice').textContent='Refresh failed · '+e.message}
+ finally{learningBusy=false;$('learnRefresh').disabled=false}
+}
+$('learningPanel').ontoggle=refreshLearning
+$('learnRefresh').onclick=refreshLearning
+$('learnScan').onclick=()=>openSection('batchPanel')
+setInterval(()=>{if(!document.hidden&&$('analyzer').open&&$('refPane').open)refreshLearning()},10000)
+
 function renderBatch(r){
  const q=r.queue,active=!!r.active
  $('archiveScan').hidden=!q?.finished||active

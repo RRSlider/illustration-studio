@@ -421,5 +421,20 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(go("regionBoxes({detected:{boxes:[[.1,.2,.3,.4],[.5,.2,.6,.4]]}},'eyes').length"),2)
  assert.equal(go("regionBoxes({boxes:{2:[.5,.5,.1,.1]},detected:{boxes:[[0,0,1,1]]}},'eyes')[0][2]"),.1)
  console.log('Character review, collection search, similarity, split warnings, locks and face/eye regions passed')
+ const empty={runs:[],paused:[],better:[],worse:[],events:[],saved:0,lifetime:0}
+ w.dashboardExample=empty
+ go('renderLearning(dashboardExample)')
+ assert(el('learnHistory').hidden)
+ w.dashboardExample={...empty,saved:242,lifetime:244,
+  runs:[{mode:'learn',n:42,stamp:1,original:[1124,1598,1861],adjusted:[1181,1724,1861]}],
+  better:[['blue_hair',3,1]],worse:[['<img>',1,3]],paused:[['sky',1,0,9]],events:[[1,'sky','Paused',0,9]]}
+ go('renderLearning(dashboardExample)')
+ assert.match(el('learnHealth').textContent,/up 0.90/)
+ assert.match(el('learnRanks').textContent,/blue hair · \+2/)
+ assert.equal(el('learnRanks').querySelector('img'),null)
+ assert.match(el('learnPaused').textContent,/sky/)
+ assert.equal(el('learnGraph').querySelectorAll('i').length,2)
+ assert.match(el('learnCompare').textContent,/65.9%/)
+ console.log('Learning dashboard, health, history and paused tags passed')
  await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

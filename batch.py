@@ -24,6 +24,113 @@ def init(db):
     db.execute(
         "CREATE TABLE IF NOT EXISTS queue_results(key TEXT PRIMARY KEY, digest TEXT UNIQUE, data TEXT)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS learning_runs(id INTEGER PRIMARY KEY, report TEXT)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS learning_samples(digest TEXT PRIMARY KEY, sample TEXT)"
+    )
+    # The pre-dashboard queue still has pooled scores, but no tag-level pairs.
+    row = db.execute("SELECT data FROM queue_state WHERE id=1").fetchone()
+    if row:
+        state = json.loads(row[0])
+        if "evaluation" not in state:
+            metrics = state["metrics"]
+            if "dan:adjusted" in metrics and (state["finished"] or state["cycles"]):
+                record(db, dict(mode=state["mode"], stamp=None, legacy=True,
+                                n=state["held"] if state["mode"] == "learn" else None,
+                                original=metrics["dan:original"], adjusted=metrics["dan:adjusted"],
+                                changes={}, events=[]))
+            state["evaluation"] = {}
+            db.execute("UPDATE queue_state SET data=? WHERE id=1", (json.dumps(state),))
+
+
+def record(db, report):
+    db.execute("INSERT INTO learning_runs(report) VALUES(?)", (json.dumps(report),))
+    db.execute("DELETE FROM learning_runs WHERE id <= (SELECT max(id)-60 FROM learning_runs)")
+
+
+def evaluate(state, raw, adjusted, truth):
+    # Per-pass totals stay separate from the queue's cumulative watch counts.
+    ev = state.setdefault("evaluation", {})
+    ev["n"] = ev.get("n", 0) + 1
+    guesses = []
+    for name, scores in (("original", raw), ("adjusted", adjusted)):
+        tags = {k for k, p in scores.items() if p >= 0.35}
+        guesses.append(tags)
+        totals = ev.setdefault(name, [0, 0, 0])
+        totals[0] += len(tags & truth)
+        totals[1] += len(tags)
+        totals[2] += len(truth)
+    changes = ev.setdefault("changes", {})
+    for tag in guesses[0] ^ guesses[1]:
+        correct = (tag in guesses[1]) == (tag in truth)
+        changes.setdefault(tag, [0, 0])[0 if correct else 1] += 1
+
+
+def review_tags(db, stamp):
+    # Replay the final candidate (including paused tags) on the SAME unseen
+    # examples. A changed decision earns one win or one loss per image.
+    shifts = postcheck.offsets(db)
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    changes = {}
+    count = 0
+    for sample, in db.execute(
+        "SELECT sample FROM learning_samples WHERE digest NOT IN (SELECT digest FROM lessons)"
+    ):
+        count += 1
+        for tag, (p, label) in json.loads(sample).items():
+            guess = postcheck.shift(p, shifts.get(tag, 0)) >= 0.35
+            if guess != (p >= 0.35):
+                changes.setdefault(tag, [0, 0])[0 if guess == label else 1] += 1
+    events = []
+    for tag, (wins, losses) in changes.items():
+        if count < 20 or wins + losses < 8:
+            continue
+        if tag not in paused and losses * 10 >= 9 * (wins + losses):
+            db.execute("INSERT INTO paused_tags VALUES(?,?,?,?)", (tag, stamp, wins, losses))
+            events.append([tag, "Paused", wins, losses])
+        elif tag in paused and wins * 10 >= 9 * (wins + losses):
+            db.execute("DELETE FROM paused_tags WHERE tag=?", (tag,))
+            events.append([tag, "Restored", wins, losses])
+    return events
+
+
+def finish_evaluation(db, state):
+    ev = state.pop("evaluation", {})
+    state["evaluation"] = {}
+    if ev:
+        stamp = int(time.time())
+        events = review_tags(db, stamp) if state["mode"] == "learn" else []
+        record(db, dict(ev, stamp=stamp, mode=state["mode"], events=events))
+    db.execute("DELETE FROM learning_samples")
+
+
+def dashboard():
+    with DB() as db:
+        db.execute("BEGIN IMMEDIATE")
+        init(db)
+        runs = []
+        latest = {}
+        events = []
+        for report, in db.execute("SELECT report FROM learning_runs ORDER BY id DESC"):
+            r = json.loads(report)
+            changes = r.pop("changes")
+            if not runs:
+                latest = changes
+            events.extend([[r["stamp"], *e] for e in r.pop("events")])
+            runs.append(r)
+
+        def ranked(sign):
+            pairs = [(tag, w, l) for tag, (w, l) in latest.items() if sign * (w-l) > 0]
+            return sorted(pairs, key=lambda row: (-abs(row[1] - row[2]), row[0]))[:5]
+
+        return dict(
+            saved=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
+            lifetime=db.execute("SELECT n FROM lesson_total").fetchone()[0],
+            paused=db.execute("SELECT tag,stamp,wins,losses FROM paused_tags ORDER BY stamp DESC,tag").fetchall(),
+            runs=runs, better=ranked(1), worse=ranked(-1), events=events[:12],
+        )
 
 
 def source(link):
@@ -108,6 +215,7 @@ def create(d):
         top={},
         issues=[],
         metrics={},
+        evaluation={},
         recent=[],
     )
 
@@ -233,6 +341,9 @@ def process(s, src, pid, auth):
         result = postcheck.check(
             pid, digest, raw, labels, s["mode"] == "learn" and not held
         )
+        if result["duplicate"]:
+            s["duplicates"] += 1
+            return
         s["learned"] += int(result["learned"])
         s["held"] += int(held)
         adjusted = result["scores"]
@@ -243,6 +354,7 @@ def process(s, src, pid, auth):
         variants = [("original", raw)]
         if site == "dan":
             variants.append(("adjusted", adjusted))
+            evaluate(s, raw, adjusted, truth)
         for name, scores in variants:
             predicted = {k for k, v in scores.items() if v >= 0.35}
             totals = s["metrics"].setdefault(site + ":" + name, [0, 0, 0])
@@ -261,6 +373,10 @@ def process(s, src, pid, auth):
     if site == "eh":
         row["galleryMatches"] = evidence
     with DB() as db:
+        if site == "dan" and held and labels:
+            # Only scores in this band can cross 0.35 at the maximum ±0.8 offset.
+            sample = {t: (p, t in truth) for t, p in raw.items() if 0.19 <= p <= 0.55}
+            db.execute("INSERT INTO learning_samples VALUES(?,?)", (digest, json.dumps(sample)))
         db.execute(
             "INSERT INTO queue_results VALUES (?,?,?)", (key, digest, json.dumps(row))
         )
@@ -271,19 +387,24 @@ def process(s, src, pid, auth):
     s["recent"] = [row] + s["recent"][:3]
 
 
-def save(s):
+def save(s, completed=False):
     with DB() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if completed:
+            finish_evaluation(db, s)
         db.execute("INSERT OR REPLACE INTO queue_state VALUES (1,?)", (json.dumps(s),))
 
 
 def load():
     with DB() as db:
+        db.execute("BEGIN IMMEDIATE")
         init(db)
         row = db.execute("SELECT data FROM queue_state WHERE id=1").fetchone()
         return json.loads(row[0]) if row else None
 
 
 def step(s, auth):
+    cycle = s["cycles"]
     src = s["sources"][s["index"]]
     if not s["todo"]:
         rows, end = listing(src, src["start"] + s["page"], auth)
@@ -331,7 +452,7 @@ def step(s, auth):
                     x.pop("count", None)
             else:
                 s["finished"] = True
-    save(s)
+    save(s, completed=s["cycles"] != cycle)
 
 
 def run(st, s, auth):
@@ -430,6 +551,7 @@ def action(st, d):
                 raise ValueError("Pause the active queue first.")
             if op == "batchClear":
                 with DB() as db:
+                    db.execute("DELETE FROM learning_samples")
                     db.execute("DELETE FROM queue_results")
                     db.execute("DELETE FROM queue_state")
                 message = ""
@@ -454,6 +576,7 @@ def action(st, d):
             return {}
         if s["finished"]:
             message = "Complete"
+        s.pop("evaluation", None)
         s["top"] = Counter(s["top"]).most_common(18)
         s["pending"] = len(s.pop("todo"))
         return dict(
