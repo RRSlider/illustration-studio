@@ -297,6 +297,8 @@ def create(d):
     for src in sources:
         if src["site"] == "eh" and d.get("allGallery", True) is True:
             src.update(start=1, allGallery=True)
+        if src["site"] == "dan" and "post" not in src and d.get("allDanbooru") is True:
+            src.update(start=1, allDanbooru=True)
     if mode == "character":
         for src in sources:
             if src["site"] != "dan" or "artist" in src:
@@ -385,13 +387,27 @@ def listing(src, n, auth):
             src["tags"] = gallery.fetch(
                 f"https://danbooru.donmai.us/artists/{src['artist']}.json?only=name"
             )["name"]
-        query = parse.urlencode(dict(tags=src["tags"], page=n, limit=20, only="id"))
+        tags, page = src["tags"], n
+        if src.get("allDanbooru"):
+            # Traverse decreasing IDs so new arrivals cannot shift numbered pages.
+            # Keep the original query in the saved source and UI.
+            tags = re.sub(r"(?i)(?<!\S)order:\S+", "", tags).strip()
+            if not tags:
+                raise ValueError("Add a Danbooru search tag in addition to the sort order.")
+            page = "b" + str(src["before"]) if "before" in src else 1
+        query = parse.urlencode(dict(tags=tags, page=page, limit=20, only="id"))
         rows = gallery.fetch("https://danbooru.donmai.us/posts.json?" + query)
     if not isinstance(rows, list):
         raise ValueError("Unexpected search response.")
-    return [
-        int(r["id"]) for r in rows if type(r.get("id")) is int and r["id"] > 0
-    ], not rows
+    ids = [r["id"] for r in rows if isinstance(r, dict) and type(r.get("id")) is int and r["id"] > 0]
+    if src.get("allDanbooru") and rows:
+        if len(ids) != len(rows) or ids != sorted(ids, reverse=True):
+            raise ValueError("Danbooru returned an invalid or unordered page. Resume to retry.")
+        if "before" in src and ids[-1] >= src["before"]:
+            raise ValueError("Danbooru repeated a page. Resume to retry from the saved position.")
+        # Saved in the same queue snapshot as the pending IDs for this page.
+        src["before"] = ids[-1]
+    return ids, not rows
 
 
 def retrieve(src, pid, auth):
@@ -653,7 +669,7 @@ def step(s, auth):
         s["todo"].pop(0)
     if not s["todo"]:
         s["page"] += 1
-        if s["end"] or (not src.get("allGallery") and s["page"] >= s["pages"]):
+        if s["end"] or (not (src.get("allGallery") or src.get("allDanbooru")) and s["page"] >= s["pages"]):
             s["page"] = 0
             s["index"] += 1
         if s["index"] == len(s["sources"]):
@@ -662,6 +678,7 @@ def step(s, auth):
             if s["watch"]:
                 s["due"] = int(time.time()) + 21600
                 for x in s["sources"]:
+                    x.pop("before", None)
                     x.pop("count", None)
                     x.pop("labels", None)
             else:

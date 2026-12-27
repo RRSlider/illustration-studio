@@ -390,7 +390,7 @@ function renderBatch(r){
  }
  if(!q&&batchKnown&&$('gapPanel').open)setTimeout(previewGaps,0)
  $('archiveScan').hidden=!q?.finished||active
- for(const id of ['batchLinks','batchPages','batchAllGallery','batchMode','batchWatch','studyCharacter','studyLook','findCharacter'])$(id).disabled=!!q
+ for(const id of ['batchLinks','batchPages','batchAllDanbooru','batchAllGallery','batchMode','batchWatch','studyCharacter','studyLook','findCharacter'])$(id).disabled=!!q
  $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
  $('batchGo').hidden=!!q;$('batchPause').hidden=!active
  $('batchResume').hidden=!q||active||q.finished
@@ -413,6 +413,7 @@ function renderBatch(r){
   }).join('\n')
   $('characterHits').replaceChildren();$('characterHint').textContent=''
   preferenceLoaded=true;$('studyCharacter').value=q.character||'';$('studyLook').value=q.look||''
+  $('batchAllDanbooru').checked=q.sources.some(x=>x.allDanbooru)
   if(q.sources.some(x=>x.site==='eh'))$('batchAllGallery').checked=q.sources.some(x=>x.allGallery)
   $('batchPages').value=q.pages;$('batchMode').value=q.mode;$('batchWatch').checked=q.watch
   $('ruleAuth').open=!active&&q.sources.some(x=>x.site==='r34')
@@ -421,10 +422,17 @@ function renderBatch(r){
  if(!active&&!q.finished&&q.sources.some(x=>x.site==='r34'))$('ruleAuth').open=true
  const src=q.sources[q.index]
  $('batchStatus').textContent=q.finished?'Scan complete':r.message+' · Source '+(q.index+1)+' of '+q.sources.length+' · Page '+(src.start+q.page)+(q.pending?' · '+q.pending+' remaining on page':'')
- const sizeOf=x=>x.allGallery?Math.ceil((x.count||1)/20):q.pages
+ const sizeOf=x=>x.post?1:x.allGallery?Math.ceil((x.count||1)/20):q.pages
  if(src.allGallery&&src.count&&!q.finished)$('batchStatus').textContent+=' · '+src.count+' gallery images'
- $('batchProgress').max=q.sources.reduce((t,x)=>t+sizeOf(x),0)
- $('batchProgress').value=q.finished?$('batchProgress').max:q.sources.slice(0,q.index).reduce((t,x)=>t+sizeOf(x),0)+q.page
+ if(q.sources.some(x=>x.allDanbooru)){
+  if(src.allDanbooru&&!q.finished)$('batchStatus').textContent+=' · All Danbooru pages'
+  $('batchProgress').max=q.sources.length
+  if(q.finished)$('batchProgress').value=q.sources.length
+  else $('batchProgress').removeAttribute('value')
+ }else{
+  $('batchProgress').max=q.sources.reduce((t,x)=>t+sizeOf(x),0)
+  $('batchProgress').value=q.finished?$('batchProgress').max:q.sources.slice(0,q.index).reduce((t,x)=>t+sizeOf(x),0)+q.page
+ }
  $('batchCounts').textContent=[q.scanned+' pages read',q.checked+' analyzed',q.duplicates+' duplicates',q.skipped+' skipped',q.learned+' learned',q.held+' held out'].join(' · ')
  const line=t=>{const p=document.createElement('p');p.textContent=t;box.append(p)}
  if(q.gaps){
@@ -459,7 +467,7 @@ async function batchAction(op){
    $('gapNotice').textContent='Preparing automated searches…'
   }
   if(op==='batchStart'||op==='batchResume'){
-   args={character:canon(val('studyCharacter')),look:val('studyLook'),links:val('batchLinks'),pages:num('batchPages'),allGallery:$('batchAllGallery').checked,mode:val('batchMode'),watch:$('batchWatch').checked,
+   args={character:canon(val('studyCharacter')),look:val('studyLook'),links:val('batchLinks'),pages:num('batchPages'),allDanbooru:$('batchAllDanbooru').checked,allGallery:$('batchAllGallery').checked,mode:val('batchMode'),watch:$('batchWatch').checked,
     uid:val('ruleUser'),secret:val('ruleSecret')}
    $('ruleSecret').value=''
    if(op==='batchStart'&&args.mode==='study'&&desktopProjects){

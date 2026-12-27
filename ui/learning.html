@@ -52,7 +52,7 @@
 </details>
 <div><details class="box" id="batchPanel">
 <summary>Batch learning · Artists, searches and galleries</summary>
-<p>Find an artist or paste public links, one per line. E-Hentai scans start at the beginning of each gallery by default. Other sources start at the linked page and follow the page limit.</p>
+<p>Find an artist or paste public links, one per line. E-Hentai scans start at the beginning of each gallery by default. Limited searches start at the linked page and follow Pages per source.</p>
 <label for="findArtist">Find a Danbooru artist</label>
 <div class="row"><input style="flex:1;min-width:140px" type="search" id="findArtist" placeholder="Type an artist tag…" autocomplete="off" spellcheck="false" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="artistList" aria-expanded="false" aria-describedby="artistHelp"><button id="artistSearchBtn">Search</button></div>
 <small id="artistHelp">Two or more characters search Danbooru. Previews use general-rated posts only. Scans use the artist’s public posts across ratings.</small>
@@ -72,6 +72,8 @@
 <label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="character">Character Learning</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
 <label>Pages per source<input id="batchPages" type="number" min="1" max="100" value="2"></label>
 </div>
+<label><input type="checkbox" id="batchAllDanbooru"> Scan all Danbooru pages</label>
+<small>Searches and artists start at the newest post, ignoring the linked page, sort order and page limit. Scanning stops at an empty page. Single post links still run once.</small>
 <label><input type="checkbox" checked id="batchAllGallery"> Scan all E-Hentai pages, ignoring the page limit for galleries</label>
 <small>Clear this to sample a gallery from the linked page. Each gallery index page covers up to 20 images.</small>
 <div id="characterOptions" hidden>

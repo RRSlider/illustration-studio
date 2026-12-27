@@ -43,6 +43,62 @@ class Batch(unittest.TestCase):
             self.assertEqual(batch.listing(src, 2, {}), ([], True))
             self.assertIn("tags=abc&page=2", get.call_args.args[0])
 
+    def test_all_danbooru_resume_overlap_and_duplicate_bytes(self):
+        s = batch.create(dict(links=SEARCH, pages=1, mode="study", allDanbooru=True))
+        self.assertEqual(s["sources"][0]["start"], 1)
+        self.addCleanup(batch.stop.clear)
+        batch.stop.clear()
+        def fetch_post(src, pid, auth):
+            if pid == 6:
+                batch.stop.set()
+            return (b"same" if pid in (5,4) else bytes([pid])), set()
+        with patch.object(batch.gallery, "fetch", side_effect=[
+            [{"id":6},{"id":5}], [{"id":5},{"id":4},{"id":3}], []
+        ]) as get, patch.object(batch, "retrieve", side_effect=fetch_post) as read, patch.object(
+            batch.tagger, "analyze_bytes", return_value={"raw":{"sky":.8}}
+        ) as predict, patch.object(batch.hardware, "hold", return_value=""), patch.object(batch.stop, "wait"):
+            batch.run(studio, s, {})
+            saved = batch.load()
+            self.assertEqual(saved["todo"], [5])
+            self.assertEqual(saved["sources"][0]["before"], 5)
+            self.assertFalse(saved["finished"])
+            batch.stop.clear()
+            batch.run(studio, saved, {})
+            done = batch.load()
+            self.assertTrue(done["finished"])
+            self.assertEqual((done["checked"],done["duplicates"]), (3,2))
+            self.assertEqual([c.args[1] for c in read.call_args_list], [6,5,4,3])
+            self.assertEqual(predict.call_count, 3)
+            self.assertEqual([c.args[0].split("page=")[1].split("&")[0] for c in get.call_args_list], ["1","b5","b3"])
+
+    def test_all_danbooru_watch_and_limits(self):
+        single = "https://danbooru.donmai.us/posts/22"
+        s = batch.create(dict(links="\n".join([SEARCH, RULE, EH, single]), pages=3, mode="study",
+                              allDanbooru=True, allGallery=False))
+        self.assertEqual([bool(x.get("allDanbooru")) for x in s["sources"]], [True,False,False,False])
+        self.assertEqual(batch.listing(s["sources"][-1], 1, {}), ([22], True))
+        s = batch.create(dict(links="https://danbooru.donmai.us/artists/123", pages=1,
+                              mode="study", allDanbooru=True, watch=True))
+        rows = [[{"id":i}] for i in range(101,0,-1)]
+        with patch.object(batch.gallery, "fetch", side_effect=[{"name":"abc"}, *rows, [], []]) as get, patch.object(
+            batch, "process"
+        ) as process:
+            for _ in range(203):
+                batch.step(s,{})
+            self.assertEqual(process.call_count, 101)
+            self.assertEqual(s["cycles"],1)
+            self.assertNotIn("before",s["sources"][0])
+            batch.step(s,{})
+            self.assertIn("page=1&",get.call_args.args[0])
+
+    def test_all_danbooru_repeated_page_guard(self):
+        src = batch.create(dict(links=SEARCH, pages=2, mode="test", allDanbooru=True))["sources"][0]
+        with patch.object(batch.gallery, "fetch", return_value=[{"id":42}]):
+            batch.listing(src,1,{})
+            with self.assertRaisesRegex(ValueError, "repeated"):
+                batch.listing(src,2,{})
+            self.assertEqual(src["before"],42)
+
     def test_two_pages_resume(self):
         s = batch.create(dict(links=SEARCH + "\n" + SEARCH, pages=2, mode="test"))
         with patch.object(

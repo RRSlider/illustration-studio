@@ -71,14 +71,23 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  console.log('Performance controls, time estimates and artistic settings isolation passed')
  el('batchLinks').value='https://danbooru.donmai.us/posts?tags=sky'
  assert.equal(el('batchMode').value,'test')
+ assert(!el('batchAllDanbooru').checked)
+ el('batchAllDanbooru').checked=true
  el('batchPages').value='3'
  el('batchGo').click();await tick()
- assert(requests.some(d=>d.action==='batchStart'&&d.pages===3&&d.mode==='test'))
+ assert(requests.some(d=>d.action==='batchStart'&&d.pages===3&&d.mode==='test'&&d.allDanbooru===true))
  go(`renderBatch({active:false,message:'Paused',queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:1,pages:3,mode:'test',scanned:1,checked:20,duplicates:0,learned:0,skipped:0,held:0,top:[['sky',10]],metrics:{},recent:[],issues:[]}})`)
  assert(el('batchStatus').textContent.includes('Page 2'))
  assert(!el('batchResume').hidden)
  assert(el('batchReport').textContent.includes('sky (10)'))
  go('renderBatch({})')
+ assert(!el('batchAllDanbooru').checked)
+ go(`renderBatch({active:false,message:'Paused',queue:{sources:[{site:'dan',start:1,tags:'sky',allDanbooru:true,before:433}],index:0,page:103,pages:3,mode:'test',scanned:103,checked:20,duplicates:0,learned:0,skipped:0,held:0,top:[],metrics:{},recent:[],issues:[]}})`)
+ assert(el('batchAllDanbooru').disabled&&el('batchAllDanbooru').checked)
+ assert(el('batchStatus').textContent.includes('Page 104 · All Danbooru pages'))
+ assert(!el('batchProgress').hasAttribute('value'))
+ go('renderBatch({})')
+ el('batchAllDanbooru').checked=false
  console.log('Multi-page tagger defaults and resume controls passed')
  const artistFetch=w.fetch
  w.fetch=async(url,opts)=>{
