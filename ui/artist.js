@@ -1,3 +1,4 @@
+let styleHistory=[]
 let artistData=null, artistRequest=0,visualBusy=false,visualStop=false
 const visualWeights={Eyes:100,Face:90,Rendering:80,Linework:80,Hair:70,Colors:60,Composition:30,Lighting:0}
 for(const [name,n] of Object.entries(visualWeights)){
@@ -31,7 +32,7 @@ function visualExtras(text,negative,lighting,slots){
   (x.k!=='Eyes'||$('artistEyes').checked)&&(x.k!=='Lighting'||($('artistLight').checked&&!lighting.trim()))&&
   (x.k!=='Composition'||!val('framing').trim())).slice(0,slots).map(x=>x.label)
 }
-function profileScore(sample,profile){
+function profileScore(sample,profile,result){
  let sum=0,total=0;const parts=[]
  for(const [key,group] of Object.entries(profile)){
   const weight=num('vis'+key)
@@ -41,7 +42,20 @@ function profileScore(sample,profile){
   sum+=weight*score;total+=weight;parts.push(key+' '+(diff.length?Math.round(score):'missing'))
  }
  if(!total)throw Error('Study references and enable at least one weight.')
- return Math.round(sum/total)+' / 100 · '+parts.join(' · ')
+ const points=Math.round(sum/total)
+ let change=''
+ if(result?.settings){
+  const s=result.settings
+  if(s.seed!=null&&s.model){
+   const match=JSON.stringify([profile,Object.keys(visualWeights).map(k=>num('vis'+k)),s.model,s.seed,s.width,s.height,s.steps,s.sampler,s.scheduler])
+   const id=result.id||result.file
+   const last=styleHistory.find(r=>r.match===match&&r.id!==id)
+   if(last)change=' · '+(points>last.points?'+':'')+(points-last.points)+' points vs '+last.name
+   styleHistory=[{id,name:result.file||id,match,points,parts,change},...styleHistory.filter(r=>r.id!==id)].slice(0,30)
+   qSave()
+  }
+ }
+ return points+' / 100'+change+' · '+parts.join(' · ')
 }
 async function runVisual(compare){
  if(visualBusy)return
@@ -56,7 +70,7 @@ async function runVisual(compare){
    if(visualStop||workspaceID!==owner)break
    msg.textContent='Measuring '+(done+1)+' of '+items.length
    const sample=await qMeasure(r,null,true)
-   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{});return}
+   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{},r);return}
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('')
    await localRequest('measure/'+owner+'/0',JSON.stringify({[digest]:sample.styleFeatures}));done++
   }
@@ -67,7 +81,7 @@ for(const [id,compare] of [['measureRefs',false],['scoreLatest',true]])$(id).onc
 $('stopVisual').onclick=()=>{visualStop=true}
 const eyeStyleTags=new Set(['eyelashes','long_eyelashes','eye_reflection','eyeshadow','thick_eyelashes'])
 function resetArtist(){
- artistRequest++;artistData=null
+ artistRequest++;artistData=null;styleHistory=[]
  for(const [name,n] of Object.entries(visualWeights))$('vis'+name).value=n
  $('visualPrompts').checked=$('studyVisual').checked=false
  $('visualMessage').textContent=''
@@ -99,14 +113,17 @@ function artistPrompt(text,negative,lighting){
 function artistPreview(){
  const on=$('artistAuto').checked, p=artistData?.owner===workspaceID?artistData:null
  $('artistStudyUse').checked=on
- const rows=artistSuggestions(['scene','style','lighting','framing','styleTrigger','characterTrigger'].map(val).join(','),val('negative'),val('lighting'))
+ const manual=plainEditor(),neg=promptValue('negative'),lighting=promptValue('lighting')
+ const text=withTriggers({lora:val('lora'),characterLora:val('characterLora'),styleTrigger:promptValue('styleTrigger'),characterTrigger:promptValue('characterTrigger')},manual)
+ const rows=artistSuggestions(text,neg,lighting)
+ const additions=artistPrompt(text,neg,lighting).slice(text.length).replace(/^, /,'')
  const tags=rows.map(([k,n])=>k+' '+Math.round(n*100/p.images)+'%').join(' · ')
  const summary=p?.images?p.scans+(p.scans===1?' study':' studies')+' · '+p.images+' images':'No completed studies in this project yet.'
- $('artistBadge').textContent=on?(rows.length?rows.length+' active tags':'Waiting for matching tags'):'Off'
+ $('artistBadge').textContent=on?(!$('include_artist').checked?'Muted':additions?'Active':'Waiting for matching cues'):'Off'
  $('artistStats').textContent=summary+' '+(tags||'A tag must appear on at least two images, meet the frequency threshold and be absent from your prompts.')
  $('artistStudyNote').textContent=summary+' '+(on?'New prompts use matching tags after each completed scan.':'Turn on to use the findings in Generate.')
- $('artistApplied').hidden=!on||!tags||!$('include_artist').checked
- $('artistApplied').textContent=on&&tags?'Artist study adds · '+tags:''
+ $('artistApplied').hidden=!on||!additions
+ $('artistApplied').textContent=on&&additions?'Artist study adds · '+additions+(tags?' · '+tags:''):''
  const cues=visualCues()
  $('visualNotes').textContent=cues.map(x=>x.label).join(' · ')
  $('artistForget').disabled=!p?.images&&!p?.profile

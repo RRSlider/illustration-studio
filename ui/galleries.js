@@ -174,7 +174,7 @@ for(const id of ['matchGallery','matchQuery','matchFilter','matchCut'])$(id).oni
  matchDebounce=setTimeout(()=>loadMatches().catch(e=>{$('matchNote').textContent=e.message}),220)
 }
 $('pageMatches').ontoggle=()=>{if($('pageMatches').open)matchState(true).catch(e=>{$('matchNote').textContent=e.message})}
-setInterval(()=>{if(!document.hidden&&($('pageMatches').open||pageWorking))matchState().catch(()=>{})},6000)
+scheduleRead(6000,()=>{if(!document.hidden&&($('pageMatches').open||pageWorking))return matchState().catch(()=>{})})
 
 let watchView=null, watchOffset=0, watchLast='', watchUnread=null
 const watchButton=(name,fn)=>{
@@ -256,7 +256,7 @@ $('watchAdd').onclick=async()=>{
 const pollWatches=()=>watches().catch(e=>{$('watchMsg').textContent=e.message})
 $('watchPanel').ontoggle=()=>{if($('watchPanel').open)pollWatches()}
 
-setInterval(()=>{if(!document.hidden)pollWatches()},8000)
+scheduleRead(8000,()=>{if(!document.hidden)return pollWatches()})
 pollWatches()
 
 let postResult=null,postBusy=false

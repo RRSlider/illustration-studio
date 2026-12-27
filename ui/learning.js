@@ -378,7 +378,7 @@ async function refreshLearning(){
 $('learningPanel').ontoggle=refreshLearning
 $('learnRefresh').onclick=refreshLearning
 $('learnScan').onclick=()=>openSection('batchPanel')
-setInterval(()=>{if(!document.hidden&&currentSpace==='learning')refreshLearning()},10000)
+scheduleRead(10000,()=>{if(!document.hidden&&currentSpace==='learning')return refreshLearning()})
 
 function renderBatch(r){
  const q=r.queue,active=!!r.active

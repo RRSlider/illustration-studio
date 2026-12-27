@@ -96,9 +96,9 @@ $('review').addEventListener('cancel',()=>{recoveredProject=null})
 $('performancePanel').addEventListener('toggle',()=>{
  if($('performancePanel').open&&hardwareReport)api('performance').then(r=>showPerformance(r)).catch(e=>note(e.message))
 })
-setInterval(()=>{
- if(hardwareReport&&$('performancePanel').open&&!document.hidden)api('performance').then(r=>showPerformance(r)).catch(()=>{})
-},10000)
+scheduleRead(10000,()=>{
+ if(hardwareReport&&$('performancePanel').open&&!document.hidden)return api('performance').then(r=>showPerformance(r)).catch(()=>{})
+})
 function update(){
  $('overviewName').textContent=(val('projectTitle')||'Untitled')+' · '+refs.length+' references · '+results.size+' results'
  artistPreview()

@@ -17,6 +17,7 @@ async function showTasks(options={}){
   const host=$('taskRows');host.replaceChildren()
   const add=(name,text,action,fn)=>panelCard('taskRows',name,text,action,()=>{$('tasks').close();fn()})
   const btn=(card,name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=async()=>{try{await fn();await showTasks()}catch(e){$('tasksNote').textContent=e.message}};card.append(b)}
+  if(visualBusy)add('Visual profile',$('visualMessage').textContent,'Open',()=>openSection('visualStudy'))
   if(active){
    const progress=/^(\d+) \/ (\d+)/.exec(renderState.msg||'')
    const eta=progress&&session.at(-1)?.seconds?' · About '+Math.ceil((+progress[2]-progress[1]+1)*session.at(-1).seconds/60)+' min at last render speed':''

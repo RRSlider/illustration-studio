@@ -147,7 +147,12 @@ body[data-space=references] #refPane{grid-column:2}
 .studioGrid strong{display:block;color:var(--tabInk);margin-bottom:6px}
 .studioGrid p{margin:6px 0 12px}
 #spaceReview img{max-height:28vh;object-fit:contain}
-body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk:not([open])>p{display:none}
+body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
+#overview{padding:10px 14px;margin-block:6px}
+#overview>summary{margin:0}
+#overviewName{font-weight:400;color:var(--sub)}
+#spaceReview button img{width:100%;display:block}
+@media(max-height:680px){#overview{padding:4px 8px;font-size:14px}#helpDesk{font-size:14px}}
 @media(max-width:990px){#workspaceTabs svg{display:none}#workspaceTabs button{font-size:13px;padding-inline:2px}}
 @media(max-width:740px){#workspaceTabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-height:680px),(max-width:900px){
@@ -318,7 +323,7 @@ body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk
 <label><input type="checkbox" id="artistEyes"> Include eye details such as eyelashes</label>
 <label><input type="checkbox" id="artistLight"> Include lighting when the Lighting prompt is empty</label>
 <details id="visualStudy"><summary>Visual profile · faces, eyes and artwork</summary>
-<p>Measure your filtered reference set or enable visual measurement before a study. A marked hair region is preferred. Otherwise Studio samples above the face. Scores estimate similarity, not identity or accuracy.</p>
+<p>Measure your filtered reference set or enable visual measurement before a study. A marked hair region is preferred. Otherwise Studio samples above the face. Scores estimate similarity. The dashboard compares results with matching seeds, model, dimensions, sampler, steps, scheduler, profile and weights.</p>
 <div class="row"><button id="measureRefs">Study references</button><button id="scoreLatest">Compare latest result</button><button id="stopVisual" hidden>Stop</button></div>
 <p id="visualMessage" role="status"></p>
 <div class="grid" id="visualSliders"></div>
@@ -853,6 +858,19 @@ let workspaceID=desktopProjects?newKey():null,linkedStudy='',requestedModels={}
 
 'use strict'
 const $=id=>document.getElementById(id),val=id=>$(id).value,num=id=>Number(val(id))
+// Coalesce background status reads and avoid stacking slow requests.
+const backgroundReads=[]
+function scheduleRead(ms,fn){
+ backgroundReads.push({ms,fn,next:Date.now()+ms,running:false})
+}
+setInterval(()=>{
+ const now=Date.now()
+ for(const task of backgroundReads){
+  if(now<task.next||task.running)continue
+  task.next=now+task.ms;task.running=true
+  Promise.resolve().then(task.fn).catch(e=>note(e.message)).finally(()=>{task.running=false})
+ }
+},500)
 function note(t=''){$('error').textContent=t}
 function bind(id,fn){$(id).onclick=async()=>{try{note();await fn()}catch(e){note(e.message)}}}
 async function api(action,extra={}){
@@ -941,6 +959,7 @@ bind('compareMix',()=>{
  if($('extraRun'))$('extraRun').open=true
  $('mode').value='Compare LoRA mix';update();switchWorkspace('generate');$('run').focus()
 })
+let styleHistory=[]
 let artistData=null, artistRequest=0,visualBusy=false,visualStop=false
 const visualWeights={Eyes:100,Face:90,Rendering:80,Linework:80,Hair:70,Colors:60,Composition:30,Lighting:0}
 for(const [name,n] of Object.entries(visualWeights)){
@@ -974,7 +993,7 @@ function visualExtras(text,negative,lighting,slots){
   (x.k!=='Eyes'||$('artistEyes').checked)&&(x.k!=='Lighting'||($('artistLight').checked&&!lighting.trim()))&&
   (x.k!=='Composition'||!val('framing').trim())).slice(0,slots).map(x=>x.label)
 }
-function profileScore(sample,profile){
+function profileScore(sample,profile,result){
  let sum=0,total=0;const parts=[]
  for(const [key,group] of Object.entries(profile)){
   const weight=num('vis'+key)
@@ -984,7 +1003,20 @@ function profileScore(sample,profile){
   sum+=weight*score;total+=weight;parts.push(key+' '+(diff.length?Math.round(score):'missing'))
  }
  if(!total)throw Error('Study references and enable at least one weight.')
- return Math.round(sum/total)+' / 100 · '+parts.join(' · ')
+ const points=Math.round(sum/total)
+ let change=''
+ if(result?.settings){
+  const s=result.settings
+  if(s.seed!=null&&s.model){
+   const match=JSON.stringify([profile,Object.keys(visualWeights).map(k=>num('vis'+k)),s.model,s.seed,s.width,s.height,s.steps,s.sampler,s.scheduler])
+   const id=result.id||result.file
+   const last=styleHistory.find(r=>r.match===match&&r.id!==id)
+   if(last)change=' · '+(points>last.points?'+':'')+(points-last.points)+' points vs '+last.name
+   styleHistory=[{id,name:result.file||id,match,points,parts,change},...styleHistory.filter(r=>r.id!==id)].slice(0,30)
+   qSave()
+  }
+ }
+ return points+' / 100'+change+' · '+parts.join(' · ')
 }
 async function runVisual(compare){
  if(visualBusy)return
@@ -999,7 +1031,7 @@ async function runVisual(compare){
    if(visualStop||workspaceID!==owner)break
    msg.textContent='Measuring '+(done+1)+' of '+items.length
    const sample=await qMeasure(r,null,true)
-   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{});return}
+   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{},r);return}
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('')
    await localRequest('measure/'+owner+'/0',JSON.stringify({[digest]:sample.styleFeatures}));done++
   }
@@ -1010,7 +1042,7 @@ for(const [id,compare] of [['measureRefs',false],['scoreLatest',true]])$(id).onc
 $('stopVisual').onclick=()=>{visualStop=true}
 const eyeStyleTags=new Set(['eyelashes','long_eyelashes','eye_reflection','eyeshadow','thick_eyelashes'])
 function resetArtist(){
- artistRequest++;artistData=null
+ artistRequest++;artistData=null;styleHistory=[]
  for(const [name,n] of Object.entries(visualWeights))$('vis'+name).value=n
  $('visualPrompts').checked=$('studyVisual').checked=false
  $('visualMessage').textContent=''
@@ -1042,14 +1074,17 @@ function artistPrompt(text,negative,lighting){
 function artistPreview(){
  const on=$('artistAuto').checked, p=artistData?.owner===workspaceID?artistData:null
  $('artistStudyUse').checked=on
- const rows=artistSuggestions(['scene','style','lighting','framing','styleTrigger','characterTrigger'].map(val).join(','),val('negative'),val('lighting'))
+ const manual=plainEditor(),neg=promptValue('negative'),lighting=promptValue('lighting')
+ const text=withTriggers({lora:val('lora'),characterLora:val('characterLora'),styleTrigger:promptValue('styleTrigger'),characterTrigger:promptValue('characterTrigger')},manual)
+ const rows=artistSuggestions(text,neg,lighting)
+ const additions=artistPrompt(text,neg,lighting).slice(text.length).replace(/^, /,'')
  const tags=rows.map(([k,n])=>k+' '+Math.round(n*100/p.images)+'%').join(' · ')
  const summary=p?.images?p.scans+(p.scans===1?' study':' studies')+' · '+p.images+' images':'No completed studies in this project yet.'
- $('artistBadge').textContent=on?(rows.length?rows.length+' active tags':'Waiting for matching tags'):'Off'
+ $('artistBadge').textContent=on?(!$('include_artist').checked?'Muted':additions?'Active':'Waiting for matching cues'):'Off'
  $('artistStats').textContent=summary+' '+(tags||'A tag must appear on at least two images, meet the frequency threshold and be absent from your prompts.')
  $('artistStudyNote').textContent=summary+' '+(on?'New prompts use matching tags after each completed scan.':'Turn on to use the findings in Generate.')
- $('artistApplied').hidden=!on||!tags||!$('include_artist').checked
- $('artistApplied').textContent=on&&tags?'Artist study adds · '+tags:''
+ $('artistApplied').hidden=!on||!additions
+ $('artistApplied').textContent=on&&additions?'Artist study adds · '+additions+(tags?' · '+tags:''):''
  const cues=visualCues()
  $('visualNotes').textContent=cues.map(x=>x.label).join(' · ')
  $('artistForget').disabled=!p?.images&&!p?.profile
@@ -1256,9 +1291,9 @@ $('review').addEventListener('cancel',()=>{recoveredProject=null})
 $('performancePanel').addEventListener('toggle',()=>{
  if($('performancePanel').open&&hardwareReport)api('performance').then(r=>showPerformance(r)).catch(e=>note(e.message))
 })
-setInterval(()=>{
- if(hardwareReport&&$('performancePanel').open&&!document.hidden)api('performance').then(r=>showPerformance(r)).catch(()=>{})
-},10000)
+scheduleRead(10000,()=>{
+ if(hardwareReport&&$('performancePanel').open&&!document.hidden)return api('performance').then(r=>showPerformance(r)).catch(()=>{})
+})
 function update(){
  $('overviewName').textContent=(val('projectTitle')||'Untitled')+' · '+refs.length+' references · '+results.size+' results'
  artistPreview()
@@ -1593,6 +1628,7 @@ async function showTasks(options={}){
   const host=$('taskRows');host.replaceChildren()
   const add=(name,text,action,fn)=>panelCard('taskRows',name,text,action,()=>{$('tasks').close();fn()})
   const btn=(card,name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=async()=>{try{await fn();await showTasks()}catch(e){$('tasksNote').textContent=e.message}};card.append(b)}
+  if(visualBusy)add('Visual profile',$('visualMessage').textContent,'Open',()=>openSection('visualStudy'))
   if(active){
    const progress=/^(\d+) \/ (\d+)/.exec(renderState.msg||'')
    const eta=progress&&session.at(-1)?.seconds?' · About '+Math.ceil((+progress[2]-progress[1]+1)*session.at(-1).seconds/60)+' min at last render speed':''
@@ -2650,7 +2686,7 @@ async function refreshLearning(){
 $('learningPanel').ontoggle=refreshLearning
 $('learnRefresh').onclick=refreshLearning
 $('learnScan').onclick=()=>openSection('batchPanel')
-setInterval(()=>{if(!document.hidden&&currentSpace==='learning')refreshLearning()},10000)
+scheduleRead(10000,()=>{if(!document.hidden&&currentSpace==='learning')return refreshLearning()})
 
 function renderBatch(r){
  const q=r.queue,active=!!r.active
@@ -2947,7 +2983,7 @@ for(const id of ['matchGallery','matchQuery','matchFilter','matchCut'])$(id).oni
  matchDebounce=setTimeout(()=>loadMatches().catch(e=>{$('matchNote').textContent=e.message}),220)
 }
 $('pageMatches').ontoggle=()=>{if($('pageMatches').open)matchState(true).catch(e=>{$('matchNote').textContent=e.message})}
-setInterval(()=>{if(!document.hidden&&($('pageMatches').open||pageWorking))matchState().catch(()=>{})},6000)
+scheduleRead(6000,()=>{if(!document.hidden&&($('pageMatches').open||pageWorking))return matchState().catch(()=>{})})
 
 let watchView=null, watchOffset=0, watchLast='', watchUnread=null
 const watchButton=(name,fn)=>{
@@ -3029,7 +3065,7 @@ $('watchAdd').onclick=async()=>{
 const pollWatches=()=>watches().catch(e=>{$('watchMsg').textContent=e.message})
 $('watchPanel').ontoggle=()=>{if($('watchPanel').open)pollWatches()}
 
-setInterval(()=>{if(!document.hidden)pollWatches()},8000)
+scheduleRead(8000,()=>{if(!document.hidden)return pollWatches()})
 pollWatches()
 
 let postResult=null,postBusy=false
@@ -4211,6 +4247,10 @@ function dashboard(){
  panelCard('projectStats','Library',refs.length+' references · '+sourceMap.size+' galleries · '+results.size+' results · '+[...results.values()].filter(x=>x.star).length+' favorites','References',go('references'))
  panelCard('projectStats','Active model',(val('model')||'Select a checkpoint')+' · '+mixLabel(base()),'Generate',go('generate'))
  panelCard('projectStats','Latest comparison',qualityStudy?.report?.recommendation||'Run a matched comparison with held-out artwork.','Quality Lab',jump('qualityLab'))
+ if(styleHistory.length){
+  const last=styleHistory[0]
+  panelCard('projectStats','Visual comparisons',last.name+' · '+last.points+' / 100'+last.change+' · '+last.parts.join(' · '),'Visual profile',jump('visualStudy'))
+ }
  const add=(name,scope,status,description,open,action)=>panelCard('systems',name+' · '+scope,status+' · '+description,open,action)
  if(desktopProjects)add('Artist study','Project',($('artistAuto').checked?'On':'Off')+' · '+(profile?.images||0)+' images','Adds recurring style cues to new prompts. Disable or forget findings in Generate.','Manage style',jump('artistPanel'))
  add('Tag corrections','Computer',($('useLearning').checked?'Applied':'Bypassed')+' · '+$('learnHealth').textContent,'Calibrates future image analyses. Review rollback and accuracy history.','Accuracy',jump('learningPanel'))
@@ -4251,6 +4291,7 @@ function switchWorkspace(key,{focus=false,restore=false}={}){
   currentSpace=key
   document.body.dataset.space=key
   document.body.classList.toggle('manga',key==='manga')
+  if(key==='generate'&&$('density').value==='Simple'&&$('mode').selectedIndex&&$('extraRun'))$('extraRun').open=true
   $('workbench').hidden=!['references','tagger','lora'].includes(key)
   for(const button of spaceTabs){
    const selected=button===tab
@@ -5190,7 +5231,7 @@ $('qualitySave').onclick=()=>{
  save('lora-quality.json',{format:'studio-quality-1',...report})
 }
 qGroup();qGroup()
-apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();setInterval(poll,4000)
+apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();scheduleRead(4000,poll)
 const tours=[
  [
  ['pick','Choose an image','Run Setup Tagger once. Add a PNG, JPEG or WebP in References. Local files are analyzed on this computer without a Danbooru account.'],

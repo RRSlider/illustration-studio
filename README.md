@@ -13,9 +13,15 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Backups and recovery
+
+**Projects → Versions and storage** keeps two recent saves by default. Select up to 50 and pin named restore points outside this limit. Restore an older version as a copy. Cleanup releases unlinked image data older than a day for reuse by the database.
+
+Desktop **File → Back up project** saves a private ZIP containing retained versions, referenced assets, named restore points and current Artist study findings. **File → Restore backup** imports a trusted backup under a fresh ID. A failed import rolls back. Model files, credentials, live jobs, device-wide lessons and separate optimization records stay on the original machine. Select or install the required models after transfer. Style and chapter ZIPs continue to work separately.
+
 ## Workspace tabs
 
-Use the six tabs across the top to move around the same project. A dot marks ongoing work. Changing tabs keeps the current drafts, selections, scroll positions and running jobs in place. Keep Studio open while it works. Switching tabs does not launch another render or give multiple jobs separate access to the GPU.
+Use the seven tabs across the top to move around the same project. A dot marks ongoing work. Changing tabs keeps the current drafts, selections, scroll positions and running jobs in place. Keep Studio open while it works. Switching tabs does not launch another render or give multiple jobs separate access to the GPU.
 
 | Tab | What you can do |
 | --- | --- |
@@ -25,10 +31,18 @@ Use the six tabs across the top to move around the same project. A dot marks ong
 | Learning | Run batch scans, review learned corrections and manage character profiles |
 | LoRA | Mix style and character weights or prepare a training dataset |
 | Manga | Design pages and generate individual panels |
+| Review | Compare faces, swipe, optimize prompts and open the Quality Lab |
+
+Use **Simple** to collapse experiment controls, **Advanced** for the regular layout, or **Expert** to expand sampling, hardware and library controls. **Tools → Hide Manga tab** removes it from keyboard cycling. Existing shortcuts keep their numbers.
+
+- **Project dashboard** summarizes your library, active model, learning settings and latest comparison. Scope labels distinguish project settings, individual experiments and lessons shared on the computer.
+- **Generate → Final prompts** shows the exact planned text per seed. Mute individual fields or triggers without editing them. Turning off a trigger leaves the LoRA loaded. Turn off a mixer slot separately to remove its effect. The leader control reverts optimizer edits while the loaded text is unchanged.
+- **Tasks** shows local queues, CPU and memory readings and available GPU memory where reported. A render estimate uses the last image speed. Pause queues takes effect between items. Gallery and learning priority applies after renders. File operations and external training have separate controls. Time budgets continue during a pause.
+- **LoRA → Guided setup** walks through the dataset, hardware, training and evaluation. **File → Install LoRA** copies a trusted safetensors file into an existing ComfyUI models/loras directory. Choose a different filename if it already exists.
 
 References, Tagger and LoRA share one selected image. Expand **Selected reference** on smaller screens. **Use in editor** takes an image prompt back to Generate. The desktop app opens a saved project on the tab used at its last content save. Changing tabs alone does not use a recovery revision.
 
-In the desktop app, press **Ctrl+1** through **Ctrl+6** to jump to a tab or **Ctrl+Tab** and **Ctrl+Shift+Tab** to cycle. With the tab strip focused, use **Left**, **Right**, **Home** or **End**. Choose **Ctrl+N** for a separate workspace.
+In the desktop app, press **Ctrl+1** through **Ctrl+7** to jump to a tab or **Ctrl+Tab** and **Ctrl+Shift+Tab** to cycle. With the tab strip focused, use **Left**, **Right**, **Home** or **End**. Choose **Ctrl+N** for a separate workspace.
 
 ## Learning Dashboard
 
@@ -97,7 +111,9 @@ In **Learning → Batch learning → Search E-Hentai by gallery title**, search 
 
 ### Use Artist study in future generations
 
-In Desktop Studio, open **Learning → Batch learning → Artist study**. Enable **Automatically use Artist study** to include findings in new Generate prompts for this project. Each completed pass saves visual tag counts to the project that started the scan. Archiving leaves those counts in place. To link an older or unassigned scan, choose **Archived predictions → Use in this project**. Importing the same archive twice counts it once. Separate scans can include overlapping images.
+In Desktop Studio, open **Learning → Batch learning → Artist study**. Enable **Automatically use Artist study** to include findings in new Generate prompts for this project. Each completed pass saves visual tag counts to the project that started the scan. Archiving leaves those counts in place. To link an older or unassigned scan, choose **Archived predictions → Use in this project**. Importing the same archive twice counts it once. New linked scans deduplicate exact image bytes across passes. Older studies may have only aggregate counts or source IDs. Their overlaps cannot always be identified.
+
+For optional visual study, enable **Measure visual style** before scanning or choose **Generate → Artist study → Visual profile → Study references**. The latter uses the filtered reference set. Missing face and eye detections are reported through the sample counts. Hair uses a marked region or an estimate above the face. Measurements of color, edges, proportions and shading are approximate. Sliders weight comparisons and rank free-text cues. Lighting starts at zero. Measured cues need at least two samples and a free slot after recurring tags. **Compare latest result** records a score and compares previous results with matching settings and profile. Prompt differences can affect scores. These are descriptive measurements, not proof of training gains.
 
 Open **Generate → Artist study** to see additions, change frequency and tag limits, or switch it off. The default adds up to four rendering tags found on at least two images and 30% of studied images. Percentages describe frequency. Exact tags already present in positive or negative prompts are skipped. Eye details are optional. Lighting is optional and only fills an empty lighting field. Review the actual prompt before generation. Manual prompt fields, queued jobs, Quality Lab tests and LoRA weights stay unchanged.
 
@@ -137,7 +153,7 @@ Open **Projects** or press Ctrl+O. Name the project and choose **Save now**. Ctr
 - The workspace includes reference originals, crop boxes, analysis, captions, training settings, prompts, model names, results, favorites, notes, the active manga chapter and its panel images. New desktop results go to the requesting project. The render queue, tag calibration and optimization history are shared locally. The project remembers the selected experiment by ID. Model weights, remote gallery page caches, API keys and running jobs are excluded.
 - Studio checks for changes about 1.3 seconds after interaction and again every 12 seconds for background edits. Closing normally requests one last save. After a crash, use **Recover** on the last complete revision. **Open or interrupted** may mean another window is still using the project. Close it first. **Previous as copy** opens the preceding revision separately. A stale window cannot replace a newer revision. Use Save a copy if edits conflict.
 - Work since the last successful save can be lost. Large collections require extra local disk space. Each image and the separate project metadata record have a 64 MiB limit each. If saving fails, leave the window open, fix the issue and retry. No render or training run is restarted by recovery.
-- The local library is under `~/.local/share/illustration-studio-dev/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
+- The local library is under `~/.local/share/illustration-studio-dev/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes all versions of that project from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
 
 ## Review references and results
 
@@ -358,3 +374,7 @@ Use the tagged release ZIP for a known version. The development branch may conta
 3. Extract to a fresh folder. Run the desktop installer for your OS and launch Studio. If a newer build changed your data format, use a separate copy of the matching backup. Avoid overwriting your only copy.
 
 For a separate source checkout, run `git clone --branch v0.1.0-preview.2 https://github.com/RRSlider/illustration-studio.git studio-preview-2`. This leaves any existing working copy untouched.
+
+## Development checks
+
+Edit the sources in `ui/` and the Python runtime. Run `python ui/build.py` to regenerate the self-contained `index.html` used by previous desktop updaters. Commit the sources and rebuilt file together. With the desktop dependencies and jsdom 26 installed, `python ci/check.py` runs bundle verification, Python tests, interface tests and an isolated Qt startup check. The workflow template in `ci/checks.yml.example` targets Windows and Linux on development.

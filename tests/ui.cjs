@@ -826,6 +826,32 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   go('workspaceID=window.artistOwner;resetArtist();apply(window.artistBefore)')
   console.log('Project artist opt-in, prompt filters, light priority, LoRA comparison and owner isolation passed')
  }
+ {
+  const original=go('snapshot()')
+  el('density').value='Simple';el('density').onchange()
+  el('hideManga').click()
+  assert(el('mangaSwitch').hidden)
+  go("switchWorkspace('lora');stepWorkspace(1)")
+  assert.equal(current(),tabs[6])
+  el('hideManga').click()
+  el('density').value='Expert';el('density').onchange()
+  assert(el('sampling').open)
+  el('density').value='Advanced';el('density').onchange()
+  el('guideNext').click();assert(el('guideHeading').textContent.includes('Artwork'))
+  el('guidePrev').click()
+  el('mode').selectedIndex=0;el('style').value='special test style';el('finalPreview').open=true
+  go('update()')
+  assert(el('finalText').textContent.includes(go('base().positive')))
+  el('include_style').click()
+  assert(!go('base().positive').includes('special test style'))
+  assert.equal(el('style').value,'special test style')
+  el('restoreInfluences').click()
+  assert(go('base().positive').includes('special test style'))
+  el('finalPreview').open=false
+  assert(go("profileScore({Eyes:[0.3]},{Eyes:{values:[0.3]}})").startsWith('100 / 100'))
+  w.restoreView=original;go("apply(window.restoreView);switchWorkspace('generate')")
+  console.log('Workspace modes, Review shortcuts, visual scores, final prompts and training guide passed')
+ }
  // Exercise the actual desktop project serializer without touching a user library.
  const persistence=fs.readFileSync('projects.js','utf8').split('async function showLibrary')[0]
  const report=await go(persistence+`

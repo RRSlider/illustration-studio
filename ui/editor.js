@@ -5,6 +5,19 @@ let workspaceID=desktopProjects?newKey():null,linkedStudy='',requestedModels={}
 
 'use strict'
 const $=id=>document.getElementById(id),val=id=>$(id).value,num=id=>Number(val(id))
+// Coalesce background status reads and avoid stacking slow requests.
+const backgroundReads=[]
+function scheduleRead(ms,fn){
+ backgroundReads.push({ms,fn,next:Date.now()+ms,running:false})
+}
+setInterval(()=>{
+ const now=Date.now()
+ for(const task of backgroundReads){
+  if(now<task.next||task.running)continue
+  task.next=now+task.ms;task.running=true
+  Promise.resolve().then(task.fn).catch(e=>note(e.message)).finally(()=>{task.running=false})
+ }
+},500)
 function note(t=''){$('error').textContent=t}
 function bind(id,fn){$(id).onclick=async()=>{try{note();await fn()}catch(e){note(e.message)}}}
 async function api(action,extra={}){

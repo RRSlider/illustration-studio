@@ -34,6 +34,10 @@ function dashboard(){
  panelCard('projectStats','Library',refs.length+' references · '+sourceMap.size+' galleries · '+results.size+' results · '+[...results.values()].filter(x=>x.star).length+' favorites','References',go('references'))
  panelCard('projectStats','Active model',(val('model')||'Select a checkpoint')+' · '+mixLabel(base()),'Generate',go('generate'))
  panelCard('projectStats','Latest comparison',qualityStudy?.report?.recommendation||'Run a matched comparison with held-out artwork.','Quality Lab',jump('qualityLab'))
+ if(styleHistory.length){
+  const last=styleHistory[0]
+  panelCard('projectStats','Visual comparisons',last.name+' · '+last.points+' / 100'+last.change+' · '+last.parts.join(' · '),'Visual profile',jump('visualStudy'))
+ }
  const add=(name,scope,status,description,open,action)=>panelCard('systems',name+' · '+scope,status+' · '+description,open,action)
  if(desktopProjects)add('Artist study','Project',($('artistAuto').checked?'On':'Off')+' · '+(profile?.images||0)+' images','Adds recurring style cues to new prompts. Disable or forget findings in Generate.','Manage style',jump('artistPanel'))
  add('Tag corrections','Computer',($('useLearning').checked?'Applied':'Bypassed')+' · '+$('learnHealth').textContent,'Calibrates future image analyses. Review rollback and accuracy history.','Accuracy',jump('learningPanel'))
@@ -74,6 +78,7 @@ function switchWorkspace(key,{focus=false,restore=false}={}){
   currentSpace=key
   document.body.dataset.space=key
   document.body.classList.toggle('manga',key==='manga')
+  if(key==='generate'&&$('density').value==='Simple'&&$('mode').selectedIndex&&$('extraRun'))$('extraRun').open=true
   $('workbench').hidden=!['references','tagger','lora'].includes(key)
   for(const button of spaceTabs){
    const selected=button===tab

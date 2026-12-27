@@ -101,3 +101,12 @@ class Performance(unittest.TestCase):
             self.assertEqual(studio.action(dict(action="unfinished", project=pid)), plans[1:])
             self.assertEqual(projects.batch("f"*32), [])
             self.assertEqual(studio.action(dict(action="discardBatch", project=pid)), [])
+
+
+class QueueControl(unittest.TestCase):
+    def test_session_pause_and_resume(self):
+        with patch.object(hw,"suspended",__import__("threading").Event()):
+            hw.suspended.set()
+            self.assertIn("Tasks",hw.hold({}, {}, {}))
+            hw.suspended.clear()
+            self.assertEqual(hw.hold(dict(free=None,hot=None),dict(plugged=False),{}),"")

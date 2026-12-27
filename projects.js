@@ -39,7 +39,7 @@ function captureProject(view=savedSpace){
  }
  const fields=Object.fromEntries(projectFieldsUI.map(k=>[k,$(k).type==='checkbox'?$(k).checked:val(k)]))
  const imageDraft={values:draftKeys.map(val),include:$('includeNames').checked,selected:[...chosen],view:val('scanView'),filter:val('tagFilter')}
- const data={version:1,loadedEdits,qualityStudy,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
+ const data={version:1,styleHistory,loadedEdits,qualityStudy,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
   selected:[$('reference').selectedIndex,val('result'),refs.indexOf(mixA),refs.indexOf(mixB),mp,mi,ml],
   workspaceTab:view,manga:view==='manga',artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
  return {text:JSON.stringify(data),assets}
@@ -129,7 +129,7 @@ async function readProject(id,rev,copy=false){
    if($(k).type==='checkbox')$(k).checked=data.fields[k]
    else $(k).value=data.fields[k]
   }
-  if(!copy)await refreshArtist()
+  if(!copy){styleHistory=data.styleHistory||[];await refreshArtist()}
   else resetArtist()
   displayMode()
   savedQueries=data.savedQueries||[]

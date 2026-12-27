@@ -145,7 +145,12 @@ body[data-space=references] #refPane{grid-column:2}
 .studioGrid strong{display:block;color:var(--tabInk);margin-bottom:6px}
 .studioGrid p{margin:6px 0 12px}
 #spaceReview img{max-height:28vh;object-fit:contain}
-body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk:not([open])>p{display:none}
+body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
+#overview{padding:10px 14px;margin-block:6px}
+#overview>summary{margin:0}
+#overviewName{font-weight:400;color:var(--sub)}
+#spaceReview button img{width:100%;display:block}
+@media(max-height:680px){#overview{padding:4px 8px;font-size:14px}#helpDesk{font-size:14px}}
 @media(max-width:990px){#workspaceTabs svg{display:none}#workspaceTabs button{font-size:13px;padding-inline:2px}}
 @media(max-width:740px){#workspaceTabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-height:680px),(max-width:900px){

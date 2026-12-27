@@ -1,4 +1,4 @@
-apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();setInterval(poll,4000)
+apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();scheduleRead(4000,poll)
 const tours=[
  [
  ['pick','Choose an image','Run Setup Tagger once. Add a PNG, JPEG or WebP in References. Local files are analyzed on this computer without a Danbooru account.'],
