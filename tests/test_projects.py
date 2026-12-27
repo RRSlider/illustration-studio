@@ -75,3 +75,39 @@ with projects.database() as db:
         )
         self.assertEqual(proc.returncode, 17)
         self.assertEqual(call("read", 1), doc("safe"))
+
+
+class Backup(unittest.TestCase):
+    def test_pin_retention_portable_assets_and_rollback(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(projects,"root",Path(folder)):
+            archive = Path(folder)/"backup.zip"
+            call("put",asset,b"private")
+            for n in range(6):
+                data=json.dumps(dict(title=str(n),version=1,settings={},assets=[asset] if not n else [])).encode()
+                call("save",n,data)
+                if n==0:
+                    call("history",1,json.dumps(dict(pin=1,keep=3,name="first")).encode())
+            self.assertEqual(sorted(x["rev"] for x in projects.dispatch("list",b"")),[1,4,5,6])
+            call("measure",0,json.dumps({"a"*64:{"Eyes":[.5,None]}}).encode())
+            projects.record_artist(pid,"d"*32,1,{},[("a"*64,["lineart"],{})])
+            projects.record_artist(pid,"e"*32,1,{},[("a"*64,["lineart"],{})])
+            self.assertEqual(call("artist",0)["images"],1)
+            projects.backup(pid,archive)
+            with self.assertRaises(FileExistsError):
+                projects.backup(pid,archive)
+            target,rev=projects.restore(archive)
+            self.assertNotEqual(target,pid)
+            self.assertEqual(rev,6)
+            self.assertEqual(projects.dispatch(f"get/{target}/{asset}",b""),b"private")
+            self.assertEqual(projects.dispatch(f"artist/{target}/0",b""),call("artist",0))
+            self.assertEqual(projects.dispatch(f"storage/{target}/6",b"")["pins"],{1:"first"})
+            import zipfile
+            damaged=Path(folder)/"bad.zip"
+            with zipfile.ZipFile(archive) as src, zipfile.ZipFile(damaged,"w") as dst:
+                for name in src.namelist():
+                    if not name.startswith("assets/"):
+                        dst.writestr(name,src.read(name))
+            with self.assertRaises(KeyError):
+                projects.restore(damaged)
+            self.assertEqual(len(projects.dispatch("list",b"")),8)
+            self.assertEqual(call("get",asset),b"private")

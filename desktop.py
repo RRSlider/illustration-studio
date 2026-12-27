@@ -177,7 +177,12 @@ class Window(QMainWindow):
             QKeySequence("Ctrl+S"),
         )
         menu.addSeparator()
+        self.transferring = False
+        menu.addAction("Back up project…", lambda: self.transfer(False))
+        menu.addAction("Restore backup…", lambda: self.transfer(True))
         menu.addAction("Install LoRA…", self.install_lora)
+        # Keep desktop file operations behind a native file picker.
+        menu.addSeparator()
         menu.addAction("Close window", self.close, QKeySequence("Ctrl+W"))
         view = self.menuBar().addMenu("&View")
         for name, key, step in [
@@ -257,6 +262,60 @@ class Window(QMainWindow):
         self.web.load(QUrl(base + section))
         if not smoke:
             self.show()
+
+    def transfer(self, restore):
+        import projects
+        if self.transferring:
+            return
+        if restore:
+            path, _ = QFileDialog.getOpenFileName(self,"Restore as a new project","","Studio backup (*.studio-backup.zip *.zip)")
+        else:
+            path, _ = QFileDialog.getSaveFileName(self,"Save private project backup","Project.studio-backup.zip","Studio backup (*.zip)")
+        if not path:
+            return
+        if not restore and Path(path).exists():
+            QMessageBox.warning(self,"Choose a new name","Existing backups are preserved. Choose an unused filename.")
+            return
+        self.transferring = True
+        self.statusBar().showMessage("Restoring a copy…" if restore else "Saving private backup…")
+        result = []
+        def finish():
+            if not result:
+                QTimer.singleShot(200,finish)
+                return
+            self.transferring=False
+            ok, value=result[0]
+            self.statusBar().showMessage("Transfer complete" if ok else "Transfer failed")
+            if not ok:
+                QMessageBox.warning(self,"Workspace transfer failed",value)
+            elif restore:
+                Window(f"#workspace-{value[0]}-{value[1]}")
+            else:
+                QMessageBox.information(self,"Backup saved","Keep this file private. It includes images, prompts and retained history.")
+        def work(pid):
+            try:
+                value=projects.restore(path) if restore else projects.backup(pid,path)
+                result.append((True,value))
+            except Exception as exc:
+                result.append((False,str(exc)))
+        def wait_for_save(value):
+            if not value:
+                if time.monotonic()-start>120:
+                    result.append((False,"Save timed out. Check project status."))
+                else:
+                    QTimer.singleShot(150,lambda:self.page.runJavaScript("window.backupStatus",wait_for_save))
+            elif value.startswith("!"):
+                result.append((False,value[1:]))
+            else:
+                threading.Thread(target=work,args=(value,),daemon=True).start()
+        start=time.monotonic()
+        if restore:
+            threading.Thread(target=work,args=(None,),daemon=True).start()
+        else:
+            self.page.runJavaScript("""window.backupStatus='';
+                saveArtistOwner().then(id=>window.backupStatus=id).catch(e=>window.backupStatus='!'+e.message);void 0""")
+            wait_for_save(None)
+        finish()
 
     def install_lora(self):
         import json, shutil
@@ -339,7 +398,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if smoke:
             return
-        if self.proof_active or downloads or studio.state["busy"]:
+        if self.transferring or self.proof_active or downloads or studio.state["busy"]:
             QMessageBox.information(
                 self,
                 "Studio is working",

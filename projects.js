@@ -208,10 +208,49 @@ async function showLibrary(startup=false){
    window.open(location.pathname+'#workspace-'+r.id+'-'+rev+(copy?'-copy':''),'_blank')
   }
   if(r.id!==workspaceID)button(r.clean?'Open':'Recover',()=>open(r.rev,false))
-  const previous=rows.find(p=>p.id===r.id&&p.rev<r.rev)
+  const previous=rows.filter(p=>p.id===r.id&&p.rev<r.rev).sort((a,b)=>b.rev-a.rev)[0]
   if(previous)button('Previous as copy',()=>open(previous.rev,true))
+  const history=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div')
+  summary.textContent='Versions and storage';history.append(summary,body);row.append(history)
+  history.ontoggle=async()=>{
+   if(!history.open)return
+   try{
+    body.replaceChildren()
+    const data=await localRequest('storage/'+r.id+'/'+r.rev)
+    const note=document.createElement('p'),keep=document.createElement('input')
+    note.textContent=(data.size/1048576).toFixed(1)+' MiB in images · '+(data.unused/1048576).toFixed(1)+' MiB unused for over a day. Cleanup makes space reusable within the library.'
+    const label=document.createElement('label');label.textContent='Recent saves to keep'
+    Object.assign(keep,{type:'number',min:2,max:50,value:data.keep,required:true})
+    label.append(keep);body.append(note,label)
+    function edit(title,change,warning){
+     const b=document.createElement('button');b.textContent=title
+     b.onclick=async()=>{try{
+      if(!keep.reportValidity())return
+      const extra=change()
+      if(!extra)return
+      if((warning||+keep.value<data.keep)&&!confirm('Apply changes and prune older unpinned versions outside the limit?'))return
+      await localRequest('history/'+r.id+'/'+r.rev,JSON.stringify({keep:+keep.value,...extra}))
+      await showLibrary()
+     }catch(e){projectStatus(e.message,true)}}
+     body.append(b)
+    }
+    edit('Apply retention',()=>({}))
+    edit('Clean unused images',()=>({cleanup:true}),true)
+    for(const version of rows.filter(v=>v.id===r.id).sort((a,b)=>b.rev-a.rev)){
+     const pin=data.pins[version.rev],description=document.createElement('p')
+     description.textContent='v'+version.rev+' · '+new Date(version.stamp*1000).toLocaleString()+(pin?' · '+pin:'')
+     body.append(description)
+     edit(pin?'Unpin':'Name restore point',()=>{
+      const name=pin?'':prompt('Name this restore point')
+      return pin||name?.trim()?{name,pin:version.rev}:null
+     },!!pin)
+     const restore=document.createElement('button');restore.textContent='Restore as copy'
+     restore.onclick=()=>Promise.resolve(open(version.rev,true)).catch(e=>projectStatus(e.message,true));body.append(restore)
+    }
+   }catch(e){body.textContent=e.message}
+  }
   if(r.id!==workspaceID)button('Delete',async()=>{
-   if(confirm('Delete both local revisions and images for “'+r.title+'”? Close other windows using this project first. Original files are unaffected.')){
+   if(confirm('Delete all local versions, restore points and images for “'+r.title+'”? Close other windows using this project first. Original files are unaffected.')){
     await localRequest('delete/'+r.id+'/'+r.rev);await showLibrary()
    }
   })
