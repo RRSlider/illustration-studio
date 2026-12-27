@@ -41,6 +41,10 @@ main details{scroll-margin-top:110px}
 #saveInfo[data-error=true],#libraryHint[data-error=true]{color:#f58f76}
 body.light #saveInfo[data-error=true],body.light #libraryHint[data-error=true]{color:#912819}
 body.manga .promptFiles{display:none}.promptFiles{width:100%}
+#pairDialog{width:min(980px,96vw);max-height:92vh;overflow:auto}#pairImages{touch-action:pan-y}#pairImages img{width:100%;height:48vh;object-fit:contain}#pairImages>div{min-width:0;overflow-wrap:anywhere}#pairImages{margin:14px 0}#tiles small{display:block;white-space:normal;overflow-wrap:anywhere}
+#parts{width:min(740px,96vw);max-height:94vh;overflow:auto}#parts h2{margin:0 auto 0 0}.partRow{display:grid;grid-template-columns:minmax(115px,30%) 1fr;gap:12px;align-items:center;margin:8px 0}.partRow textarea[hidden]{display:none}.partRow textarea[readonly]{opacity:.75}#partPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:23vh;overflow:auto;background:var(--field);padding:12px;margin:10px 0}
+#reportHealth{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#reportHealth p{border-bottom:1px solid var(--line);padding-bottom:8px}#reportHealth button{padding:4px}
+#compareView{width:min(1520px,97vw);max-height:96vh;overflow:auto}#compareView h2{margin:0 auto 0 0}#compareGrid{display:grid;gap:8px;overflow-x:auto;margin:10px 0}#compareGrid article{padding:10px;min-width:0;overflow-wrap:anywhere}#compareGrid canvas{display:block;width:100%;height:auto;background:#101419;cursor:default}#compareGrid small{display:block;margin:8px 0}#compareList{max-height:24vh;overflow:auto}#compareList label{display:block;overflow-wrap:anywhere}#compareGrid label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px}#compareGrid select{max-width:105px}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -169,7 +173,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>Lighting prompt<textarea id="lighting" rows="2"></textarea></label>
 <div id="lightHints" hidden></div><label>Style and rendering<textarea id="style" rows="4"></textarea></label>
 <label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
-<div class="row"><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
+<div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
 <section><h2>Canvas</h2>
 <div class="row"><button data-size="768,768">Square</button><button data-size="640,960">Portrait</button><button data-size="960,640">Landscape</button><button id="swap">Swap sides</button></div><p id="pixels"></p>
 <details id="sampling"><summary>Size, seed and sampling</summary><div class="grid" id="numbers"></div>
@@ -225,6 +229,11 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <input type="file" style="display:none" id="files" multiple accept="image/png,image/jpeg,image/webp"><input type="file" style="display:none" id="folders" webkitdirectory multiple>
 <p id="refcount" role="status">Drop PNG, JPEG or WebP files here.</p>
 <div class="row"><button id="prev">←</button><button id="next">→</button><label style="flex:1">Region<select id="region"><option>Full image</option><option>Face</option><option>Eyes</option><option>Hair</option><option>Custom</option></select></label><button id="zoom">Show crops</button></div>
+<details id="libraryTools"><summary>Organize references and check duplicates</summary>
+<label>Collection for selected reference<input id="collection" list="collections" maxlength="80" placeholder="e.g. Face studies"></label><datalist id="collections"></datalist>
+<div class="row"><button id="findCollection">Browse collection</button><button id="reviewPairs">Review similar images</button><button hidden id="stopIndex">Stop</button></div>
+<label><input type="checkbox" id="reviewAll"> Include previously reviewed pairs</label>
+<small id="indexInfo" role="status">Local checks compare file contents and thumbnail patterns. Decisions never delete or reassign images.</small></details>
 <div class="pair"><div><small>Reference</small><button id="pickVisual" aria-haspopup="dialog"><span id="pickTitle"></span> ▾</button><details><summary>Choose by filename</summary><label>Reference<select id="reference"></select></label></details><canvas width="420" height="480" id="left" aria-label="Reference crop area"></canvas><button id="clearLeft">Clear crop</button></div>
 <div><label>Generated image<select id="result"></select></label><canvas width="420" height="480" id="right" aria-label="Result crop area"></canvas><button id="clearRight">Clear crop</button></div></div><details id="remix"><summary>Build a prompt from two images</summary>
 <p>1. Add two originals using Add images or Browse online. Select each in Reference, then assign its role below. You can use the same scene with different characters.</p>
@@ -255,9 +264,13 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label><input id="useLearning" type="checkbox" checked> Apply learned corrections to new full-image scans</label>
 <p>Add or drop an image, choose Analyze reference, then expand Prompts from this image to review and save a draft. Mark a region to compare it with the full image. For a new installation run Setup Tagger once. Local images stay on this computer.</p>
 <div class="row"><button id="scanOne" class="primary">Analyze reference</button><button id="scanCrop">Analyze marked region</button><button id="scanSet">Analyze all references</button><button id="stopScan" disabled>Stop after current</button></div>
-<p id="scanMsg" role="status">WD ViT v3 · 8,106 general tags</p>
+<p id="scanMsg" role="status">WD ViT v3 · 8,106 general tags · 2,751 character labels</p>
 <div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
+<details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
+<label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
+<small>Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
+<div class="row" id="nameChoices"></div><p id="nameStatus" role="status"></p></details>
 <small id="scanInfo"></small><div id="predictions"></div>
 <div class="row"><button id="selectShown">Select visible</button><button id="clearChosen">Deselect all</button><button id="copyChosen">Copy selected</button><button id="exportScan">Save analysis</button></div>
 <details id="imageDraft"><summary>Prompts from this image</summary>
@@ -265,7 +278,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <div class="row"><button id="externalTags">Import Image2Prompt JSON</button><input type="file" id="externalTagsFile" accept=".json" hidden style="display:none"></div>
 <div class="grid"><label>Character tags · optional<input id="characterTags" autocomplete="off"></label><label>Series tags · optional<input id="seriesTags" autocomplete="off"></label></div>
 <label><input type="checkbox" id="includeNames"> Include these names in the prompt</label>
-<small>Enter names yourself or import damoncao’s structured JSON. The local tagger estimates general visual tags only.</small>
+<small>Enter names yourself or import damoncao’s structured JSON. Series tags require manual entry or import.</small>
 <small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
 <label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
 <label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
@@ -307,6 +320,11 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>Caption for this image<textarea id="trainCaption" rows="3" placeholder="Describe the content, expression, framing and lighting"></textarea></label>
 <div class="row"><button id="useTags">Append selected tags</button><button id="keepTrain">Train &amp; next</button><button id="keepHold">Hold out &amp; next</button></div>
 <small id="projectCount" role="status"></small>
+<details id="datasetHealth"><summary>Dataset health</summary>
+<p>Checks both targets locally. Review likely duplicates, shared holdouts and recurring tags. Findings use captions, full-image predictions above your cutoff and confirmed names. Missing tags do not prove missing variety.</p>
+<label><input type="checkbox" id="healthFaces"> Detect faces and eyes on assigned images · slower</label>
+<div class="row"><button id="checkHealth">Check both sets</button><button hidden id="stopHealth">Stop</button></div>
+<small id="healthMessage" role="status"></small><div id="reportHealth"></div></details>
 <label>Optional trigger for all training captions<input id="trigger" maxlength="80" placeholder="Leave blank or enter your trigger"></label>
 <details><summary>Training settings</summary>
 <p>Starting values only. Use a compatible base checkpoint on the training machine. Larger batches and resolutions can require more GPU memory.</p>
@@ -323,17 +341,36 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <p>Points compare image statistics to the median of the active set. A high score can reflect composition or color. Review the eyes, expression and contours visually.</p>
 <div class="row"><button id="saveRefs">Save reference measurements</button><button id="loadRefs">Open measurements</button><input style="display:none" type="file" id="refFile" accept=".json"></div>
 <small>Measurement files include no source images or filenames. Imported statistics support scoring only. Add originals again for visual review. Avoid loading the same set twice.</small></details></details>
-<section><div class="row"><h2>Results</h2><button id="addResults">Compare saved images</button><input type="file" id="resultFiles" style="display:none" multiple accept="image/png,image/jpeg,image/webp"><button id="csv">Save CSV</button></div><label>Order<select id="sort"><option>Newest first</option><option>Reference score</option><option>Favorites first</option></select></label>
-<p id="empty"><strong>No results yet</strong>Choose Compare saved images or review a batch to generate new images.<br>ComfyUI saves PNGs with workflows in <code>output/IllustrationStudio</code>.</p>
+<section><div class="row"><h2>Results</h2><button id="openCompare">Compare faces</button><button id="addResults">Import results</button><input type="file" id="resultFiles" style="display:none" multiple accept="image/png,image/jpeg,image/webp"><button id="csv">Save CSV</button></div><label>Order<select id="sort"><option>Newest first</option><option>Reference score</option><option>Favorites first</option></select></label>
+<p id="empty"><strong>No results yet</strong>Choose Import results or review a batch to generate new images.<br>ComfyUI saves PNGs with workflows in <code>output/IllustrationStudio</code>.</p>
 <div id="gallery"></div></section>
 <details class="box"><summary>Quick guide and privacy</summary>
 <p>Choose a checkpoint and start with one image. Framing presets change prompt wording and dimensions. Adjust either afterward. A full-body prompt can still produce a crop. Increase resolution only if your hardware supports it.</p>
 <p>Tools → Save prompts stores prompt text separately. Open prompts loads it without changing the model, seed or sampler. Review batch shows every planned job. Saving settings or a workflow does not render. Presets include prompts, seed and model names. Check them before sharing. Desktop projects save images, crops, notes and settings locally. In the browser, export your files before closing the tab.</p>
 <p>For an exact rerun, open a saved PNG in ComfyUI with the same models and environment. This app supports standard text-to-image checkpoints with CLIP and VAE. Training projects run separately on a compatible computer. Optional tagger setup downloads its own model.</p></details>
 </div></main>
+<dialog id="pairDialog" aria-label="Review similar references"><div class="row"><button id="pairPrevious">Previous</button><strong id="pairTitle"></strong><button id="closePairs">Close</button></div>
+<div id="pairImages" class="grid"></div><div id="pairActions"><button data-choice="Same image">Same image</button> <button data-choice="Alternate">Alternate</button> <button data-choice="Unrelated">Unrelated</button> <button>Skip</button></div>
+<small>Swipe right for Same image or left for Unrelated. Review up to 200 pairs at a time. Reopen for more. Keep expressions and outfit variations as alternates. No files are removed.</small></dialog>
+<dialog id="compareView" aria-label="Visual comparisons">
+<div class="row"><h2>Compare results</h2><button id="exportRatings">Save ratings</button><button id="closeCompare">Close</button></div>
+<div class="grid"><label>Reference<select id="compareRef"></select></label><label>Seed group<select id="compareSeed"></select></label></div>
+<div class="row"><label>View<select id="compareMode"><option value="frame">Full frame</option><option value="face">Face</option><option value="eyes">Eyes</option></select></label>
+<label>Zoom <output id="compareZoomValue"></output><input aria-label="Comparison zoom" id="compareZoom" type="range" min="100" max="300" step="25" value="100"></label>
+<button id="detectComparison">Detect faces and eyes</button></div>
+<small id="compareInfo" role="status"></small><details><summary>Choose up to four results</summary><div id="compareList"></div></details>
+<div id="compareGrid"></div><small>Values show each region minus its reference on a 0–100 scale. Detected eye values are averaged. Rate likeness, rendering and expression separately from 1 (poor) to 5 (close). Ratings are saved per reference and never change model weights.</small></dialog>
+<dialog id="parts" aria-label="Prompt builder">
+<div class="row"><h2>Prompt builder</h2><button id="closeParts">Close</button></div>
+<p>Check how the text was split. Lock keeps that row unchanged. Vary uses alternatives separated by |. Loading a source replaces only Edit rows. The main prompt stays unchanged until you apply.</p>
+<div class="row"><button id="editorParts">Load editor</button><button id="imageParts">Load image draft</button></div>
+<div id="partRows"></div>
+<div class="grid"><label>Variation seed<input id="partSeed" type="number" min="0" max="4294967295" value="42"></label><label>Prompts to try<input type="number" min="1" max="16" id="partCount" value="4"></label></div>
+<p id="partMessage" role="status"></p><div id="partPreview"></div>
+<div class="row"><button id="applyParts">Apply first to editor</button><button id="runParts" class="primary">Review variations</button></div></dialog>
 <dialog id="imagePicker" aria-label="Reference thumbnails"><div class="row"><h2>Choose a reference</h2><button id="closePicker">Close</button></div>
-<input id="filterImages" type="search" aria-label="Filter images" placeholder="Search number, filename or gallery">
-<div class="row"><button id="backPage">← Previous</button><small id="thumbStatus" role="status"></small><button id="nextPage">Next →</button></div>
+<input id="filterImages" maxlength="256" list="savedSearches" type="search" aria-label="Filter images" placeholder="Search tags, name, number or collection"><small>Separate terms with commas. Use - to exclude a term. Visual tags need a full-image scan and use the analyzer cutoff.</small>
+<datalist id="savedSearches"></datalist><div class="row"><button id="bookmarkSearch" disabled>Save search</button><button id="backPage">← Previous</button><small id="thumbStatus" role="status"></small><button id="nextPage">Next →</button></div>
 <div id="tiles"></div></dialog>
 <dialog id="lab" aria-label="Overnight optimization">
 <div class="row"><h2>Overnight optimization</h2><button id="exitLab">Close</button></div>
@@ -960,7 +997,7 @@ const vocabulary=new Set(["1girl", "solo", "long_hair", "breasts", "looking_at_v
 const scans=new WeakMap(), corrections=new WeakMap()
 let cancelScan=false,scanning=false,shown=[],chosen=new Set(),currentView='',previousRef=null
 const selectedRef=()=>refs[$('reference').selectedIndex]
-const groupTag=t=>/eye|pupil|brow|lash|blush|mouth|lips|smile|teeth|nose|wink|expression|fang|tongue|frown/.test(t)?'Face & eyes':/lighting|light|sunset|shadow|bokeh|lens_flare|dusk|glow|reflection|candle/.test(t)?'Lighting & effects':/hair|bangs|braid|ponytail/.test(t)?'Hair':/background|room|sky|outdoors|indoors|beach|night|window|landscape|water|sea$|cloud|building|tree|bed$/.test(t)?'Setting':/lineart|monochrome|greyscale|sketch|painting|watercolor|realistic|style|colorful/.test(t)?'Rendering':'Subject & other'
+const groupTag=t=>/eye|pupil|brow(?!n)|lash|blush|mouth|lips|smile|teeth|nose|wink|expression|fang|tongue|frown/.test(t)?'Face & eyes':/lighting|light|sunset|shadow|bokeh|lens_flare|dusk|glow|reflection|candle/.test(t)?'Lighting & effects':/hair|bangs|braid|ponytail/.test(t)?'Hair':/background|room|sky|outdoors|indoors|beach|night|window|landscape|water|sea$|cloud|building|tree|bed$/.test(t)?'Setting':/lineart|monochrome|greyscale|sketch|painting|watercolor|realistic|style|colorful/.test(t)?'Rendering':'Subject & other'
 function regionKey(item){
  const i=$('region').selectedIndex
  return i&&item?.boxes?.[i]?i+'-'+JSON.stringify(item.boxes[i]):''
@@ -976,7 +1013,7 @@ function previewTags(force=false){
  if(signature===lastTagDraft&&draftOwner===selectedRef()&&!force)return
  draftOwner=selectedRef()
  lastTagDraft=signature
- $('characterTags').value=$('seriesTags').value=''
+ $('characterTags').value=$('scanView').selectedIndex!==2&&selectedRef()?.identity?spelling(selectedRef().identity):'';$('seriesTags').value=''
  $('includeNames').checked=false
  fillTagDraft(tags)
 }
@@ -1011,7 +1048,30 @@ loadFile('externalTagsFile',importImageTags)
 $('reviewTags').onclick=()=>previewTags(true)
 bind('saveTags',()=>save('image-prompts.json',imagePrompts()))
 bind('useDraftTags',()=>{importPrompts(imagePrompts());$('scene').focus()})
+function renderNames(){
+ const r=selectedRef(),v=$('scanView').selectedIndex,key=v===1?regionKey(r):'full'
+ const scores=v===2?null:r?.characterScores?.[key]
+ const cut=num('nameCut')/100,box=$('nameChoices')
+ $('nameCutText').textContent=cut.toFixed(2);box.replaceChildren()
+ const matches=Object.entries(scores||{}).filter(([,score])=>score>=cut).slice(0,3)
+ $('nameSummary').textContent='Possible characters · '+(v===2?'select one image':r?.identity||matches.length)
+ const status=$('nameStatus')
+ status.textContent=v===2?'Choose one image to review names.':!scores?'Analyze this view to check for names.':r.rejected?.[key]?'Suggestions dismissed for this view.':matches.length?'Check the image before accepting.':'No match above the cutoff.'
+ const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;box.append(b)}
+ if(!r||v===2)return
+ if(r.rejected?.[key])button('Show again',()=>{delete r.rejected[key];renderNames()})
+ else if(matches.length){
+  for(const [name,score] of matches)button(name+' · '+score.toFixed(2),()=>{
+   r.identity=name;$('characterTags').value=spelling(name);$('includeNames').checked=false
+   $('imageDraft').open=true;renderNames()
+  })
+  button('None of these',()=>{(r.rejected??={})[key]=true;renderNames()})
+ }
+ if(r.identity)button('Clear confirmed name',()=>{delete r.identity;$('characterTags').value='';$('includeNames').checked=false;renderNames()})
+}
+$('nameCut').oninput=renderNames
 function renderScan(reset=false){
+ renderNames()
  const item=selectedRef(),view=$('scanView').selectedIndex,cut=num('cut')/100
  const key=view===1?regionKey(item):'full'
  const sets=(view===2?groupRefs():[item]).map(r=>key==='full'&&$('useLearning').checked&&corrections.has(r)?corrections.get(r):scans.get(r)?.[key]).filter(Boolean)
@@ -1047,12 +1107,12 @@ function renderScan(reset=false){
  $('truth').disabled=$('compareTruth').disabled=!scans.get(item)?.full||view!==0
  comparePost(false)
 }
-async function analyzeItem(r,crop){
+async function analyzeItem(r,crop,identify=false){
  const key=crop?regionKey(r):'full'
  if(!r?.file)throw Error('Add an original image in Reference desk first.')
  if(!key)throw Error('Select a region and draw a box on the reference first.')
  const saved=scans.get(r)||{}
- if(saved[key])return
+ if(saved[key]&&(!identify||r.characterScores?.[key]))return
  const box=crop?r.boxes[$('region').selectedIndex]:[0,0,1,1]
  const url=URL.createObjectURL(r.file)
  try{
@@ -1063,11 +1123,10 @@ async function analyzeItem(r,crop){
   const pixels=ctx.getImageData(0,0,448,448).data
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
-  if(crop)saved[key]=await api('analyze',{pixels:btoa(str)})
-  else {
-   const pair=await api('calibrated',{pixels:btoa(str)})
-   saved.full=pair.raw;corrections.set(r,pair.scores)
-  }
+  const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
+  saved[key]=pair.raw||pair
+  ;(r.characterScores??={})[key]=pair.characters||{}
+  if(!crop)corrections.set(r,pair.scores||saved[key])
   scans.set(r,saved)
  }finally{URL.revokeObjectURL(url)}
 }
@@ -1082,7 +1141,7 @@ async function scan(view){
   for(const r of jobs){
    if(cancelScan)break
    $('scanMsg').textContent='Analyzing '+(done+1)+' of '+jobs.length+' · '+r.name
-   await analyzeItem(r,view===1);done++
+   await analyzeItem(r,view===1,true);done++
   }
   $('scanMsg').textContent=(cancelScan?'Stopped · ':'Complete · ')+done+' of '+jobs.length+' checked'
  }catch(e){$('scanMsg').textContent=e.message}
@@ -1664,7 +1723,7 @@ async function styleZip(){
  const files=[],rows=refs.map((r,i)=>{
   const file=r.file,entry=file?'images/'+i+'.'+file.name.split('.').pop().toLowerCase():null
   if(file)files.push([entry,file])
-  return {entry,name:r.name,modified:file?.lastModified,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,caption:styleItems.get(r),characterCaption:characterItems.get(r),answer:r.answer,scans:scans.get(r),adjusted:corrections.get(r)}
+  return {entry,name:r.name,modified:file?.lastModified,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,caption:styleItems.get(r),characterCaption:characterItems.get(r),detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,answer:r.answer,scans:scans.get(r),adjusted:corrections.get(r)}
  })
  const manifest={version:1,training:trainingState(),title:val('projectTitle'),sources:[...sourceMap.values()],rows,weights:regions.map((_,i)=>num('r'+i)),metrics:props.map((_,i)=>num('m'+i))}
  files.unshift(['style.json',new Blob([JSON.stringify(manifest)])])
@@ -1709,7 +1768,7 @@ async function openStyle(file){
  if(m.version!==1||!Array.isArray(m.rows)||!Array.isArray(m.sources)||m.rows.length>referenceLimit())throw Error('Check the project version and reference limit.')
  const next=m.rows.map(r=>{
   if(!r.f?.[0]||!Object.values(r.f).every(a=>Array.isArray(a)&&a.length===8&&a.every(Number.isFinite)))throw Error('Bad region data.')
-  const row={name:String(r.name),f:r.f,boxes:r.boxes||{},source:r.source,pageIdentity:r.pageIdentity,answer:r.answer}
+  const row={name:String(r.name),f:r.f,boxes:r.boxes||{},source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,answer:r.answer}
   if(r.entry){
    const blob=entries.get(r.entry)
    if(!blob)throw Error('Missing image in archive.')
@@ -2189,6 +2248,515 @@ function mgEnter(enabled){
 $('mangaSwitch').onclick=()=>mgEnter($('mangaDesk').hidden)
 if(location.hash==='#manga')mgEnter(true)
 
+// Reference index. Never include unconfirmed character predictions in search.
+let savedQueries=[]
+function searchOptions(){
+ $('savedSearches').replaceChildren(...savedQueries.map(t=>new Option(t,t)))
+ const q=val('filterImages').trim().toLowerCase()
+ $('bookmarkSearch').disabled=!q
+ $('bookmarkSearch').textContent=savedQueries.includes(q)?'Forget search':'Save search'
+}
+$('bookmarkSearch').onclick=()=>{
+ const q=val('filterImages').trim().toLowerCase()
+ savedQueries=savedQueries.includes(q)?savedQueries.filter(x=>x!==q):[...savedQueries,q]
+ searchOptions()
+}
+function libraryText(r,i){
+ const tags=Object.entries(scans.get(r)?.full||{}).filter(([,n])=>n>=num('cut')/100).map(([t])=>t)
+ const group=sourceMap.get(r.source)
+ return canon([i+1,r.name,r.collection,r.identity,group?.title,styleItems.get(r)?.caption,characterItems.get(r)?.caption,...tags].filter(Boolean).join('|'))
+}
+function libraryMatch(r,i,q){
+ const text=libraryText(r,i)
+ return q.split(',').map(t=>t.trim()).filter(Boolean).every(t=>t.startsWith('-')?!text.includes(canon(t.slice(1))):text.includes(canon(t)))
+}
+function libraryInfo(r){
+ return [r.collection,r.identity,styleItems.get(r)?.role==='train'?'Style train':styleItems.get(r)?.role==='holdout'?'Style test':'',characterItems.get(r)?.role==='train'?'Character train':characterItems.get(r)?.role==='holdout'?'Character test':''].filter(Boolean).join(' · ')
+}
+function libraryFields(){
+ $('collection').value=selectedRef()?.collection||''
+ $('collection').disabled=!selectedRef()
+ $('collections').replaceChildren(...Array.from(new Set(refs.map(r=>r.collection).filter(Boolean)),t=>new Option(t,t)))
+}
+$('collection').oninput=()=>{const r=selectedRef();if(r)r.collection=val('collection').trim()}
+$('findCollection').onclick=()=>{$('pickVisual').click();$('filterImages').value=val('collection');$('filterImages').oninput()}
+async function fingerprint(r){
+ if(r.fingerprint)return r.fingerprint
+ const url=URL.createObjectURL(r.file)
+ try{
+  const im=await getImage(url),c=document.createElement('canvas');c.width=9;c.height=8
+  const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,9,8);ctx.drawImage(im,0,0,9,8)
+  const pixels=ctx.getImageData(0,0,9,8).data
+  const y=i=>(pixels[i*4]*3+pixels[i*4+1]*6+pixels[i*4+2])/10
+  let bits='',grey=''
+  for(let j=0;j<72;j++)if(j%9!==8){bits+=y(j)>y(j+1)?'1':'0';grey+=Math.round(y(j)/17).toString(16)}
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer()))
+  return r.fingerprint={bits,grey,hash:Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')}
+ }finally{URL.revokeObjectURL(url)}
+}
+function similarPrint(a,b){
+ if(a.hash===b.hash)return 'Identical file'
+ let count=0,error=0
+ for(let i=0;i<64;i++){
+  if(a.bits[i]!==b.bits[i]&&++count>6)return ''
+  error+=Math.abs(parseInt(a.grey[i],16)-parseInt(b.grey[i],16))
+  if(error>85)return ''
+ }
+ return 'Similar layout'
+}
+function* pairsFor(rows){
+ const buckets=new Map()
+ for(const r of rows){
+  const a=r.fingerprint
+  if(!a)continue
+  const seen=new Set()
+  for(let i=0;i<64;i+=10){
+   const key=i+':'+a.bits.slice(i,i+10),list=buckets.get(key)||[]
+   for(const b of list){
+    if(seen.has(b))continue
+    seen.add(b)
+    const reason=similarPrint(a,b.fingerprint)
+    if(reason)yield [b,r,reason]
+   }
+   list.push(r);buckets.set(key,list)
+  }
+ }
+}
+let duplicateRows=[],duplicateIndex=0,duplicateStop=false,indexBusy=false,reviewURLs=[]
+function pairKey(a,b){
+ for(const item of [a,b])item.libraryId??=newKey()
+ return [a.libraryId,b.libraryId].sort().join('-')
+}
+function decision(a,b){return a.pairChoices?.[pairKey(a,b)]||b.pairChoices?.[pairKey(a,b)]||''}
+function releasePair(){
+ reviewURLs.forEach(u=>URL.revokeObjectURL(u));reviewURLs=[]
+ $('pairImages').replaceChildren()
+}
+function showPair(){
+ releasePair()
+ const row=duplicateRows[duplicateIndex]
+ $('pairActions').hidden=!row
+ $('pairPrevious').disabled=!duplicateIndex
+ if(!row){$('pairTitle').textContent=duplicateRows.length?'Review complete. Previous lets you change a decision.':'No similar pairs to review.';return}
+ const [a,b,reason]=row
+ $('pairTitle').textContent=(duplicateIndex+1)+' / '+duplicateRows.length+' · '+reason+' · '+(decision(a,b)||'Undecided')
+ for(const r of [a,b]){
+  const fig=document.createElement('div'),img=document.createElement('img'),label=document.createElement('small')
+  img.draggable=false;img.src=URL.createObjectURL(r.file);reviewURLs.push(img.src);img.alt=r.name
+  label.textContent=[r.name,libraryInfo(r)].filter(Boolean).join(' · ')
+  fig.append(img,label);$('pairImages').append(fig)
+ }
+}
+$('pairPrevious').onclick=()=>{duplicateIndex=Math.max(0,duplicateIndex-1);showPair()}
+for(const b of $('pairActions').querySelectorAll('button'))b.onclick=()=>{
+ const [a,r]=duplicateRows[duplicateIndex]
+ if(b.dataset.choice)(a.pairChoices??={})[pairKey(a,r)]=b.dataset.choice
+ duplicateIndex++;showPair()
+}
+$('pairDialog').onclose=()=>{releasePair();duplicateRows=[]}
+let pairStart=null
+$('pairImages').onpointerdown=e=>{pairStart=e.clientX}
+$('pairImages').onpointercancel=()=>pairStart=null
+$('pairImages').onpointerup=e=>{
+ if(pairStart===null)return
+ const dx=e.clientX-pairStart;pairStart=null
+ if(Math.abs(dx)>80&&duplicateRows[duplicateIndex])$('pairActions').children[dx>0?0:2].click()
+}
+$('closePairs').onclick=()=>$('pairDialog').close()
+$('stopIndex').onclick=()=>duplicateStop=true
+async function indexReferences(rows=refs.filter(r=>r.file),status="indexInfo"){
+ if(indexBusy)throw Error('Another image check is running.')
+ if(!rows.length)throw Error('Add reference images first.')
+ indexBusy=true;duplicateStop=false;$('stopIndex').hidden=false
+ let skipped=0
+ try{
+  for(const [i,r] of rows.entries()){
+   if(duplicateStop)break
+   if(i%12===0){$(status).textContent='Checking images · '+(i+1)+' / '+rows.length;await new Promise(ok=>setTimeout(ok,0))}
+   try{await fingerprint(r)}catch{skipped++}
+  }
+  $(status).textContent=(duplicateStop?'Stopped · ':'')+rows.filter(r=>r.fingerprint).length+' indexed · '+skipped+' unreadable'
+ }finally{indexBusy=false;$('stopIndex').hidden=true}
+}
+$('reviewPairs').onclick=async()=>{
+ try{
+  await indexReferences()
+  if(duplicateStop)return
+  duplicateRows=[];duplicateIndex=0
+  for(const [a,b,why] of pairsFor(refs.filter(r=>r.file))){
+   if(!$('reviewAll').checked&&decision(a,b))continue
+   duplicateRows.push([a,b,why])
+   if(duplicateRows.length===200)break
+  }
+  showPair();$('pairDialog').showModal()
+ }catch(e){$('indexInfo').textContent=e.message}
+}
+
+const modules=[
+ ['identity','Identity and appearance',''],
+ ['eyes','Face and eyes',''],
+ ['outfit','Clothing','blue coat | white shirt | green sweater'],
+ ['expression','Expression','smile | surprised | thoughtful'],
+ ['background','Background','garden | cafe | seaside'],
+ ['framing','Framing','portrait | upper_body | full_body'],
+ ['lighting','Lighting','sunlight | moonlight | window_light'],
+ ['style','Rendering style','']
+]
+function classifyPart(t){
+ const k=canon(t)
+ if(/smil|mouth|wink|frown|laugh|expression|surprised|crying|blush|grin|pout/.test(k))return 'expression'
+ if(/hair|bangs|braid|ponytail/.test(k))return 'identity'
+ if(groupTag(k)==='Face & eyes'||/face|freckles/.test(k))return 'eyes'
+ if(/shirt|jacket|coat|skirt|dress|jeans|shoes|boots|sweater|pants|sleeve|hat$|uniform|scarf|outfit|hoodie/.test(k))return 'outfit'
+ if(groupTag(k)==='Setting'||/garden|cafe|station|library|park$|forest/.test(k))return 'background'
+ if(groupTag(k)==='Lighting & effects')return 'lighting'
+ if(/^(portrait|upper_body|full_body|wide_shot|close-up|from_)/.test(k))return 'framing'
+ return 'identity'
+}
+function moduleState(){
+ return Object.fromEntries(modules.map(([k])=>[k,{mode:val('policy_'+k),text:val('part_'+k),choices:val('pool_'+k)}]))
+}
+function updatePart(k){
+ const m=val('policy_'+k)
+ $('part_'+k).readOnly=m!=='Edit'
+ $('part_'+k).hidden=m==='Vary';$('pool_'+k).hidden=m!=='Vary'
+}
+function restoreParts(data){
+ for(const [k] of modules){
+  if(!data?.[k])continue
+  $('policy_'+k).value=data[k].mode;$('part_'+k).value=data[k].text;$('pool_'+k).value=data[k].choices;updatePart(k)
+ }
+}
+for(const [k,title,pool] of modules){
+ const row=document.createElement('div');row.className='partRow'
+ const label=document.createElement('label'),select=document.createElement('select')
+ select.id='policy_'+k;label.textContent=title;label.append(select)
+ for(const m of ['Edit','Lock','Vary'])select.add(new Option(m,m))
+ select.onchange=()=>updatePart(k)
+ row.append(label)
+ for(const [key,description] of [['part_',' text'],['pool_',' choices separated by |']]){
+  const field=document.createElement('textarea');field.rows=2;field.id=key+k;field.setAttribute('aria-label',title+description)
+  if(key==='pool_'){field.value=pool;field.placeholder='First option | Second option'}
+  row.append(field)
+ }
+ $('partRows').append(row);updatePart(k)
+}
+function loadParts(source){
+ const groups=Object.fromEntries(modules.map(([k])=>[k,[]]))
+ for(const t of source.scene.split(',').map(t=>t.trim()).filter(Boolean))groups[classifyPart(t)].push(t)
+ for(const k of ['framing','lighting','style'])if(source[k])groups[k].push(source[k])
+ for(const [k] of modules)if(val('policy_'+k)==='Edit')$('part_'+k).value=groups[k].join(', ')
+ previewParts()
+}
+function resolvedParts(i){
+ const p={},seed=num('partSeed')>>>0
+ for(const [k] of modules){
+  p[k]=val('part_'+k).trim()
+  if(val('policy_'+k)!=='Vary')continue
+  const choices=val('pool_'+k).split('|').map(x=>x.trim()).filter(Boolean)
+  if(!choices.length)throw Error('Add options for '+k+' or switch to Edit.')
+  let state=seed
+  for(const ch of k)state=Math.imul(state^ch.charCodeAt(0),16777619)>>>0
+  const cycle=Math.floor(i/choices.length)
+  state^=cycle
+  for(let j=choices.length-1;j>0;j--){
+   state=(Math.imul(state,1664525)+1013904223)>>>0
+   const n=Math.floor(state/4294967296*(j+1));[choices[j],choices[n]]=[choices[n],choices[j]]
+  }
+  p[k]=choices[i%choices.length]
+ }
+ return {scene:[p.identity,p.eyes,p.outfit,p.expression,p.background].filter(Boolean).join(', '),framing:p.framing,lighting:p.lighting,style:p.style}
+}
+function modulePlans(){
+ const p=base(),count=num('partCount')
+ if(!Number.isInteger(count)||count<1||count>16||!$('partSeed').checkValidity()||!val('partSeed'))throw Error('Check the variation seed and count.')
+ const used=new Set(),rows=[]
+ for(let i=0;i<count;i++){
+  const parts=resolvedParts(i),text=Object.values(parts).filter(Boolean).join(', ')
+  if(!text)throw Error('Add a subject or other prompt text.')
+  const positive=withTriggers(p,text)
+  if(!used.has(positive))rows.push({...p,positive,label:'Variation '+(i+1)})
+  used.add(positive)
+ }
+ return rows
+}
+function previewParts(){
+ try{
+  const rows=modulePlans()
+  $('partPreview').textContent=rows.map((p,i)=>(i+1)+'. '+p.positive).join('\n')
+  $('partMessage').textContent=rows.length+' distinct prompts · fixed image seed '+rows[0].seed
+ }catch(e){$('partPreview').textContent='';$('partMessage').textContent=e.message}
+}
+$('openParts').onclick=()=>{
+ if(!modules.some(([k])=>val('part_'+k)))loadParts(snapshot())
+ previewParts();$('parts').showModal()
+}
+$('parts').oninput=previewParts
+$('editorParts').onclick=()=>loadParts(snapshot())
+$('imageParts').onclick=()=>{
+ if($('saveTags').disabled){$('partMessage').textContent='Analyze a reference in Image tagger first.';return}
+ loadParts(imagePrompts().text)
+}
+$('applyParts').onclick=()=>{
+ try{modulePlans();apply({...resolvedParts(0),frame:'Custom',light:'Custom',mode:'Single image'});$('parts').close()}
+ catch(e){$('partMessage').textContent=e.message}
+}
+$('runParts').onclick=()=>{
+ try{
+  if(!online||active)throw Error('Connect ComfyUI and wait for the current job to finish.')
+  checkMix(base())
+  const rows=modulePlans()
+  if(rows.some(r=>r.positive.length>8000))throw Error('Shorten the prompt to 8,000 characters.')
+  pendingPlans=rows
+  $('details').textContent=rows[0].model+' · '+mixLabel(rows[0])+' · seed '+rows[0].seed
+  $('queue').replaceChildren(...rows.map(r=>{const li=document.createElement('li');li.textContent=r.positive;return li}))
+  $('prompt').textContent=rows[0].positive
+  $('confirm').textContent='Start '+rows.length+' image(s)'
+  $('parts').close();$('review').showModal()
+ }catch(e){$('partMessage').textContent=e.message}
+}
+$('closeParts').onclick=()=>$('parts').close()
+
+function assignment(r){
+ const roles=[styleItems.get(r)?.role,characterItems.get(r)?.role]
+ return {train:roles.includes('train'),test:roles.includes('holdout')}
+}
+function datasetReport(rows){
+ const issues=[],summary=[],assigned=rows.filter(r=>assignment(r).train||assignment(r).test)
+ const issue=(text,...items)=>issues.push({text,items})
+ for(const [title,map] of [['Style',styleItems],['Character',characterItems]]){
+  const train=rows.filter(r=>map.get(r)?.role==='train'),test=rows.filter(r=>map.get(r)?.role==='holdout')
+  if(!train.length&&!test.length){summary.push(title+' · no assignments');continue}
+  const tags=new Map(),ids=new Map(),expressions=new Set(),angles=new Set()
+  let faces=0,eyes=0,scanned=0
+  for(const r of train){
+   const cap=map.get(r).caption||''
+   if(!cap.trim())issue(title+' · missing training caption',r)
+   if(r.boxes?.[1]||r.detected?.faceBox)faces++
+   if(r.boxes?.[2]||r.detected?.boxes?.length)eyes++
+   if(scans.get(r)?.full)scanned++
+   if(r.identity)ids.set(r.identity,(ids.get(r.identity)||0)+1)
+   const visual=Object.entries(scans.get(r)?.full||{}).filter(([,v])=>v>=num('cut')/100).map(([t])=>t)
+   const labels=new Set([...cap.split(',').map(canon),...visual].filter(Boolean))
+   for(const t of labels){
+    tags.set(t,(tags.get(t)||0)+1)
+    if(classifyPart(t)==='expression')expressions.add(t)
+    if(/^(from_|profile|looking_back|head_tilt|facing_viewer|dutch_angle|three_quarter)/.test(t))angles.add(t)
+   }
+  }
+  summary.push(title+' · '+train.length+' training, '+test.length+' held out, '+scanned+' tagged, '+faces+' face crops, '+eyes+' eye crops')
+  if(!train.length){issue(title+' · no training examples');continue}
+  if(!test.length)issue(title+' · reserve unseen examples for evaluation')
+  if(!faces||!eyes)issue(title+' · face or eye coverage is unmeasured. Run detection or mark regions manually.')
+  if(expressions.size<2||angles.size<2)issue(title+' · limited expression or angle evidence ('+expressions.size+' expression tags, '+angles.size+' angle tags). Review before adding more images.')
+  if(title==='Character'&&ids.size>1)issue('Character · multiple confirmed identities. Check the assignments.',...train.filter(r=>r.identity).slice(0,5))
+  if(title==='Style'&&train.length>=3&&Math.max(0,...ids.values())>=train.length*.8)issue('Style · one confirmed identity appears in at least 80% of training images.')
+  const top=[...tags].sort((a,b)=>b[1]-a[1])
+  const dominant=top.filter(([t,n])=>n>=.8*train.length&&['outfit','background'].includes(classifyPart(t)))
+  if(train.length>=3&&dominant.length)issue(title+' · recurring clothing or setting in at least 80% of samples · '+dominant.slice(0,5).map(([t])=>t).join(', '))
+  if(top.length)summary.push(title+' frequent tags · '+top.slice(0,8).map(([t,n])=>t+' × '+n).join(', '))
+ }
+ const both=rows.filter(r=>styleItems.get(r)?.role==='train'&&characterItems.get(r)?.role==='train')
+ if(both.length)issue(both.length+' images train both targets. Check whether style and identity are sufficiently varied.',...both.slice(0,4))
+ for(const r of assigned)if(assignment(r).train&&assignment(r).test)issue('Holdout used for training in the other target',r)
+ const unknown=assigned.filter(r=>!r.fingerprint)
+ if(unknown.length)issue(unknown.length+' files lack fingerprints. Similarity checks are incomplete.')
+ let matches=0
+ for(const [a,b,reason] of pairsFor(assigned)){
+  const choice=decision(a,b)
+  if(reason!=='Identical file'&&choice==='Unrelated')continue
+  const leak=(assignment(a).train&&assignment(b).test)||(assignment(b).train&&assignment(a).test)
+  issue((leak?'Possible holdout overlap':'Review pair')+' · '+(reason==='Identical file'?reason:choice||reason),a,b)
+  if(++matches>=100){issue('Showing the first 100 matching pairs. Resolve these and run again.');break}
+ }
+ return {summary,issues}
+}
+function displayHealth(){
+ const {summary,issues}=datasetReport(refs)
+ const box=$('reportHealth');box.replaceChildren()
+ for(const line of summary){
+  const p=document.createElement('p');p.textContent=line;box.append(p)
+ }
+ for(const {text,items} of issues){
+  const p=document.createElement('p');p.textContent=text+' '
+  for(const r of items){
+   const b=document.createElement('button');b.textContent='#'+(refs.indexOf(r)+1);b.title=r.name
+   b.onclick=()=>{if(!refs.includes(r))return;$('reference').selectedIndex=refs.indexOf(r);draw();$('pickVisual').scrollIntoView({block:'center'})}
+   p.append(b)
+  }
+  box.append(p)
+ }
+ $('healthMessage').textContent=issues.length+' review notes · rerun after edits'
+}
+let healthStop=false,healthBusy=false
+$('stopHealth').onclick=()=>{healthStop=true;duplicateStop=true}
+$('checkHealth').onclick=async()=>{
+ if(healthBusy)return
+ healthBusy=true;healthStop=false;$('stopHealth').hidden=false
+ try{
+  const rows=refs.filter(r=>r.file&&(assignment(r).train||assignment(r).test))
+  if(!rows.length)throw Error('Assign training or holdout images first.')
+  await indexReferences(rows,'healthMessage')
+  if(!healthStop&&$('healthFaces').checked){
+   for(const [i,r] of rows.entries()){
+    if(healthStop)break
+    $('healthMessage').textContent='Detecting regions · '+(i+1)+' / '+rows.length
+    if(!r.detected)await autoRegions(r)
+   }
+  }
+  displayHealth()
+  if(healthStop)$('healthMessage').textContent='Stopped · partial report'
+ }catch(e){displayHealth();$('healthMessage').textContent='Partial report · '+e.message}
+ finally{healthBusy=false;$('stopHealth').hidden=true}
+}
+
+async function withImage(r,fn){
+ const url=r.url||URL.createObjectURL(r.file)
+ try{return await fn(await getImage(url))}
+ finally{if(!r.url)URL.revokeObjectURL(url)}
+}
+async function autoRegions(r){
+ if(r.detected)return r.detected
+ return withImage(r,async im=>{
+  const c=document.createElement('canvas'),k=Math.min(1,768/Math.max(im.width,im.height))
+  c.width=Math.max(1,im.width*k);c.height=Math.max(1,im.height*k)
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height)
+  r.detected=await api('optMeasure',{image:c.toDataURL('image/jpeg',.88).split(',')[1]})
+  return r.detected
+ })
+}
+function regionBoxes(r,mode){
+ if(mode==='frame')return [[0,0,1,1]]
+ const manual=r.boxes?.[mode==='face'?1:2]
+ if(manual)return [manual]
+ const found=r.detected
+ if(!found)return []
+ const boxes=mode==='face'?(found.faceBox?[found.faceBox]:[]):found.boxes||[]
+ return boxes.map(([x,y,right,bottom])=>[x,y,right-x,bottom-y])
+}
+function scoreRegions(r,mode){
+ if(mode==='frame')return r.f?.[0]||r.detected?.frame
+ const manual=r.f?.[mode==='face'?1:2]
+ if(manual)return manual
+ if(mode==='face')return r.detected?.face
+ const eyes=r.detected?.eyes
+ if(eyes?.length)return eyes[0].map((_,i)=>eyes.reduce((n,e)=>n+e[i],0)/eyes.length)
+}
+function difference(a,b,mode){
+ const x=scoreRegions(a,mode),y=scoreRegions(b,mode)
+ if(!x?.length||x.length!==y?.length)return 'No paired measurements'
+ return [[0,'Contrast'],[1,'Color'],[3,'Edges'],[5,'Highlights']].map(([i,label])=>label+' '+((y[i]-x[i])*100).toFixed(1)).join(' · ')
+}
+let comparisonVersion=0,compareBusy=false
+function chosenComparison(){
+ return [...$('compareList').querySelectorAll('input:checked')].map(e=>results.get(e.value)).filter(Boolean).reverse()
+}
+function activeTarget(){return refs[Number(val('compareRef'))]}
+function compareColumn(r,ref,isRef,mode){
+ const col=document.createElement('article'),title=document.createElement('strong'),caption=document.createElement('small')
+ title.textContent=isRef?'Reference':r.settings.label+(r.settings.seed!=null?' · '+r.settings.seed:'')
+ caption.textContent=isRef?r.name:r.file
+ col.append(title,caption)
+ const canvases=[],boxes=regionBoxes(r,mode)
+ for(const box of boxes){
+  const c=document.createElement('canvas');c.width=520;c.height=mode==='eyes'?300:540
+  c.setAttribute('aria-label',title.textContent+' '+mode)
+  col.append(c);canvases.push([c,box])
+ }
+ const summary=document.createElement('small')
+ summary.textContent=!boxes.length?'No crop · detect or draw one in References':mode==='frame'?'Full image':r.boxes?.[mode==='face'?1:2]?'Manual region':mode==='eyes'?boxes.length+' detected eyes':'Largest detected face'
+ col.append(summary)
+ if(!isRef){
+  if(ref){
+   const delta=document.createElement('small')
+   delta.textContent=difference(ref,r,mode);col.append(delta)
+  }
+  const key=ref?(ref.libraryId??=newKey()):'standalone'
+  for(const label of ['Identity','Style','Expression']){
+   const l=document.createElement('label'),s=document.createElement('select')
+   l.textContent=label;s.setAttribute('aria-label',label+' for '+r.file)
+   s.add(new Option('Unrated',''))
+   for(let i=1;i<=5;i++)s.add(new Option(String(i),String(i)))
+   s.value=r.reviewScores?.[key]?.[label]||''
+   s.onchange=()=>{const scores=r.reviewScores??={};(scores[key]??={})[label]=s.value}
+   l.append(s);col.append(l)
+  }
+ }
+ $('compareGrid').append(col)
+ return async()=>{
+  if(!canvases.length)return
+  try{
+   await withImage(r,im=>{
+    for(const [c,[x,y,w,h]] of canvases){
+     const k=Math.min(c.width/(w*im.width),c.height/(h*im.height))*num('compareZoom')/100
+     const W=w*im.width*k,H=h*im.height*k
+     c.getContext('2d').drawImage(im,x*im.width,y*im.height,w*im.width,h*im.height,(c.width-W)/2,(c.height-H)/2,W,H)
+    }
+   })
+  }catch{summary.textContent='Image unavailable'}
+ }
+}
+async function drawComparison(){
+ const version=++comparisonVersion,ref=activeTarget(),mode=val('compareMode'),rows=chosenComparison()
+ $('compareGrid').replaceChildren()
+ $('compareZoomValue').textContent=val('compareZoom')+'%'
+ const jobs=[]
+ if(ref)jobs.push(compareColumn(ref,ref,true,mode))
+ for(const r of rows)jobs.push(compareColumn(r,ref,false,mode))
+ $('compareGrid').style.gridTemplateColumns='repeat('+Math.max(1,jobs.length)+',minmax(190px,1fr))'
+ for(const job of jobs){if(version!==comparisonVersion)return;await job()}
+}
+function selectComparison(){
+ const list=$('compareList'),seed=val('compareSeed');list.replaceChildren()
+ let n=0
+ for(const r of [...results.values()].reverse()){
+  if(seed!=='all'&&String(r.settings.seed??'imports')!==seed)continue
+  const label=document.createElement('label'),b=document.createElement('input')
+  b.type='checkbox';b.value=r.id;b.checked=n++<4
+  b.onchange=()=>{
+   if(chosenComparison().length>4){b.checked=false;$('compareInfo').textContent='Uncheck another result first.';return}
+   drawComparison()
+  }
+  label.append(b,' '+r.settings.label+' · '+r.file);list.append(label)
+ }
+ $('compareInfo').textContent=n?'Showing up to four results. Change the selection below.':'Generate or import results first.'
+ drawComparison()
+}
+$('openCompare').onclick=()=>{
+ const el=$('compareRef');el.replaceChildren(new Option('No reference','-1'))
+ refs.forEach((r,i)=>{if(r.file)el.add(new Option((i+1)+' · '+r.name,String(i)))})
+ if(selectedRef()?.file)el.value=String(refs.indexOf(selectedRef()))
+ const seeds=new Set([...results.values()].reverse().map(r=>String(r.settings.seed??'imports')))
+ $('compareSeed').replaceChildren(new Option('All results','all'),...Array.from(seeds,k=>new Option(k==='imports'?'Imported images':'Seed '+k,k)))
+ $('compareView').showModal();selectComparison()
+}
+$('compareSeed').onchange=selectComparison
+for(const k of ['compareRef','compareMode','compareZoom'])$(k).onchange=drawComparison
+$('detectComparison').onclick=async()=>{
+ if(compareBusy)return
+ compareBusy=true;$('detectComparison').disabled=true
+ const rows=[activeTarget(),...chosenComparison()].filter(Boolean)
+ try{
+  for(const [i,r] of rows.entries()){
+   if(!$('compareView').open)break
+   $('compareInfo').textContent='Detecting regions · '+(i+1)+' / '+rows.length
+   await autoRegions(r)
+  }
+  $('compareInfo').textContent='Manual boxes take priority. Missing crops can be drawn in References.'
+  if(val('compareMode')==='frame')$('compareMode').value='face'
+ }catch(e){$('compareInfo').textContent=e.message}
+ finally{compareBusy=false;$('detectComparison').disabled=false;if($('compareView').open)drawComparison()}
+}
+$('closeCompare').onclick=()=>$('compareView').close()
+$('compareView').onclose=()=>{comparisonVersion++;$('compareGrid').replaceChildren()}
+$('exportRatings').onclick=()=>{
+ const rows=[]
+ for(const r of results.values())for(const [id,scores] of Object.entries(r.reviewScores||{})){
+  rows.push({reference:refs.find(q=>q.libraryId===id)?.name||id,file:r.file,seed:r.settings.seed,label:r.settings.label,scores})
+ }
+ save('visual-reviews.json',{reviews:rows})
+}
+
 apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();setInterval(poll,4000)
 const tours=[
  [
@@ -2265,6 +2833,14 @@ tours.push([
  ['characterLora','Character','Choose the identity LoRA. Use its own trigger. Each slot has independent model and CLIP weights.'],
  ['compareMix','Compare the pair','Set up the four-way comparison to test the checkpoint alone, each file alone and both together. Keep trigger words out of the main prompt for this test.'],
  ['run','Review before rendering','Check the prompts and budget. For normal generation return Experiment to Single image and save the preset.']
+])
+$('tourTopic').add(new Option('Review references and results'))
+tours.push([
+ ['possibleNames','Confirm a character','Analyze a full image or marked face. Review names separately from visual tags. Confirm only a correct match.'],
+ ['libraryTools','Organize the library','Assign a collection or compare likely duplicates. Use the thumbnail picker to search tags and captions.'],
+ ['openParts','Vary the prompt','Lock identity and face details. Choose Vary for expression or lighting, then review the resolved prompts.'],
+ ['datasetHealth','Check both training sets','Review holdout conflicts and frequent tags. Optional detection checks face and eye coverage.'],
+ ['openCompare','Inspect the results','Filter by seed and compare up to four images against a reference. Use manual boxes or local detection, then rate the results.']
 ])
 for(const [i,opt] of Array.from($('tourTopic').options).entries()){
  const b=document.createElement('button');b.textContent=opt.textContent
@@ -2460,14 +3036,16 @@ document.addEventListener('click',e=>{if(!e.target.closest('#tools')||e.target.c
 let thumbPage=0,thumbRevision=0
 const pageSize=12
 function pickerLabel(){
+ libraryFields()
  const n=$('reference').selectedIndex,r=refs[n]
  $('pickVisual').disabled=!refs.length
  $('pickTitle').textContent=r?(n+1)+' · '+r.name:'Add references first'
  $('pickVisual').title=r?.name||'Choose a reference'
 }
 async function thumbnails(){
+ searchOptions()
  const rev=++thumbRevision,query=val('filterImages').trim().toLowerCase(),box=$('tiles')
- const rows=refs.map((r,i)=>({r,i})).filter(({r,i})=>(i+1+' '+r.name+' '+(sourceMap.get(r.source)?.title||'')).toLowerCase().includes(query))
+ const rows=refs.map((r,i)=>({r,i})).filter(({r,i})=>!query||libraryMatch(r,i,query))
  const count=Math.ceil(rows.length/pageSize)
  thumbPage=Math.min(Math.max(0,count-1),Math.max(0,thumbPage))
  $('backPage').disabled=!thumbPage;$('nextPage').disabled=thumbPage+1>=count
@@ -2495,6 +3073,7 @@ async function thumbnails(){
    })
   }else b.append('Measurements only')
   label.textContent=(i+1)+' · '+r.name;b.append(label);box.append(b)
+  if(libraryInfo(r)){const small=document.createElement('small');small.textContent=libraryInfo(r);b.append(small)}
  }
  for(const job of jobs){if(rev!==thumbRevision)return;await job()}
 }

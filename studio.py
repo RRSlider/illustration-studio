@@ -363,10 +363,18 @@ def action(d):
                 return postcheck.run(d)
             if a == "forgetPost":
                 return postcheck.forget(int(d["post"]))
-            raw = tagger.analyze(d["pixels"])
+            identify = bool(d.get("characters"))
+            prediction = tagger.analyze(d["pixels"], characters=identify)
+            raw = prediction["raw"] if identify else prediction
             if a == "calibrated":
                 with postcheck.database() as db:
-                    return dict(raw=raw, scores=postcheck.adjusted(db, raw))
+                    return dict(
+                        raw=raw,
+                        scores=postcheck.adjusted(db, raw),
+                        characters=prediction["characters"] if identify else {},
+                    )
+            if identify:
+                return prediction
             return raw
         finally:
             inference.release()

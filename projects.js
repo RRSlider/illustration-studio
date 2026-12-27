@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab').split(' ').concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -25,7 +25,7 @@ function captureProject(){
   assets.set(key,{blob,url})
   return key
  }
- const rows=refs.map(r=>({name:r.name,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,answer:r.answer,
+ const rows=refs.map(r=>({name:r.name,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,fingerprint:r.fingerprint,answer:r.answer,
    caption:styleItems.get(r),characterCaption:characterItems.get(r),scans:scans.get(r),adjusted:corrections.get(r),asset:add(r.file,r.file),type:r.file?.type,modified:r.file?.lastModified}))
  const images=[...results.values()].map(({url,...r})=>({...r,asset:add(results.get(r.id),null,url)}))
  const art={}
@@ -36,7 +36,7 @@ function captureProject(){
  }
  const fields=Object.fromEntries(projectFieldsUI.map(k=>[k,$(k).type==='checkbox'?$(k).checked:val(k)]))
  const imageDraft={values:draftKeys.map(val),include:$('includeNames').checked,selected:[...chosen],view:val('scanView'),filter:val('tagFilter')}
- const data={version:1,training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
+ const data={version:1,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
   selected:[$('reference').selectedIndex,val('result'),refs.indexOf(mixA),refs.indexOf(mixB),mp,mi,ml],
   manga:document.body.classList.contains('manga'),artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
  return {text:JSON.stringify(data),assets}
@@ -119,6 +119,8 @@ async function readProject(id,rev,copy=false){
    if($(k).type==='checkbox')$(k).checked=data.fields[k]
    else $(k).value=data.fields[k]
   }
+  savedQueries=data.savedQueries||[]
+  restoreParts(data.modules)
   if(data.training)selectTraining(data.training.target,data.training.recipes)
   for(const k of modelKeys)if(data.settings[k]&&![...$(k).options].some(o=>o.value===data.settings[k]))requestedModels[k]=data.settings[k]
   apply(data.settings);undo=null
@@ -213,7 +215,7 @@ async function saveWorkspace(copy=false){
  if($('library').open)await showLibrary()
 }
 window.finishProject=async()=>{
- if(!readyProject||openingProject||importing||scanning||sourceBusy||checking){window.closeResult='Wait for the current import, scan or project operation to finish.';return}
+ if(!readyProject||openingProject||importing||scanning||sourceBusy||checking||healthBusy||indexBusy||compareBusy){window.closeResult='Wait for the current import, scan or project operation to finish.';return}
  closingProject=true;clearTimeout(saveTimer)
  try{
   if($('library').open&&val('libraryName').trim())$('projectTitle').value=val('libraryName').trim()

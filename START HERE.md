@@ -20,6 +20,18 @@ Open **Projects** or press Ctrl+O. Name the project and choose **Save now**. Ctr
 - Work since the last successful save can be lost. Large collections require extra local disk space. Each image and the separate project metadata record have a 64 MiB limit each. If saving fails, leave the window open, fix the issue and retry. No render or training run is restarted by recovery.
 - The local library is under `~/.local/share/illustration-studio/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
 
+## Review references and results
+
+Choose **Quick tour → Review references and results** to find the five controls. Nothing starts a render until you approve the batch.
+
+1. **Tools → Image tagger → Possible characters.** Run Analyze reference, or draw a face box and choose Analyze marked region. Each view shows up to three local predictions from 2,751 character labels. Set a separate cutoff or dismiss all guesses. The starting threshold of 0.80 is a filter, not an accuracy claim. Confirm one identity for the reference, then opt in with Include these names to use it in prompt text. Recognition is limited to the installed model’s vocabulary. Multi-character scenes may require separate face crops. Rescan older projects to obtain scores.
+2. **References → Organize references and check duplicates.** Assign a collection to the selected image. Search thumbnails by collection, caption, confirmed identity or full-image tags. Try `portrait, blue_eyes, -smile`. Saved searches appear as search field suggestions in desktop projects. Review similar images compares file hashes and small grayscale patterns locally. Swipe right for Same image, left for Unrelated, or choose Alternate to preserve a useful variation. Previous revises a decision. Review up to 200 pairs per pass. Similarity can miss crops and misclassify similar compositions. No files are deleted or moved.
+3. **Design the shot → Prompt builder.** Load editor text or the current image draft. Check the automatic categories, then lock the details that should stay fixed. Choose Vary for any other row and separate alternatives with a vertical bar. Variation seed controls text choices. Image seed stays fixed. Preview up to 16 distinct prompts, use the first in the editor or review the batch. Locks apply inside the builder and do not guarantee pixel consistency.
+4. **Tools → Prepare LoRA → Dataset health.** Check both targets before exporting. Review cross-target holdouts, repeated images, missing captions, dominant tags and limited expression or angle evidence. The optional detector checks the largest face and available eyes per image. Use a numbered link to inspect a reference. Rerun after edits. Findings are advisory. Untagged images can make coverage look sparse.
+5. **Results → Compare faces.** Choose a reference and filter by seed. Compare up to four results. Detect faces and eyes locally, or draw boxes in References. Manual boxes take precedence. Switch the shared view and zoom together. Differences show result minus reference on scaled visual measurements. These are not identity scores. Rate identity, style and expression independently. Save ratings exports a private JSON file including filenames. Desktop projects retain ratings per reference.
+
+Keep the GPU and tagger idle when running optional face detection. Desktop autosave stores review data locally. Browser sessions require manual exports. A style ZIP carries per-reference annotations, not the full desktop workspace.
+
 ## Train separately and mix at generation time
 
 1. In **Tools → Prepare LoRA**, choose **Art style**. Assign examples with diverse characters and settings that share the rendering style. Caption what varies and reserve some unseen examples as holdouts. Give the style its own trigger and export the style training ZIP.
@@ -40,7 +52,7 @@ Choose **Tools → Save prompts** for a JSON file with subject, framing, lightin
 3. **Save image prompts** saves just the four positive fields. **Use in editor** applies them immediately. Both preserve the editor's negative prompt when loaded. Empty positive fields replace existing text.
 4. Optional character and series names can be entered manually or loaded via **Import Image2Prompt JSON** from [damoncao's structured output](https://huggingface.co/damoncao/Anime_Image2Prompt). Studio reads general_tags, character_tags and copyright_tags arrays locally. Enable **Include these names** to use them. No additional model is installed.
 
-In Danbooru mode, filter Suggestions by General, Characters, or Series & franchises. The offline list supplies names and spelling. Likeness depends on the generation checkpoint and any compatible LoRA. The built-in image analyzer predicts general tags only.
+In Danbooru mode, filter Suggestions by General, Characters, or Series & franchises. The offline list supplies names and spelling. Likeness depends on the generation checkpoint and any compatible LoRA. Character suggestions have their own review step. Series names require confirmation from another source.
 
 ---
 

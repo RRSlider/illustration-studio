@@ -81,6 +81,15 @@ def model():
     return s, rows
 
 
+def character_scores(rows, scores):
+    candidates = [
+        (r["name"], round(float(v), 4))
+        for r, v in zip(rows, scores)
+        if r["category"] == "4" and v >= 0.05
+    ]
+    return dict(sorted(candidates, key=lambda pair: -pair[1])[:3])
+
+
 def predict(b, file):
     import numpy as np
 
@@ -112,7 +121,7 @@ def predict(b, file):
     return (
         dict(raw=raw, preview=base64.b64encode(preview.getvalue()).decode())
         if file
-        else raw
+        else dict(raw=raw, characters=character_scores(rows, y))
     )
 
 
@@ -169,13 +178,15 @@ def release(timer=None):
 atexit.register(release)
 
 
-def analyze(data, file=False):
+def analyze(data, file=False, *, characters=False):
     import base64
 
-    return analyze_bytes(base64.b64decode(data, validate=True), file)
+    return analyze_bytes(
+        base64.b64decode(data, validate=True), file, characters=characters
+    )
 
 
-def analyze_bytes(b, file=False):
+def analyze_bytes(b, file=False, *, characters=False):
     global _worker, _idle
     if not python.exists() or not all((root / n).exists() for n in files):
         raise ValueError("Run Setup Tagger once from the Studio folder, then retry.")
@@ -214,7 +225,8 @@ def analyze_bytes(b, file=False):
         _idle.start()
         if "error" in reply:
             raise ValueError(reply["error"])
-        return reply["result"]
+        result = reply["result"]
+        return result if file or characters else result["raw"]
 
 
 if __name__ == "__main__":
