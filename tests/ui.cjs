@@ -117,6 +117,30 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  w.fetch=watchFetch
  console.log('Watchlist defaults, notifications and match review passed')
  const matchFetch=w.fetch
+ assert.equal(el('matchFilter').value,'priority')
+ let priorityVote=false
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('page'))return matchFetch(url,opts)
+  if(d.action==='pageVote')priorityVote=true
+  const matches=['beach','gloves'].filter(t=>!d.skip?.includes(t)&&!(priorityVote&&t==='beach')).map(tag=>({
+   label:tag,tag,score:.18,raw:.18,reviewKey:tag,priority:'Low score',priorReviews:0,state:'weak',decision:'auto'
+  }))
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({total:1,remaining:matches.length,
+   rows:[{gid:5,page:2,digest:'demo',matches,unsupported:[],lessons:0}]})}
+ }
+ await go('loadMatches()')
+ assert(el('matchGrid').textContent.includes('Low score'))
+ assert(!el('matchGrid').querySelector('details'))
+ const reviewButton=t=>[...el('matchGrid').querySelectorAll('button')].find(b=>b.textContent===t)
+ await reviewButton('Skip').onclick()
+ assert(!priorityVote&&!el('matchGrid').textContent.includes('beach'))
+ await el('restoreSkipped').onclick()
+ assert(el('matchGrid').textContent.includes('beach'))
+ await reviewButton('Confirm').onclick()
+ assert(priorityVote&&!el('matchGrid').textContent.includes('beach'))
+ assert(el('matchGrid').textContent.includes('gloves'))
+ el('matchFilter').value='all'
  let reviewed='auto'
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)

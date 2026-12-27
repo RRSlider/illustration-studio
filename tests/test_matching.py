@@ -38,6 +38,33 @@ class Matching(unittest.TestCase):
     def call(self, op, **args):
         return studio.action(dict(action="page" + op, **args))
 
+    def test_priority_queue_and_skip(self):
+        with patch.object(batch, "vocabulary", return_value={"beach", "gloves", "blonde_hair"}):
+            batch.page_record(self.src, 1, "one", dict(raw={"beach": .99, "gloves": .05}))
+            batch.page_record(self.src, 2, "two", dict(raw={"beach": .50, "gloves": .35}))
+            batch.page_record(self.src, 3, "three", dict(raw={"beach": .51, "gloves": .34}))
+            self.call("Vote", gid=42, page=3, digest="three", label="location:beach", vote="yes")
+            before = self.call("Export")
+            q = self.call("List", filter="priority")
+            self.assertEqual((q["total"], len(q["rows"])), (3, 1))
+            first = q["rows"][0]
+            self.assertEqual(first["page"], 2)
+            self.assertEqual([m["tag"] for m in first["matches"][:2]], ["gloves", "beach"])
+            self.assertEqual(first["matches"][1]["priorReviews"], 1)
+            skipped = self.call("List", filter="priority", skip=[first["matches"][0]["reviewKey"]])
+            self.assertEqual(skipped["remaining"], q["remaining"]-1)
+            self.assertEqual(skipped["rows"][0]["matches"][0]["tag"], "beach")
+            self.assertEqual(self.call("Export"), before)
+            pending = self.call("Export", filter="priority")
+            self.assertTrue(all(m["decision"] == "auto" and (m["score"] or 0) <= .9
+                                for r in pending["rows"] for m in r["matches"]))
+            self.assertEqual(self.call("List", filter="spot")["remaining"], 1)
+            self.assertEqual(self.call("List", filter="priority", query="beach,gloves")["total"], 1)
+            self.call("Vote", gid=42, page=2, digest="two", label="female:gloves", vote="no")
+            self.assertEqual(self.call("List", filter="priority")["remaining"], q["remaining"]-1)
+            self.assertEqual(self.call("List", filter="confirmed")["total"], 1)
+            self.assertEqual(self.call("List", filter="rejected")["total"], 1)
+
     def test_no_guess_as_lesson(self):
         batch.page_record(self.src, 1, "a", PRED)
         row = self.call("List")["rows"][0]

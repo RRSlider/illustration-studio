@@ -66,11 +66,13 @@
 <div class="grid">
 <label>Gallery<select id="matchGallery"><option value="0">All galleries</option></select></label>
 <label>Gallery tags on page<input id="matchQuery" type="search" placeholder="beach, swimsuit"></label>
-<label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option><option value="manual">Needs manual review</option><option value="metadata">Gallery metadata</option></select></label>
+<label>Show<select id="matchFilter"><option value="priority" selected>Priority review</option><option value="spot">Spot check above 90%</option><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all">All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option><option value="manual">Needs manual review</option><option value="metadata">Gallery metadata</option></select></label>
 <label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
 </div>
 <small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Use Gallery metadata to search series, creators and source labels. Manual-only labels and character reviews stay separate from tagger learning. Score new labels downloads the same page again and keeps existing reviews.</small>
-<div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
+<p id="priorityHelp">Review starts with uncertain tags (35% to under 65%), then low scores and missing predictions. Less-reviewed tags come first in each group. About one in five scores from 65% through 90% appear for a spot check. Skip sets a label aside for this session without voting.</p>
+<label id="previewQueueOption"><input id="previewQueue" type="checkbox"> Fetch missing previews automatically while reviewing this session</label>
+<div class="row"><button id="restoreSkipped" hidden>Bring back skipped labels</button><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
 <p id="matchNote" role="status"></p>
 <div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
 <details><summary>Storage and scores</summary>

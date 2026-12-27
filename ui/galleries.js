@@ -7,22 +7,39 @@ function matchLine(parent,tag,text){
  const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
 }
 function openMatches(){openSection('pageMatches')}
+const deferredLabels=new Set()
+const queueView=()=>['priority','spot'].includes(val('matchFilter'))
+const queueParams=()=>({...matchParams(),...(queueView()?{skip:[...deferredLabels]}:{})})
+let lastPreview=null
+async function advanceReview(){
+ matchOffset=0
+ await loadMatches()
+ if(queueView())$('matchGrid').scrollIntoView?.({block:'start'})
+}
 function pageCard(r){
+ const active=r.matches.some(m=>m.reviewKey)
  const card=document.createElement('div');card.style.cssText='padding:12px;border:1px solid #64748b77;border-radius:10px;overflow-wrap:anywhere;min-width:0'
  matchLine(card,'b','Page '+r.page+' · Gallery '+r.gid)
  matchLine(card,'p',r.title)
  const img=document.createElement('img')
  img.style.cssText='width:100%;height:184px;object-fit:contain;border-radius:6px'
  img.alt='Gallery '+r.gid+' page '+r.page;card.append(img)
- if(r.preview)img.src='data:image/jpeg;base64,'+r.preview
+ if(active)img.style.height='min(45vh,460px)'
+ if(active&&lastPreview?.digest===r.digest)img.src=lastPreview.src
+ else if(r.preview)img.src='data:image/jpeg;base64,'+r.preview
  else{
   img.hidden=true
   const load=matchControl('Load preview',async()=>{
    const data=await api('pagePreview',{gid:r.gid,page:r.page})
+   if(!card.isConnected)return
    img.src='data:image/'+data.extension+';base64,'+data.content
+   if(active)lastPreview={digest:r.digest,src:img.src}
    img.hidden=false;load.remove()
   })
   card.append(load)
+  if(active&&$('previewQueue').checked&&$('pageMatches').open)queueMicrotask(()=>{
+   if(card.isConnected&&card.getClientRects().length)load.click()
+  })
  }
  if(r.matches.some(m=>m.unscored))card.append(matchControl('Score new labels',async()=>{
   await api('pageScoreNew',{gid:r.gid,page:r.page,digest:r.digest})
@@ -35,16 +52,27 @@ function pageCard(r){
   const line=document.createElement('div')
   line.style.cssText='padding:9px 0;border-top:1px solid #64748b55;touch-action:pan-y'
   const pct=s=>s==null?'—':Math.round(100*s)+'%'
+  if(m.reviewKey)matchLine(line,'small',m.priority+' · '+m.priorReviews+' previous reviews').style.display='block'
   matchLine(line,'b',m.label+' · '+(m.unscored?'Not scanned':m.kind==='manual'?'Manual only':pct(m.score)))
-  const status=m.decision==='yes'?'Confirmed':m.decision==='no'?'Rejected':({match:'Suggested match',review:'Review',weak:'Weak or missing',manual:'Needs manual review'})[m.state]
+  const status=m.decision==='yes'?'Confirmed':m.decision==='no'?'Rejected':m.unscored?'Score new labels to check':({match:'Suggested match',review:'Review',weak:'Weak or missing',manual:'Needs manual review'})[m.state]
   matchLine(line,'small',(m.tag?m.tag+' · ':'')+status+(m.raw!==m.score?' · Original '+pct(m.raw):'')).style.display='block'
   const buttons=document.createElement('div');buttons.className='row'
   const vote=async value=>{
-   await api('pageVote',{gid:r.gid,page:r.page,digest:r.digest,label:m.label,vote:value})
-   await loadMatches()
+   if(line.dataset.saving)return
+   line.dataset.saving='1'
+   try{
+    await api('pageVote',{gid:r.gid,page:r.page,digest:r.digest,label:m.label,vote:value})
+    if(m.reviewKey)await advanceReview()
+    else await loadMatches()
+   }finally{delete line.dataset.saving}
   }
   const yes=matchControl('Confirm',()=>vote('yes')),no=matchControl('Reject',()=>vote('no'))
   buttons.append(yes,no)
+  if(m.reviewKey)buttons.append(matchControl('Skip',async()=>{
+   if(line.dataset.saving)return
+   deferredLabels.add(m.reviewKey)
+   await advanceReview()
+  }))
   if(m.decision!=='auto')buttons.append(matchControl('Reset',()=>vote('auto')))
   let start=null
   line.onpointerdown=e=>{if(!e.target.closest('button')){start=[e.clientX,e.clientY];line.setPointerCapture?.(e.pointerId)}}
@@ -55,7 +83,7 @@ function pageCard(r){
    if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*2)(dx>0?yes:no).click()
   }
   line.append(buttons)
-  ;(m.state==='weak'&&!m.unscored&&m.decision==='auto'&&val('matchFilter')!=='weak'?weak:card).append(line)
+  ;(!m.reviewKey&&m.state==='weak'&&!m.unscored&&m.decision==='auto'&&val('matchFilter')!=='weak'?weak:card).append(line)
  }
  if(weak.children.length>1)card.append(weak)
  if(r.unsupported.length){
@@ -69,14 +97,20 @@ function pageCard(r){
 async function loadMatches(){
  const request=++matchRequest
  $('matchCut').disabled=['metadata','manual'].includes(val('matchFilter'))
- const data=await api('pageList',matchParams())
+ const data=await api('pageList',queueParams())
  if(request!==matchRequest||!data?.rows)return
  $('matchNote').textContent=''
  if(!data.rows.length&&matchOffset){matchOffset=0;return loadMatches()}
  $('matchGrid').replaceChildren(...data.rows.map(pageCard))
  $('matchCount').textContent=data.total?(matchOffset+1)+'–'+(matchOffset+data.rows.length)+' of '+data.total:'No pages found'
+ $('previewQueueOption').hidden=!queueView()
+ $('priorityHelp').hidden=val('matchFilter')!=='priority'
+ $('restoreSkipped').hidden=!queueView()||!deferredLabels.size
+ if(queueView()){
+  $('matchCount').textContent=data.total?'Page '+(matchOffset+1)+' of '+data.total+' · '+data.remaining+' labels remaining':'No pending labels for these filters'
+ }
  $('matchPrev').disabled=!matchOffset
- $('matchNext').disabled=matchOffset+8>=data.total
+ $('matchNext').disabled=matchOffset+(queueView()?1:8)>=data.total
  $('matchExport').disabled=!data.total
 }
 let gallerySaving=false
@@ -124,7 +158,7 @@ async function matchState(force=false){
   }))
   area.append(row)
  }
- if(force||!$('matchGrid').children.length||!document.activeElement?.closest('#matchGrid')&&matchOffset===0&&$('matchGrid').children.length<8)await loadMatches()
+ if(force||!$('matchGrid').children.length||!queueView()&&!document.activeElement?.closest('#matchGrid')&&matchOffset===0&&$('matchGrid').children.length<8)await loadMatches()
  else $('matchNote').textContent='Scan updated. Refresh to see the latest pages.'
 }
 $('ehQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('ehSearch').click()}}
@@ -171,10 +205,12 @@ async function matchGalleryLink(link){
 bind('browseMatches',openMatches)
 bind('fromWatch',openWatches)
 bind('matchStart',()=>matchGalleryLink(val('matchLink').trim()))
-bind('matchNext',()=>{matchOffset+=8;return loadMatches()})
-bind('matchPrev',()=>{matchOffset=Math.max(0,matchOffset-8);return loadMatches()})
+$('previewQueue').onchange=()=>{if($('previewQueue').checked)loadMatches().catch(e=>$('matchNote').textContent=e.message)}
+bind('restoreSkipped',()=>{deferredLabels.clear();matchOffset=0;return loadMatches()})
+bind('matchNext',()=>{matchOffset+=queueView()?1:8;return loadMatches()})
+bind('matchPrev',()=>{matchOffset=Math.max(0,matchOffset-(queueView()?1:8));return loadMatches()})
 bind('matchRefresh',()=>{$('matchNote').textContent='';return matchState(true)})
-bind('matchExport',async()=>save('gallery-page-matches.json',(await api('pageExport',matchParams())).rows))
+bind('matchExport',async()=>save('gallery-page-matches.json',(await api('pageExport',queueParams())).rows))
 for(const id of ['matchGallery','matchQuery','matchFilter','matchCut'])$(id).oninput=()=>{
  clearTimeout(matchDebounce);matchOffset=0
  matchDebounce=setTimeout(()=>loadMatches().catch(e=>{$('matchNote').textContent=e.message}),220)

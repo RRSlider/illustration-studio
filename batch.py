@@ -1297,6 +1297,68 @@ def score_new_labels(d):
     return True
 
 
+def review_queue(db, d, terms, cutoff, offset):
+    """Rank saved evidence on demand. No queue state is written to the library."""
+    gid = d.get("gid", 0)
+    skipped = set(d.get("skip", []))
+    counts = Counter()
+    for data, votes in db.execute("SELECT result,votes FROM page_library WHERE votes!='{}'"):
+        for m in reviewed(data, votes)["matches"]:
+            if m["decision"] in ("yes", "no"):
+                counts[m["tag"] or m["label"]] += 1
+    ranked = []
+    for g, n, title, digest, data, votes in db.execute(
+        "SELECT gid,page,title,digest,result,votes FROM page_library WHERE ?=0 OR gid=?", (gid, gid)
+    ):
+        result = reviewed(data, votes)
+        choices = []
+        for m in result["matches"]:
+            score = m["score"]
+            if m["decision"] != "auto" or (score or 0) < cutoff:
+                continue
+            key = hashlib.sha256(json.dumps([g, n, digest, m["label"]]).encode()).hexdigest()[:24]
+            if key in skipped:
+                continue
+            if d["filter"] == "spot":
+                if score is None or score <= .90:
+                    continue
+                band = 3
+            elif score is None or score < .05:
+                band = 2
+            elif score < .35:
+                band = 1
+            elif score < .65:
+                band = 0
+            elif score <= .90 and int(key[:8], 16) % 5 == 0:
+                band = 3
+            else:
+                continue
+            text = gallery.fold(m["label"] + " " + m["tag"]).replace("_", " ")
+            if terms and not any(t in text for t in terms):
+                continue
+            previous = counts[m["tag"] or m["label"]]
+            rank = (band, previous, abs((score or 0) - .5))
+            m.update(reviewKey=key, priorReviews=previous,
+                     priority=("Uncertain", "Low score", "Manual check", "Spot check")[band])
+            choices.append((rank, text, m))
+        if not choices or not all(any(t in text for _, text, _ in choices) for t in terms):
+            continue
+        choices.sort(key=lambda c: c[0])
+        result["matches"] = [m for _, _, m in choices]
+        entry = dict(gid=g, page=n, title=title, digest=digest, **result)
+        ranked.append((choices[0][0], g, n, entry))
+    ranked.sort(key=lambda item: item[:3])
+    rows = [entry for _, _, _, entry in ranked]
+    total = len(rows)
+    remaining = sum(len(row["matches"]) for row in rows)
+    if d["action"] == "pageList":
+        rows = rows[offset:offset+1]
+        with page_lock:
+            for row in rows:
+                row["preview"] = THUMBS.get((row["gid"], row["page"]))
+    return dict(total=total, remaining=remaining, rows=rows)
+
+
 def page_action(d):
     op = d["action"]
     gid, pid = d.get("gid", 0), d.get("page", 0)
@@ -1390,6 +1452,8 @@ def page_action(d):
             ]
             show = d.get("filter", "all")
             cutoff = 0 if show in ("manual", "metadata") else float(d.get("cut", 0)) / 100
+            if show in ("priority", "spot"):
+                return review_queue(db, d, terms, cutoff, offset)
             results = []
             count = 0
             for g, n, title, digest, data, votes in db.execute(
