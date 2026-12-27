@@ -30,6 +30,21 @@ class Library(unittest.TestCase):
         change.start()
         self.addCleanup(change.stop)
 
+    def test_view_profiles_upgrade_and_replace(self):
+        call("save",0,doc("Study"))
+        data = {"a"*64:{"Eyes":[.5,None]}, "b"*64:{"Eyes":[.3,.4],"View":[1,1]},
+                "c"*64:{"Eyes":[.1,.2],"View":[5,1],"Lids":[.3]}}
+        call("measure",0,json.dumps(data).encode())
+        eye=call("artist",0)["profile"]["Eyes"]
+        self.assertEqual(eye["values"],[.3,.3])
+        self.assertEqual(eye["views"]["5"]["n"],1)
+        data["b"*64]["View"]=[5,1]
+        call("measure",0,json.dumps(data).encode())
+        profile=call("artist",0)["profile"]
+        self.assertEqual(profile["Eyes"]["n"],3)
+        self.assertEqual(profile["Eyes"]["views"],{"5":{"values":[.2,.3],"n":2}})
+        self.assertNotIn("View",profile)
+
     def test_revision_history_conflict_and_clean_close(self):
         self.assertEqual(call("save", 0, doc("one")), 1)
         self.assertEqual(call("save", 1, doc("two")), 2)

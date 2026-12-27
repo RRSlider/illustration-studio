@@ -484,6 +484,33 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  await el('startPrep').onclick()
  assert(el('prepInfo').textContent.includes('No images without captions'))
  console.log('Overnight captions, preservation, role and resume passed')
+ {
+  const sample=go('compareVisual({Face:[.5]},{Face:{values:[.5]},Eyes:{values:[.4]}},{Face:90,Eyes:100})')
+  assert.equal(sample.points,100);assert.equal(sample.coverage,47)
+  assert.equal(go('compareVisual({},{Eyes:{values:[1]}},{Eyes:100}).points'),null)
+  const view=go('compareVisual({Eyes:[.2],View:[1,1]},{Eyes:{values:[.8],views:{1:{values:[.2],n:3}}}},{Eyes:100})')
+  assert.equal(view.points,100);assert.equal(view.coverage,65)
+  assert.equal(go('labelView({View:[1,1]},{eyeView:5}).View[0]'),5)
+  assert(go('compareVisual({Eyes:[.2],View:[1,1]},{Eyes:{values:[.8],views:{1:{values:[.2],n:2}}}},{Eyes:100})').points<100)
+  el('reference').selectedIndex=12
+  el('captionReview').open=true
+  go('showProject()')
+  assert.match(el('captionList').textContent,/Recurring/)
+  el('trainCaption').value='solo, blue eyes, red eyes, short hair, long hair'
+  el('trainCaption').oninput()
+  assert.match(el('captionList').textContent,/Conflict/)
+  const start=requests.length
+  await el('captionList').querySelector('[aria-label="Remove red_eyes"]').onclick()
+  assert(!el('trainCaption').value.includes('red eyes'))
+  await el('captionList').querySelector('[aria-label="Approve short_hair"]').onclick()
+  assert(go("projectItems.get(refs[12]).approved.includes('short_hair')"))
+  assert.equal(go('projectItems.get(refs[12]).role'),'skip')
+  assert(!requests.slice(start).some(r=>r.action==='reviewUpload'))
+  el('trainCaption').value='blue eyes';el('trainCaption').oninput()
+  el('nextFlag').click();assert.notEqual(el('reference').selectedIndex,12)
+  el('captionReview').open=false
+  console.log('Visual Profile 2, matched views, missing evidence and caption decisions passed')
+ }
  el('reference').selectedIndex=12
  el('pickVisual').click()
  assert.equal(el('tiles').children.length,1)

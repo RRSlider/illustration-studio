@@ -6,7 +6,7 @@ import sys
 ui = Path(__file__).resolve().parent
 root = ui.parent
 modules = """editor artist prompt generation tasks autocomplete tagging learning galleries
-training export manga navigation references builder quality tutorials optimizer controls""".split()
+training captions export manga navigation references builder quality tutorials optimizer controls""".split()
 
 
 def build():

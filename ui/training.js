@@ -83,7 +83,7 @@ let guideStage=0
 const guideSteps=[
  ['Target','Choose Art style for rendering across subjects or Character for one identity. Use a separate trigger for each.','trainTarget'],
  ['Artwork','Add varied originals. Reserve distinct, unseen faces with visible eyes for evaluation. Run Dataset health to check duplicates and coverage.','refPane'],
- ['Captions','Draft captions, review changing features, then assign Training or Holdout. Existing assignments are preserved.','nightPrep'],
+ ['Captions','Draft captions, check flags in Intelligent caption review, then assign Training or Holdout. Existing assignments are preserved.','nightPrep'],
  ['Hardware','Check the rendering device below. Choose settings for the machine that will actually train. Run the launcher check there to verify CUDA.','performancePanel'],
  ['Train','Review training settings, choose standard or Adaptive, then export your private ZIP. Use the GPU guide to prepare the check and start commands.','adaptiveTraining'],
  ['Evaluate','For adaptive runs open report.json in Adaptive LoRA Training. Otherwise compare installed checkpoints or matching samples with held-out art in Quality Lab.','qualityLab'],
@@ -130,12 +130,15 @@ function showProject(){
  for(const key of ['roleChoice','trainCaption','keepTrain','keepHold','useTags'])$(key).disabled=!r?.file
  $('projectPrev').disabled=$('reference').selectedIndex<=0
  $('projectNext').disabled=!refs.length||$('reference').selectedIndex>=refs.length-1
- summaryProject()
+ summaryProject();showCaptionReview()
 }
 function recordProject(){
  const r=selectedRef()
- if(r?.file)projectItems.set(r,{role:val('roleChoice'),caption:val('trainCaption')})
- summaryProject()
+ if(r?.file){
+  const old=projectItems.get(r)||{},caption=val('trainCaption')
+  projectItems.set(r,{...old,role:val('roleChoice'),caption,approved:old.caption===caption?old.approved:[]})
+ }
+ summaryProject();showCaptionReview()
 }
 $('trainCaption').oninput=recordProject;$('roleChoice').onchange=recordProject
 for(const id of ['Prev','Next'])bind('project'+id,()=>$(id.toLowerCase()).click())

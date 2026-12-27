@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('studyVisual visualPrompts density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(Object.keys(sourcesUI).map(k=>'include_'+k)).concat(Object.keys(visualWeights).map(k=>'vis'+k)).concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('matchViews studyVisual visualPrompts density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(Object.keys(sourcesUI).map(k=>'include_'+k)).concat(Object.keys(visualWeights).map(k=>'vis'+k)).concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -28,7 +28,7 @@ function captureProject(view=savedSpace){
   assets.set(key,{blob,url})
   return key
  }
- const rows=refs.map(r=>({name:r.name,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,fingerprint:r.fingerprint,answer:r.answer,
+ const rows=refs.map(r=>({name:r.name,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,eyeView:r.eyeView,pairChoices:r.pairChoices,fingerprint:r.fingerprint,answer:r.answer,
    caption:styleItems.get(r),characterCaption:characterItems.get(r),scans:scans.get(r),adjusted:corrections.get(r),asset:add(r.file,r.file),type:r.file?.type,modified:r.file?.lastModified}))
  const images=[...results.values()].map(({url,...r})=>({...r,asset:add(results.get(r.id),null,url)}))
  const art={}
@@ -89,6 +89,7 @@ function scheduleProject(){
  saveTimer=setTimeout(()=>persistProject().catch(()=>{}),1300)
 }
 async function readProject(id,rev,copy=false){
+ $('teachCaption').checked=false
  openingProject=true;readyProject=false
  if(!$('library').open)$('library').showModal()
  $('library').inert=true

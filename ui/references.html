@@ -5,6 +5,9 @@
 <input type="file" style="display:none" id="files" multiple accept="image/png,image/jpeg,image/webp"><input type="file" style="display:none" id="folders" webkitdirectory multiple>
 <p id="refcount" role="status">Drop PNG, JPEG or WebP files here.</p>
 <div class="row"><button id="prev">←</button><button id="next">→</button><label style="flex:1">Region<select id="region"><option>Full image</option><option>Face</option><option>Eyes</option><option>Hair</option><option>Custom</option></select></label><button id="zoom">Show crops</button></div>
+<details><summary>Visual Profile · eye expression</summary>
+<label>Selected reference<select id="referenceView"><option value="0">Automatic</option></select></label>
+<small>Choose a known expression if detection is ambiguous. Draw an eye region if detection missed it, then study the references again.</small></details>
 <div class="pair" id="previewPair"><div><small>Reference</small><button id="pickVisual" aria-haspopup="dialog"><span id="pickTitle"></span> ▾</button><details><summary>Choose by filename</summary><label>Reference<select id="reference"></select></label></details><canvas width="420" height="480" id="left" aria-label="Reference crop area"></canvas><button id="clearLeft">Clear crop</button></div>
 <div class="compareOnly"><label>Generated image<select id="result"></select></label><canvas width="420" height="480" id="right" aria-label="Result crop area"></canvas><button id="clearRight">Clear crop</button></div></div><div class="compareOnly"><div class="row"><button id="facesFirst">Emphasize faces</button><button id="allFirst">Full frames only</button><button id="balance">Balanced</button></div><p id="match"></p><div id="metrics"></div>
 <details><summary>Scoring and reference sets</summary>

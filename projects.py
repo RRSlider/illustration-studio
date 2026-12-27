@@ -46,6 +46,17 @@ def database():
         db.close()
 
 
+def accumulate(group, vec):
+    group["n"] = group.get("n",0)+1
+    values = group.setdefault("values",[])
+    for i,x in enumerate(vec):
+        if len(values)<=i:
+            values.append([0,0])
+        if x is not None:
+            values[i][0] += x
+            values[i][1] += 1
+
+
 def latest(db, pid):
     return db.execute(
         "SELECT coalesce(max(revision),0) FROM revisions WHERE project=?", (pid,)
@@ -105,7 +116,7 @@ def dispatch(route, data):
                 if not re.fullmatch("[a-f0-9]{64}",digest) or not isinstance(measure,dict):
                     raise ValueError("Invalid image profile.")
                 for name,row in measure.items():
-                    if name not in ("Eyes","Face","Hair","Colors","Rendering","Composition","Linework","Lighting") or not isinstance(row,list) or len(row)>64 or any(x is not None and (type(x) not in (int,float) or not -20<=x<=20) for x in row):
+                    if name not in ("Eyes","Face","Hair","Colors","Rendering","Composition","Linework","Lighting","Contour","Lids","View") or not isinstance(row,list) or len(row)>64 or any(x is not None and (type(x) not in (int,float) or not -20<=x<=20) for x in row):
                         raise ValueError("Invalid visual measurement.")
                 db.execute("""INSERT INTO artist_samples VALUES(?,?,NULL,?)
                     ON CONFLICT(project,digest) DO UPDATE SET measures=excluded.measures""",
@@ -126,17 +137,16 @@ def dispatch(route, data):
                 if tags is not None:
                     images += 1
                     totals.update(json.loads(tags))
-                for name, vec in json.loads(measures).items():
-                    group = profile.setdefault(name,dict(n=0,values=[]))
-                    group["n"] += 1
-                    for i,x in enumerate(vec):
-                        if len(group["values"])<=i:
-                            group["values"].append([0,0])
-                        if x is not None:
-                            group["values"][i][0] += x
-                            group["values"][i][1] += 1
+                measurements = json.loads(measures)
+                view = measurements.pop("View", [])
+                for name, vec in measurements.items():
+                    accumulate(profile.setdefault(name, {}), vec)
+                    if view and view[0] in (1,2,3,4,5,6) and name in ("Eyes","Lids","Face","Contour"):
+                        groups = profile[name].setdefault("views",{})
+                        accumulate(groups.setdefault(str(int(view[0])), {}), vec)
             for group in profile.values():
-                group["values"] = [round(x/n,4) if n else None for x,n in group["values"]]
+                for part in [group,*group.get("views",{}).values()]:
+                    part["values"] = [round(x/n,4) if n else None for x,n in part["values"]]
             result = dict(images=images, scans=scans, counts=dict(totals))
             if profile:
                 result["profile"] = profile

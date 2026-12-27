@@ -215,6 +215,8 @@ def inspect_art(detector, data, manual=None):
                     geometry[3:] = [abs(u+U-x-X)/2/(r-l),abs(v+V-y-Y)/2/(b-t),
                                     abs((X-x)-(U-u))/(r-l)]
             result["face"] = [region_vector(im.crop((l,t,r,b)), "face", geometry)]
+    if marked("eyes"):
+        frame["manualEyes"] = True
     frame["quality"] = result
     frame["boxes"] = [[z/s for z,s in zip(box,im.size*2)] for box in eyes]
     if face:
@@ -264,6 +266,68 @@ if __name__ == "__main__":
     setup()
 
 
+def _style_detail(image, measured):
+    """Extra normalized descriptors for Artist study only. Preserve Quality Lab vectors."""
+    import numpy as np
+    from statistics import mean
+
+    def pixels(box):
+        rect = tuple(round(x*s) for x,s in zip(box,image.size*2))
+        return np.asarray(image.crop(rect).resize((96,96)), dtype=float)/255
+
+    detail = {}
+    face = measured.get("faceBox")
+    if face:
+        rgb = pixels(face)
+        gray = rgb @ [.299,.587,.114]
+        # Estimate face taper from the outermost strong horizontal changes near the cheeks.
+        dx = abs(np.gradient(gray,axis=1))
+        def width(strip, dx=dx):
+            left = dx[strip,:36].argmax(axis=1)
+            right = dx[strip,60:].argmax(axis=1)+60
+            return np.median(right-left)/96
+        cheeks = np.concatenate([rgb[48:68,12:40],rgb[48:68,56:84]],axis=1)
+        warmth = cheeks[:,:,0]-cheeks[:,:,1]
+        dy,dx = np.gradient(cheeks @ [.299,.587,.114])
+        hatch = ((abs(dx)>.025)&(abs(dy)>.01)&(abs(dx)<.18)).mean()
+        detail["Contour"] = [width(slice(45,60)),width(slice(70,80)),
+                             width(slice(83,92)),warmth.mean(),warmth.std(),hatch]
+    rows = []
+    for box in measured.get("boxes",[]):
+        rgb = pixels(box)
+        y = rgb @ [.299,.587,.114]
+        # Follow the upper dark stroke. Remove tilt before comparing arches.
+        ink = y[:52,8:88] < min(.42,np.quantile(y,.2)+.05)
+        ok = ink.any(axis=0)
+        if ok.sum()<10:
+            continue
+        x = np.flatnonzero(ok)
+        lid = ink.argmax(axis=0)[ok]
+        curve = lid - np.polyval(np.polyfit(x,lid,1),x)
+        thick = ink[:,ok].sum(axis=0)/96
+        core = y[20:82,20:76]
+        light = core>.91
+        cy,cx = np.where(light)
+        rows.append([thick.mean(),thick.std(),curve.std()/96,
+                     abs(thick[:8].mean()-thick[-8:].mean()),
+                     (core<.18).mean(),np.ptp(rgb[20:82,20:76],axis=2).mean(),
+                     core[:31].mean()-core[31:].mean(),light.mean(),
+                     abs(cx.mean()/56-.5) if len(cx) else None,
+                     cy.mean()/62 if len(cy) else None])
+    if rows:
+        detail["Lids"] = [mean(v for v in col if v is not None) if any(v is not None for v in col) else None for col in zip(*rows)]
+    boxes = measured.get("boxes",[])
+    if face and boxes:
+        w,h = image.size
+        aspect = [(b-t)*h/max(1,(r-l)*w) for l,t,r,b in boxes]
+        # Single detections can mean occlusion, a side view or a wink.
+        view = 1 if len(boxes)==1 else 2 if min(aspect)<.42 else 3
+        if measured.get("manualEyes"):
+            view = 4
+        detail["View"] = [view, min(1,min((b-t)*h for l,t,r,b in boxes)/24)]
+    return detail
+
+
 def style_features(data, measured, hair=None):
     """Dimensionless descriptors. The band above the face is only a hair proxy."""
     from PIL import Image, ImageOps
@@ -272,6 +336,7 @@ def style_features(data, measured, hair=None):
 
     with Image.open(io.BytesIO(data)) as src:
         im = ImageOps.exif_transpose(src).convert("RGB")
+    detail = _style_detail(im, measured)
     im.thumbnail((768,768))
     rgb = np.asarray(im.resize((192,192)), dtype=float)/255
     y = rgb @ [.299,.587,.114]
@@ -297,4 +362,4 @@ def style_features(data, measured, hair=None):
     eyes = measured["quality"]["eyes"]
     if eyes:
         out["Eyes"] = [mean(col) for col in zip(*[v[28:]+[v[11]] for v in eyes])]
-    return {k:[None if x is None else round(float(x),4) for x in row] for k,row in out.items()}
+    return {k:[None if x is None else round(float(x),4) for x in row] for k,row in {**out, **detail}.items()}

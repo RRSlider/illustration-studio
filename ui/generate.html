@@ -27,10 +27,15 @@
 <label>Maximum tags<select id="artistLimit"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label></div>
 <label><input type="checkbox" id="artistEyes"> Include eye details such as eyelashes</label>
 <label><input type="checkbox" id="artistLight"> Include lighting when the Lighting prompt is empty</label>
-<details id="visualStudy"><summary>Visual profile · faces, eyes and artwork</summary>
+<details id="visualStudy"><summary>Visual Profile 2.0 · faces, eyes and artwork</summary>
 <p>Measure your filtered reference set or enable visual measurement before a study. A marked hair region is preferred. Otherwise Studio samples above the face. Scores estimate similarity. The dashboard compares results with matching seeds, model, dimensions, sampler, steps, scheduler, profile and weights.</p>
 <div class="row"><button id="measureRefs">Study references</button><button id="scoreLatest">Compare latest result</button><button id="stopVisual" hidden>Stop</button></div>
 <p id="visualMessage" role="status"></p>
+<label>Latest result eye expression<select id="resultView"><option value="0">Automatic</option></select></label>
+<small>Optional for winks and closed eyes. Set reference expressions under References before studying.</small>
+<p id="viewCoverage"></p>
+<label><input type="checkbox" checked id="matchViews"> Compare similar eye views first</label>
+<small>Three or more similar references enable a separate comparison for that view. Otherwise the full profile is used. Single or small eyes carry less weight. Missing regions reduce coverage and are excluded from the score. Compare scores with similar coverage. View labels and facial details are estimates.</small>
 <div class="grid" id="visualSliders"></div>
 <label><input type="checkbox" id="visualPrompts"> Include measured cues in free text when Artist study is on</label>
 <small>Weights control similarity and the order of measured cues. Zero excludes a region. Eye and lighting options above still apply. Danbooru mode uses tag predictions only.</small>

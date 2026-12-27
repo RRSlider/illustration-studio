@@ -70,6 +70,13 @@
 <div class="row"><button id="projectPrev">← Previous</button><button id="projectNext">Next →</button><strong id="projectName"></strong></div>
 <label>Use this image for<select id="roleChoice"><option value="skip">Skip</option><option value="train">Training</option><option value="holdout">Holdout</option></select></label>
 <label>Caption for this image<textarea id="trainCaption" rows="3" placeholder="Describe the content, expression, framing and lighting"></textarea></label>
+<details id="captionReview"><summary>Intelligent caption review</summary>
+<p>Check possible conflicts and low scores. Recurring tags may be intentional. A flag never changes training assignments or blocks export. Edit the caption above to correct or add tags.</p>
+<div class="row"><label>Review below<select id="captionFloor"><option>40</option><option selected>60</option><option>75</option><option>90</option></select>%</label>
+<label><input id="flagsOnly" type="checkbox" checked> Flagged only</label><button id="nextFlag">Next flagged image</button></div>
+<label><input type="checkbox" id="teachCaption"> Also teach the tagger on this computer</label>
+<small>When enabled, Approve means present and Remove means absent across projects. Recheck clears the vote. Leave off when trimming correct tags. A fresh local scan may be needed.</small>
+<p id="captionStatus"></p><div id="captionList"></div><p id="captionNotice" role="status"></p></details>
 <div class="row"><button id="useTags">Append selected tags</button><button id="keepTrain">Train &amp; next</button><button id="keepHold">Hold out &amp; next</button></div>
 <small id="projectCount" role="status"></small>
 <details id="datasetHealth"><summary>Dataset health</summary>

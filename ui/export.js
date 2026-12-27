@@ -346,7 +346,7 @@ async function styleZip(){
  const files=[],rows=refs.map((r,i)=>{
   const file=r.file,entry=file?'images/'+i+'.'+file.name.split('.').pop().toLowerCase():null
   if(file)files.push([entry,file])
-  return {entry,name:r.name,modified:file?.lastModified,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,caption:styleItems.get(r),characterCaption:characterItems.get(r),detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,answer:r.answer,scans:scans.get(r),adjusted:corrections.get(r)}
+  return {entry,name:r.name,modified:file?.lastModified,f:r.f,boxes:r.boxes,source:r.source,pageIdentity:r.pageIdentity,caption:styleItems.get(r),characterCaption:characterItems.get(r),detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,eyeView:r.eyeView,pairChoices:r.pairChoices,answer:r.answer,scans:scans.get(r),adjusted:corrections.get(r)}
  })
  const manifest={version:1,training:trainingState(),title:val('projectTitle'),sources:[...sourceMap.values()],rows,weights:regions.map((_,i)=>num('r'+i)),metrics:props.map((_,i)=>num('m'+i))}
  files.unshift(['style.json',new Blob([JSON.stringify(manifest)])])
@@ -391,7 +391,7 @@ async function openStyle(file){
  if(m.version!==1||!Array.isArray(m.rows)||!Array.isArray(m.sources)||m.rows.length>referenceLimit())throw Error('Check the project version and reference limit.')
  const next=m.rows.map(r=>{
   if(!r.f?.[0]||!Object.values(r.f).every(a=>Array.isArray(a)&&a.length===8&&a.every(Number.isFinite)))throw Error('Bad region data.')
-  const row={name:String(r.name),f:r.f,boxes:r.boxes||{},source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,pairChoices:r.pairChoices,answer:r.answer}
+  const row={name:String(r.name),f:r.f,boxes:r.boxes||{},source:r.source,pageIdentity:r.pageIdentity,detected:r.detected,identity:r.identity,characterScores:r.characterScores,rejected:r.rejected,collection:r.collection,libraryId:r.libraryId,eyeView:r.eyeView,pairChoices:r.pairChoices,answer:r.answer}
   if(r.entry){
    const blob=entries.get(r.entry)
    if(!blob)throw Error('Missing image in archive.')

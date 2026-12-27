@@ -7,6 +7,18 @@ A desktop workspace for reference images, local tagging, ComfyUI generation, sid
 
 **Development branch**
 
+### Visual Profile 2.0
+
+Open Generate → Artist study → Visual Profile 2.0. Study references again to upgrade earlier measurements. The same file replaces its measurements without adding a second sample. When three similar views are available, the comparison uses that group for eyes and face. Toggle view matching for a whole-profile comparison. A single detected eye can mean a wink, side view or occlusion. Set the expression under References and on the latest result to compare known winks or closed eyes. Mark missed regions manually.
+
+The model estimates eyelid shape, dark and bright areas, cheek color, fine texture and face taper. These are image statistics. Missing regions reduce weighted coverage, and small or single eye detections carry less weight. Compare like views at similar coverage. No model weights change.
+
+### Intelligent caption review
+
+In LoRA, draft captions or enter one, then open Intelligent caption review. Use Next flagged image to check low scores, possible conflicts, duplicates and tags recurring in at least 80% of three or more non-holdout captions. Clear Flagged only to see unscored and high-scoring tags. Edit text to correct a tag. Editing the caption resets its approvals. Approve and Remove affect this target only by default. Train and Holdout assignments stay unchanged.
+
+Enable teaching only for actual image facts. With it on, Approve and Remove also vote present or absent for the image in this computer’s tagger. Recheck clears a vote. Use the Tagger for missing tags or to undo a removed tag’s vote. Feedback can affect other projects. If a review expires, reanalyze the full image.
+
 [Download Preview 2](https://github.com/RRSlider/illustration-studio/releases/download/v0.1.0-preview.2/Illustration-Studio-Desktop-preview.2.zip) · [Release notes and checksums](https://github.com/RRSlider/illustration-studio/releases/tag/v0.1.0-preview.2) · [Restore a release](#restore-a-release)
 
 The desktop window has been tested on Linux. Windows x64 dependencies resolved for Python 3.12. Windows installation and launch still need a native test. GPU training and live dual-LoRA rendering remain unverified.

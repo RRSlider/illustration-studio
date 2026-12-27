@@ -332,6 +332,8 @@ function paint(c,box){
 }
 async function draw(){
  pickerLabel()
+ $('referenceView').disabled=!selectedRef()?.file
+ $('referenceView').value=String(selectedRef()?.eyeView||0)
  showProject()
  renderScan()
  const rev=++revision
@@ -374,6 +376,8 @@ const galleryCards=new WeakMap()
 function gallery(){
  if(!$("mangaDesk").hidden)mgResults()
  let order=$('sort').selectedIndex,rows=[...results.values()].reverse()
+ $('resultView').disabled=!rows.length
+ $('resultView').value=String(rows[0]?.eyeView||0)
  const scores=new Map(rows.map(item=>[item,score(item).value]))
  if(order===1)rows.sort((a,b)=>(scores.get(b)??-1)-(scores.get(a)??-1))
  if(order===2)rows.sort((a,b)=>Number(!!b.star)-Number(!!a.star))
