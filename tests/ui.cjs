@@ -24,6 +24,17 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(requests.some(d=>d.action==='configureHardware'&&d.config.threads===2))
  go('hardwareReport=null;update()')
  console.log('Performance controls, time estimates and artistic settings isolation passed')
+ el('batchLinks').value='https://danbooru.donmai.us/posts?tags=sky'
+ assert.equal(el('batchMode').value,'test')
+ el('batchPages').value='3'
+ el('batchGo').click();await tick()
+ assert(requests.some(d=>d.action==='batchStart'&&d.pages===3&&d.mode==='test'))
+ go(`renderBatch({active:false,message:'Paused',queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:1,pages:3,mode:'test',scanned:1,checked:20,duplicates:0,learned:0,skipped:0,held:0,top:[['sky',10]],metrics:{},recent:[],issues:[]}})`)
+ assert(el('batchStatus').textContent.includes('Page 2'))
+ assert(!el('batchResume').hidden)
+ assert(el('batchReport').textContent.includes('sky (10)'))
+ go('renderBatch({})')
+ console.log('Multi-page tagger defaults and resume controls passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
  assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
  for(const button of w.document.querySelectorAll('[data-jump]')){
@@ -298,6 +309,12 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  w.fetch=net
  go('refs=[];sourceMap.clear();refreshRefs()')
  go('refs=[{name:"example",file:{},f:{},boxes:{}}];refreshRefs();scans.set(refs[0],{full:{purple_eyes:.7,blue_hair:.95,smile:.25}});renderScan()')
+ go('corrections.set(refs[0],{purple_eyes:.7,blue_hair:.95,smile:.51});renderScan(true)')
+ assert(go('imagePrompts().text.scene').includes('smile'))
+ el('useLearning').checked=false;go('renderScan()')
+ assert(!go('imagePrompts().text.scene').includes('smile'))
+ el('useLearning').checked=true;go('corrections.delete(refs[0]);renderScan()')
+ console.log('Learned confidence affects local full-image prompt drafts passed')
  assert(!el('truth').disabled)
  el('truth').value=JSON.stringify({tag_string_general:'blue_hair smile unsupported_label'})
  el('compareTruth').click();assert(el('comparison').textContent.includes('F1 50.0%'))
@@ -311,8 +328,10 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  el('normalCut').click();assert.equal(el('cut').value,'35')
  w.fetch=async(url,opts)=>{const d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({truth:['sky'],post:1,raw:{sky:.34},scores:{sky:.38},count:0})}}
  const paste=new w.Event('paste',{cancelable:true});paste.clipboardData={getData:()=> 'https://danbooru.donmai.us/posts/1'}
+ const beforePaste=requests.length
  el('postMode').selectedIndex=1;el('postUrl').dispatchEvent(paste);await tick()
- assert.equal(requests.at(-1).action,'postCheck');assert.equal(requests.at(-1).learn,false)
+ const singleChecks=requests.slice(beforePaste).filter(d=>d.action==='postCheck')
+ assert.equal(singleChecks.length,1);assert.equal(singleChecks[0].learn,false)
  assert(el('postReport').textContent.includes('Changed decisions (1)'))
  assert(el('postStatus').textContent.includes('Test only'))
  el('scanView').selectedIndex=0

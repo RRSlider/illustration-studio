@@ -271,6 +271,29 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
 </div></details>
 <details id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<details id="batchPanel">
+<summary>Batch learning · Artists, searches and galleries</summary>
+<p>Paste public links, one per line. The scan starts at the linked page and stops at your limit or the end of the results.</p>
+<label>Source links<textarea id="batchLinks" rows="3" autocomplete="off" spellcheck="false" placeholder="https://danbooru.donmai.us/posts?tags=landscape"></textarea></label>
+<div class="grid">
+<label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
+<label>Pages per source<input id="batchPages" type="number" min="1" max="100" value="2"></label>
+</div>
+<p id="batchHint"></p>
+<label><input id="batchWatch" type="checkbox"> Check for new posts every six hours while open</label>
+<details id="ruleAuth"><summary>Rule34.xxx access</summary>
+<label>User ID<input id="ruleUser" inputmode="numeric" autocomplete="off"></label>
+<label>API key<input id="ruleSecret" type="password" autocomplete="off"></label>
+<small>Use the key from your account options. Enter it here, never in a link. Credentials are needed again to resume.</small></details>
+<details><summary>Supported links and privacy</summary>
+<p>Danbooru artist profiles, searches or posts. Rule34.xxx lists or posts with your own API key. Public E-Hentai gallery links use accessible preview pages. One page means up to 20 search results or one gallery index. A single post runs once.</p>
+<p>Only Danbooru can teach corrections. Rule34.xxx scores use exact tag overlaps. E-Hentai predictions use image pixels only. Predictions are drafts. Review captions before use.</p>
+<p>One queue is shared across Dev projects. This PC keeps queue settings, source identifiers, predictions and counts until cleared. Images are processed in memory. Clearing the queue keeps learned corrections. Closing Dev pauses the scan. Reopen and resume to continue.</p></details>
+<div class="row"><button id="batchGo" class="primary">Start scan</button><button id="batchPause" hidden>Pause after current</button><button id="batchResume" hidden>Resume</button><button id="batchExport" hidden>Save predictions</button><button id="batchClear" hidden>Clear queue</button></div>
+<p id="batchStatus" role="status">Ready</p>
+<progress id="batchProgress" hidden style="width:100%"></progress>
+<p id="batchCounts"></p><div id="batchReport"></div>
+</details>
 <section id="postCard" style="overflow-wrap:anywhere">
 <h3>Learn from a Danbooru post</h3>
 <small>Paste a public link to start. Studio contacts Danbooru for the original and general tags. Analysis runs locally and leaves your reference set unchanged.</small>
@@ -1322,6 +1345,88 @@ function comparePost(warn){
 }
 bind('compareTruth',()=>comparePost(true))
 $('truth').oninput=()=>{if(selectedRef())delete selectedRef().answer;$('comparison').replaceChildren();reliability()}
+let batchTimer, batchBusy=false, batchKnown=false
+function batchHint(){
+ const mode=val('batchMode')
+ $('batchHint').textContent=({
+  test:'Compare predictions at 35% confidence with supported post tags. No lessons saved.',
+  learn:'Danbooru only. Reserve roughly 1 in 5 unseen images for testing. Save corrections from the rest.',
+  study:'Count recurring predicted tags across all links. No changes to the tagger.',
+  dataset:'Prepare a JSON manifest of source identifiers, suggested captions and confidence scores. Images are not saved.'
+ })[mode]
+}
+$('batchMode').onchange=batchHint
+batchHint()
+$('batchLinks').oninput=()=>{
+ if(/rule34\.xxx/i.test(val('batchLinks')))$('ruleAuth').open=true
+}
+function renderBatch(r){
+ const q=r.queue,active=!!r.active
+ for(const id of ['batchLinks','batchPages','batchMode','batchWatch'])$(id).disabled=!!q
+ $('batchGo').hidden=!!q;$('batchPause').hidden=!active
+ $('batchResume').hidden=!q||active||q.finished
+ $('batchClear').hidden=!q||active
+ $('batchExport').hidden=!q?.checked
+ const box=$('batchReport');box.replaceChildren()
+ $('batchProgress').hidden=!q
+ $('batchCounts').textContent=''
+ $('batchStatus').textContent=r.message||'Ready'
+ if(!q){batchKnown=false;return}
+ if(!batchKnown){
+  $('batchLinks').value=q.sources.map(x=>{
+   if(x.site==='eh')return x.url+(x.start>1?'?p='+(x.start-1):'')
+   if(x.site==='r34')return 'https://rule34.xxx/index.php?page=post&'+(x.post?'s=view&id='+x.post:'s=list&tags='+encodeURIComponent(x.tags)+'&pid='+x.offset)
+   return 'https://danbooru.donmai.us/'+(x.post?'posts/'+x.post:x.artist?'artists/'+x.artist:'posts?tags='+encodeURIComponent(x.tags)+'&page='+x.start)
+  }).join('\n')
+  $('batchPages').value=q.pages;$('batchMode').value=q.mode;$('batchWatch').checked=q.watch
+  $('ruleAuth').open=!active&&q.sources.some(x=>x.site==='r34')
+  batchHint();batchKnown=true
+ }
+ if(!active&&!q.finished&&q.sources.some(x=>x.site==='r34'))$('ruleAuth').open=true
+ const src=q.sources[q.index]
+ $('batchStatus').textContent=q.finished?'Scan complete':r.message+' · Source '+(q.index+1)+' of '+q.sources.length+' · Page '+(src.start+q.page)+(q.pending?' · '+q.pending+' remaining on page':'')
+ $('batchProgress').max=q.sources.length*q.pages
+ $('batchProgress').value=q.finished?$('batchProgress').max:q.index*q.pages+q.page
+ $('batchCounts').textContent=[q.scanned+' pages read',q.checked+' analyzed',q.duplicates+' duplicates',q.skipped+' skipped',q.learned+' learned',q.held+' held out'].join(' · ')
+ const line=t=>{const p=document.createElement('p');p.textContent=t;box.append(p)}
+ if(q.top.length)line('Recurring predictions · '+q.top.map(([k,v])=>k+' ('+v+')').join(', '))
+ for(const [name,[hits,predicted,truth]] of Object.entries(q.metrics)){
+  const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—'
+  line((q.mode==='learn'?'Held out · ':'')+name+' · Precision '+pct(hits,predicted)+' · Recall '+pct(hits,truth)+' · F1 '+pct(2*hits,predicted+truth))
+ }
+ for(const row of q.recent)line(row.source+' · '+row.tags.slice(0,7).map(t=>t+' '+Math.round(100*row.confidence[t])+'%').join(', '))
+ for(const issue of q.issues)line(issue)
+}
+async function batchAction(op){
+ if(batchBusy)return
+ batchBusy=true;clearTimeout(batchTimer)
+ let active=false
+ try{
+  let args={}
+  if(op==='batchStart'||op==='batchResume'){
+   args={links:val('batchLinks'),pages:num('batchPages'),mode:val('batchMode'),watch:$('batchWatch').checked,
+    uid:val('ruleUser'),secret:val('ruleSecret')}
+   $('ruleSecret').value=''
+  }
+  const r=await api(op,args)
+  active=r.active
+  renderBatch(r)
+ }catch(e){$('batchStatus').textContent=e.message}
+ finally{
+  batchBusy=false
+  if(active&&$('batchPanel').open)batchTimer=setTimeout(()=>batchAction('batchState'),2500)
+ }
+}
+$('batchPanel').addEventListener('toggle',()=>{if($('batchPanel').open)batchAction('batchState')})
+for(const op of ['batchStart','batchPause','batchResume'])bind(op==='batchStart'?'batchGo':op,()=>batchAction(op))
+bind('batchClear',()=>{if(confirm('Clear the queue and predictions? Saved lessons will stay.'))return batchAction('batchClear')})
+bind('batchExport',async()=>save('studio-captions.json',await api('batchExport')))
+function openBatch(links){
+ $('refPane').open=true;$('analyzer').open=true;$('batchPanel').open=true
+ if(links&&!batchKnown){$('batchLinks').value=links;$('batchLinks').oninput()}
+ setTimeout(()=>$('batchPanel').scrollIntoView({block:'start'}),100)
+}
+if(location.hash==='#batch')openBatch()
 let postResult=null,postBusy=false
 function postStats(output,truth,cut){
  const p=Object.keys(output).filter(t=>output[t]>=cut)
@@ -1362,6 +1467,9 @@ bind('checkPost',checkPost)
 $('postUrl').addEventListener('paste',e=>{
  const link=e.clipboardData?.getData('text/plain')?.trim()
  if(!link||postBusy)return
+ if(!/^https:\/\/danbooru\.donmai\.us\/posts\/\d+(?:\.json)?\/?(?:[?#]\S*)?$/.test(link)){
+  e.preventDefault();openBatch(link);return
+ }
  e.preventDefault();$('postUrl').value=link;checkPost()
 })
 $('postUrl').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();checkPost()}}
@@ -2895,6 +3003,8 @@ const tours=[
  ],
  [
  ['postMode','Choose before you paste','Test only leaves your lessons alone. Check and learn stores a local correction after scoring.'],
+ ['batchLinks','Scan multiple pages','Paste a search, artist, post or gallery link per line. Start with Test only and two pages. Artist study summarizes predictions without saving lessons.'],
+ ['batchPages','Choose your stopping point','Each link starts at its own page. Progress is saved after every image. Pause, export predictions or resume here.'],
  ['postUrl','Paste one public post link','Pasting starts the check immediately. Studio requests the post and original from Danbooru. The prediction uses only the image.'],
  ['postReport','Compare the scores','Precision asks how many predictions match. Recall asks how many known labels were found. F1 balances both. The adjusted score excludes lessons from this same post.'],
  ['postMode','Test on a fresh example','Try Test only on another post. One result can be misleading. Corrections change future tag scores and leave generation weights untouched.']

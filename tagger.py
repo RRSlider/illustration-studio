@@ -69,7 +69,9 @@ def model():
     import csv, onnxruntime as ort
 
     opt = ort.SessionOptions()
-    opt.intra_op_num_threads = int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "serve" else 2
+    opt.intra_op_num_threads = (
+        int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "serve" else 2
+    )
     opt.inter_op_num_threads = 1
     opt.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
@@ -188,7 +190,12 @@ def analyze(data, file=False, *, characters=False):
 
 def analyze_bytes(b, file=False, *, characters=False):
     global _worker, _idle
-    if not python.exists() or not all((root / n).exists() for n in files):
+    executable = python
+    if not executable.exists() and (
+        Path(sys.prefix).parent.name in ("desktop", "IllustrationStudioDev")
+    ):
+        executable = Path(sys.executable)
+    if not executable.exists() or not all((root / n).exists() for n in files):
         raise ValueError("Run Setup Tagger once from the Studio folder, then retry.")
     if not 0 < len(b) <= 25000000 or (not file and len(b) != 448 * 448 * 4):
         raise ValueError("Invalid preview size")
@@ -199,9 +206,16 @@ def analyze_bytes(b, file=False, *, characters=False):
         if _worker is None or _worker.poll() is not None:
             release()
             import hardware
+
             threads = hardware.current()[2]["threads"]
             _worker = subprocess.Popen(
-                [str(python), "-I", str(Path(__file__).resolve()), "serve", str(threads)],
+                [
+                    str(executable),
+                    "-I",
+                    str(Path(__file__).resolve()),
+                    "serve",
+                    str(threads),
+                ],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,

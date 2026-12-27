@@ -13,6 +13,20 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Batch learning in Dev
+
+Open **Image tagger → Batch learning**. Run Setup Tagger once if the model is missing. Paste up to 50 public links, one per line. Try **Test only** with two pages. Each link starts on its own page and scans up to 100 pages per pass. Results can move when sites receive new posts. Watch repeats your chosen range every six hours while open. Pause and resume are available between items. On restart, reopen the panel and resume manually.
+
+- Danbooru searches, artist profiles and individual posts support testing or learning. Check and learn reserves roughly 20% of new images by fingerprint and scores those against supported general tags. The comparison uses the current corrections at each step, so it is an online estimate. Previously learned images are excluded.
+- Rule34.xxx searches and posts use the [official API](https://api.rule34.xxx/) with your user ID and API key. Enter them in Rule34.xxx access each time you start or resume. Site tags are compared by exact overlap only.
+- Public E-Hentai gallery links use accessible preview images, one index at a time. Gallery tags are never treated as image labels. Site access restrictions, bandwidth limits and unsupported files may interrupt a scan.
+
+Artist study counts recurring predictions. Prepare captions and Save predictions export a JSON review list with source IDs, link numbers, draft captions and confidence scores. No images or model weights are exported. Scores use a fixed 35% cutoff. Dev shares one queue across projects. Its local tagger database stores links, IDs, fingerprints, predictions and progress until you clear the queue. Learned corrections stay separate. Use one Dev instance per scan.
+
+## Automatic desktop updates
+
+Installed Dev shortcuts check the public RRSlider/illustration-studio development branch on startup and every six hours when idle. This trusts code pushed to that branch. The updater verifies a fixed list of runtime files against the commit tree and runs an offscreen startup check before staging a new build. Close and reopen to use it. No update interrupts an active window. Use **Updates** to pause, check manually or return to the previous build at next launch. Preview 2, models, Python dependencies and projects are outside this updater. Changes requiring new dependencies or a new launcher may require rerunning the installer. Source checkouts do not auto-update.
+
 ## Hardware & performance
 
 Open **Canvas → Hardware & performance**. On first use for each device, Studio times 20 basic feature extractions on a synthetic image after warming up. It reads the active ComfyUI device and up to 32 recent local jobs. Re-run the benchmark after changing backend options. It never submits an image. Without Pillow and NumPy the image timing is unavailable.

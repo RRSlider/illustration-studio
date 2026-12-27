@@ -11,7 +11,7 @@ from PySide6.QtWebEngineCore import (
     QWebEngineSettings,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
-import studio
+import studio, updater, batch
 
 here = Path(__file__).resolve().parent
 app = QApplication(sys.argv[:1])
@@ -27,6 +27,22 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 windows = set()
 downloads = set()
 smoke = "--self-test" in sys.argv
+updates_enabled = (
+    not smoke
+    and os.environ.get("STUDIO_DEV_LAUNCHED") == "1"
+    and (here.parent / "launch.py").is_file()
+)
+
+
+def check_updates(manual=False):
+    if updates_enabled and (
+        manual
+        or not studio.state["busy"]
+        and not (batch.worker and batch.worker.is_alive())
+    ):
+        threading.Thread(target=updater.check, args=(manual,), daemon=True).start()
+
+
 profile = QWebEngineProfile.defaultProfile()
 if smoke:
     import tempfile, projects
@@ -34,7 +50,11 @@ if smoke:
     smoke_dir = tempfile.TemporaryDirectory()
     projects.root = Path(smoke_dir.name)
     import hardware
+
     hardware.root = projects.root / "performance"
+    import postcheck
+
+    postcheck.dbfile = projects.root / "smoke.sqlite"
     observed = set()
     original_action = studio.action
 
@@ -172,6 +192,46 @@ class Window(QMainWindow):
                 )
             )
         view.addAction("Toggle full screen", self.full, QKeySequence("F11"))
+        if updates_enabled:
+            menu = self.menuBar().addMenu("&Updates")
+            status = menu.addAction(updater.status)
+            status.setEnabled(False)
+            menu.addAction("Check development now", lambda: check_updates(True))
+            auto = menu.addAction("Automatically update on restart")
+            auto.setCheckable(True)
+            restore = menu.addAction(
+                "Use previous build on next launch and pause updates"
+            )
+
+            def sync():
+                cfg = updater.config(here.parent)
+                status.setText(updater.status)
+                auto.setChecked(cfg.get("enabled", True))
+                auto.setEnabled(not updater.busy)
+                restore.setEnabled(bool(cfg.get("previous")) and not updater.busy)
+
+            def toggle(enabled, rollback=False):
+                if updater.change(enabled, rollback):
+                    updater.status = (
+                        "Previous build selected. Reopen Dev."
+                        if rollback
+                        else (
+                            "Automatic updates on"
+                            if enabled
+                            else "Automatic updates paused"
+                        )
+                    )
+                    if enabled:
+                        check_updates()
+                sync()
+
+            auto.triggered.connect(toggle)
+            restore.triggered.connect(lambda: toggle(False, True))
+            menu.aboutToShow.connect(sync)
+            timer = QTimer(self)
+            timer.timeout.connect(sync)
+            timer.start(2000)
+            sync()
         self.statusBar().showMessage("Opening local workspace…")
         self.page.loadFinished.connect(self.loaded)
         self.web.load(QUrl(base + section))
@@ -304,10 +364,16 @@ if (
                     break
                 time.sleep(0.15)
             waiting.close()
-window = Window()
+window = Window("#batch" if "--batch" in sys.argv else "")
+if updates_enabled:
+    QTimer.singleShot(4000, check_updates)
+    update_timer = QTimer()
+    update_timer.timeout.connect(check_updates)
+    update_timer.start(21600000)
 if smoke:
     QTimer.singleShot(20000, lambda: app.exit(2))
 code = app.exec()
+batch.stop.set()
 server.shutdown()
 server.server_close()
 if smoke:

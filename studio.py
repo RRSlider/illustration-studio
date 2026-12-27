@@ -342,6 +342,9 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
+    if a in ("batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
+        import batch
+        return batch.action(sys.modules[__name__], d)
     if a == "performance":
         return hardware.report()
     if a in ("benchmark", "configureHardware"):
