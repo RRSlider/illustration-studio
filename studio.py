@@ -360,6 +360,14 @@ def action(d):
     if a in ("batchArchive","batchArchives","characterForget","artistImport"):
         import batch
         return batch.action(sys.modules[__name__],d)
+    if a == "pageScoreNew":
+        import batch
+        if not inference.acquire(False):
+            raise ValueError("Studio is busy. Retry when the current scan finishes.")
+        try:
+            return batch.score_new_labels(d)
+        finally:
+            inference.release()
     if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
         import batch
         return batch.page_action(d)

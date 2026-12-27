@@ -99,6 +99,15 @@ class GalleryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.image_url(x)
 
+    def test_transient_gallery_connection(self):
+        with patch.object(g.time, "sleep"), patch.object(g, "fetch", side_effect=[
+            g.GalleryConnectionError("timeout"), '<img id="img" src="test">', ValueError("HTTP 429")
+        ]) as read:
+            self.assertEqual(g.gallery_html("test", 42).image, "test")
+            with self.assertRaisesRegex(ValueError, "429"):
+                g.gallery_html("test", 42)
+            self.assertEqual(read.call_count, 3)
+
     def test_same_page_recovery(self):
         gallery = "https://e-hentai.org/g/22/abcdef1234/"
         link = "https://e-hentai.org/s/abcdef1234/22-1"

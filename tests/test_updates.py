@@ -46,6 +46,20 @@ class Update(unittest.TestCase):
                 self.assertEqual(u.select(base), orig)
                 self.assertFalse(u.config(base)["enabled"])
 
+    def test_dev_build_keeps_newer_local_fixes(self):
+        base = "a"*40
+        current = Path("build-" + "b"*40)
+        cfg = dict(devBuild=current.name, devBase=base)
+        with patch.object(u, "CURRENT", current), patch.object(u, "config", return_value=cfg), patch.object(
+            u, "fetch", return_value=json.dumps(dict(sha=base, commit=dict(tree=dict(sha="c"*40))))
+        ) as fetch:
+            u.check()
+            self.assertIn("includes", u.status)
+            self.assertEqual(fetch.call_count, 1)
+            cfg["devBase"] = "d"*40
+            u.check()
+            self.assertEqual(fetch.call_count, 3)
+
     def test_installer_list(self):
         for name in ("Install Desktop Windows.bat", "install-desktop-linux.sh"):
             text = Path(name).read_text()

@@ -237,7 +237,7 @@ def predict(b, file, profile=False, *, visual=True):
         if r["category"] == "0" and v >= 0.05
     }
     result = (
-        dict(raw=raw, preview=base64.b64encode(preview.getvalue()).decode())
+        dict(raw=raw, characters=character_scores(rows, y), preview=base64.b64encode(preview.getvalue()).decode())
         if file
         else dict(raw=raw, characters=character_scores(rows, y))
     )

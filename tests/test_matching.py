@@ -42,7 +42,7 @@ class Matching(unittest.TestCase):
         batch.page_record(self.src, 1, "a", PRED)
         row = self.call("List")["rows"][0]
         self.assertEqual(
-            [x["state"] for x in row["matches"]], ["match", "review", "weak"]
+            [x["state"] for x in row["matches"]], ["match", "review", "weak", "manual"]
         )
         self.assertIn("artist:sky", row["unsupported"])
         self.assertIsNone(row["matches"][2]["score"])
@@ -58,6 +58,48 @@ class Matching(unittest.TestCase):
             self.assertEqual(
                 db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0], 0
             )
+
+    def test_gallery_terms_respect_vocabulary_and_namespace(self):
+        known = {"cow_girl", "cowgirl_position", "animal_ears", "hair_bun", "rabbit_ears"}
+        self.assertEqual(batch.mapped_tag("female:cowgirl", known), "cow_girl")
+        self.assertIsNone(batch.mapped_tag("female:cowgirl", {"cowgirl_position"}))
+        self.assertIsNone(batch.mapped_tag("artist:cowgirl", known))
+        self.assertEqual(batch.mapped_tag("male:Hair-Buns", known), "hair_bun")
+        self.assertEqual(batch.mapped_tag("female:bunny girl", known), "rabbit_ears")
+
+    def test_label_types_and_old_scores(self):
+        import json, hashlib, base64
+        digest = hashlib.sha256(b"page").hexdigest()
+        labels = ["female:kemonomimi", "female:catgirl", "character:alice example",
+                  "other:unknown outfit", "parody:Sample series", "other:ai generated"]
+        self.src["labels"] = labels
+        prediction = dict(raw={"animal_ears": .9, "cat_girl": .7}, characters={"example_alice": .84})
+        with patch.object(batch, "vocabulary", return_value=set(prediction["raw"])), patch.object(
+            batch, "character_tags", return_value={"example_alice"}
+        ):
+            batch.page_record(self.src, 1, digest, prediction)
+            row = self.call("List")["rows"][0]
+            self.assertEqual([m["tag"] for m in row["matches"]], ["animal_ears","example_alice","cat_girl",""])
+            self.assertEqual(self.call("List", filter="metadata", query="sample series,ai generated")["total"], 1)
+            self.assertEqual(self.call("List", filter="manual", query="unknown outfit", cut=80)["total"], 1)
+            self.call("Learning", mode="review")
+            for label in labels[2:4]:
+                self.call("Vote", gid=42, page=1, digest=digest, label=label, vote="yes")
+            with postcheck.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM gallery_signals").fetchone()[0], 0)
+                legacy = dict(matches=[], unsupported=labels, lessons=10)
+                db.execute("UPDATE page_library SET result=?", (json.dumps(legacy),))
+            self.assertEqual(self.call("List", filter="confirmed")["total"], 1)
+            self.call("Vote", gid=42, page=1, digest=digest, label=labels[0], vote="no")
+            with patch.object(g, "public_page", return_value=dict(content=base64.b64encode(b"page"))), patch.object(
+                batch.tagger, "analyze_bytes", return_value=prediction
+            ):
+                self.call("ScoreNew", gid=42, page=1, digest=digest)
+            row = self.call("List")["rows"][0]
+            self.assertEqual(row["matches"][0]["decision"], "no")
+            self.assertEqual(row["matches"][0]["score"], .9)
+            self.assertEqual(row["lessons"], 10)
+            self.assertFalse(any(m.get("unscored") for m in row["matches"]))
 
     def test_corrections_and_votes(self):
         postcheck.check(2, "another", {"beach": 0.2}, {"beach"}, True)

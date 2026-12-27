@@ -876,6 +876,24 @@ ALIASES = {
     "ponytails": "ponytail",
     "bunny_ears": "rabbit_ears",
     "animal_ear": "animal_ears",
+    "kemonomimi": "animal_ears",
+    # Gallery creature labels describe features, including costume ears.
+    "cowgirl": "cow_girl",
+    "bunny_girl": "rabbit_ears",
+    "bunny_boy": "rabbit_ears",
+    "additional_eyes": "extra_eyes",
+    "chinese_dress": "china_dress",
+    "gasmask": "gas_mask",
+    "hair_buns": "hair_bun",
+    "hairy_armpits": "armpit_hair",
+    "school_gym_uniform": "gym_uniform",
+    "schoolboy_uniform": "school_uniform",
+    "tabi_socks": "tabi",
+    "thigh_high_boots": "thigh_boots",
+    "tracksuit": "track_suit",
+    "catgirl": "cat_girl",
+    "catboy": "cat_boy",
+    "nekomimi": "cat_ears",
     "tan_lines": "tanlines",
     "sweating": "sweat",
     "big_breasts": "large_breasts",
@@ -913,8 +931,72 @@ def mapped_tag(label, known):
     ):
         return None
     tag = re.sub(r"[ _]+", "_", gallery.fold(value if sep else label))
-    tag = ALIASES.get(tag, tag)
-    return tag if tag in known else None
+    normalized = tag.replace("-", "_")
+    candidates = {tag, normalized, normalized.replace("_", "-")}
+    for candidate in (tag, normalized):
+        alias = ALIASES.get(candidate)
+        if alias in known:
+            return alias
+    if tag in known:
+        return tag
+    hits = candidates & known
+    return hits.pop() if len(hits) == 1 else None
+
+
+@lru_cache(maxsize=1)
+def character_tags():
+    with (tagger.root / "selected_tags.csv").open(encoding="utf8") as f:
+        return {r["name"] for r in csv.DictReader(f) if r["category"] == "4"}
+
+
+def extra_label(label):
+    ns, sep, value = gallery.fold(label).partition(":")
+    name = (value if sep else ns).replace(" ", "_")
+    if ns == "character":
+        try:
+            known = character_tags()
+        except FileNotFoundError:
+            known = set()
+        # Accept an unambiguous two-part name in either order.
+        names = {name}
+        if name.count("_") == 1:
+            names.add("_".join(reversed(name.split("_"))))
+        hits = names & known
+        if len(hits) == 1:
+            return "character", hits.pop()
+    elif (sep and ns not in {"female", "male", "mixed", "misc", "other", "location"}) or name in {
+        "ai_generated", "ai_assisted", "translated"
+    }:
+        return "metadata", None
+    return "manual", None
+
+
+def add_labels(result, labels, raw=None, adjusted=None, characters=None):
+    try:
+        known = vocabulary()
+    except FileNotFoundError:
+        known = set(raw or {})
+    for label in labels:
+        tag = mapped_tag(label, known)
+        kind = "visual"
+        if not tag:
+            kind, tag = extra_label(label)
+            if kind == "metadata":
+                result["unsupported"].append(label)
+                continue
+        scores = characters if kind == "character" else adjusted
+        score = (scores or {}).get(tag)
+        original = (raw or {}).get(tag) if kind == "visual" else score
+        state = ("manual" if kind == "manual" else
+                 "match" if score is not None and score >= .65 else
+                 "review" if score is not None and score >= .35 else "weak")
+        item = dict(label=label, tag=tag or "", score=score, raw=original, state=state)
+        if kind != "visual":
+            item["kind"] = kind
+        if raw is None and tag:
+            item["unscored"] = True
+        result["matches"].append(item)
+    result["matches"].sort(key=lambda x: x["score"] or 0, reverse=True)
 
 
 def page_info(src):
@@ -935,6 +1017,8 @@ def gallery_signal(db, gid, pid, digest, result, votes, mode):
         return
     by_tag = {}
     for m in result["matches"]:
+        if m.get("kind") in ("manual", "character") or m.get("unscored"):
+            continue
         decision = votes.get(m["label"])
         tag = m["tag"]
         if decision in ("yes", "no"):
@@ -1024,37 +1108,14 @@ def refresh_signal(db, gid, pid):
 
 def page_record(src, pid, digest, prediction):
     raw = prediction["raw"]
-    try:
-        known = vocabulary()
-    except FileNotFoundError:
-        known = set(raw)
     key = (src["gid"], pid)
     with DB() as db:
         page_schema(db)
         db.execute("BEGIN IMMEDIATE")
         adjusted = postcheck.gallery_scores(db, postcheck.adjusted(db, raw, digest=digest))
-        matches = []
-        unsupported = []
-        for label in src["labels"]:
-            tag = mapped_tag(label, known)
-            if not tag:
-                unsupported.append(label)
-                continue
-            score = adjusted.get(tag)
-            state = (
-                "match"
-                if score is not None and score >= 0.65
-                else "review" if score is not None and score >= 0.35 else "weak"
-            )
-            matches.append(
-                dict(label=label, tag=tag, score=score, raw=raw.get(tag), state=state)
-            )
-        matches.sort(key=lambda x: x["score"] or 0, reverse=True)
-        result = dict(
-            matches=matches,
-            unsupported=unsupported,
-            lessons=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
-        )
+        result = dict(matches=[], unsupported=[], labelVersion=2,
+                      lessons=db.execute("SELECT count(*) FROM lessons").fetchone()[0])
+        add_labels(result, src["labels"], raw, adjusted, prediction.get("characters"))
         db.execute(
             """INSERT INTO page_library(gid,page,link,title,digest,result)
             VALUES(?,?,?,?,?,?) ON CONFLICT(gid,page) DO UPDATE SET
@@ -1193,10 +1254,47 @@ def page_loop(st, halt):
 
 def reviewed(data, votes):
     result = json.loads(data)
+    if not result.get("labelVersion"):
+        labels = result["unsupported"]
+        result["unsupported"] = []
+        add_labels(result, labels)
     decisions = json.loads(votes)
     for item in result["matches"]:
         item["decision"] = decisions.get(item["label"], "auto")
     return result
+
+
+def score_new_labels(d):
+    key = (d["gid"], d["page"])
+    with DB() as db:
+        row = db.execute("SELECT link,digest,result FROM page_library WHERE gid=? AND page=?", key).fetchone()
+    if not row or row[1] != d["digest"]:
+        raise ValueError("Page changed. Refresh the matches.")
+    result = reviewed(row[2], "{}")
+    labels = [m["label"] for m in result["matches"] if m.get("unscored")]
+    if not labels:
+        return True
+    image = gallery.public_page(row[0], key[1])
+    data = base64.b64decode(image["content"])
+    if hashlib.sha256(data).hexdigest() != row[1]:
+        raise ValueError("The preview changed. Existing scores and reviews were kept.")
+    prediction = tagger.analyze_bytes(data, True)
+    raw = prediction["raw"]
+    with DB() as db:
+        db.execute("BEGIN IMMEDIATE")
+        adjusted = postcheck.gallery_scores(db, postcheck.adjusted(db, raw, digest=row[1]))
+        result["matches"] = [m for m in result["matches"] if not m.get("unscored")]
+        for item in result["matches"]:
+            item.pop("decision", None)
+        add_labels(result, labels, raw, adjusted, prediction.get("characters"))
+        result["labelVersion"] = 2
+        if not db.execute(
+            "UPDATE page_library SET result=? WHERE gid=? AND page=? AND digest=? AND result=?",
+            (json.dumps(result), *key, row[1], row[2]),
+        ).rowcount:
+            raise ValueError("Page changed. Refresh the matches.")
+        refresh_signal(db, *key)
+    return True
 
 
 def page_action(d):
@@ -1254,7 +1352,7 @@ def page_action(d):
                 not row
                 or row[2] != d.get("digest")
                 or d.get("label")
-                not in [m["label"] for m in json.loads(row[0])["matches"]]
+                not in [m["label"] for m in reviewed(row[0], row[1])["matches"]]
             ):
                 raise ValueError("Page changed. Refresh the matches.")
             votes = json.loads(row[1])
@@ -1291,7 +1389,7 @@ def page_action(d):
                 if t.strip()
             ]
             show = d.get("filter", "all")
-            cutoff = float(d.get("cut", 0)) / 100
+            cutoff = 0 if show in ("manual", "metadata") else float(d.get("cut", 0)) / 100
             results = []
             count = 0
             for g, n, title, digest, data, votes in db.execute(
@@ -1311,8 +1409,17 @@ def page_action(d):
                         or (show == "positive" and status in ("match", "confirmed"))
                     ) and (not cutoff or (m["score"] or 0) >= cutoff)
 
+                if show == "metadata":
+                    if not r["unsupported"] or not all(
+                        any(t in gallery.fold(label).replace("_", " ") for label in r["unsupported"])
+                        for t in terms
+                    ):
+                        continue
+                    terms_for_page = []
+                else:
+                    terms_for_page = terms
                 candidates = [m for m in r["matches"] if passes(m)]
-                if (show != "all" or cutoff) and not candidates:
+                if show != "metadata" and (show != "all" or cutoff) and not candidates:
                     continue
                 if show == "all" and terms:
                     candidates = [
@@ -1326,7 +1433,7 @@ def page_action(d):
                         t in gallery.fold(m["label"] + " " + m["tag"]).replace("_", " ")
                         for m in candidates
                     )
-                    for t in terms
+                    for t in terms_for_page
                 ):
                     continue
                 count += 1

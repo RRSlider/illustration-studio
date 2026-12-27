@@ -25,7 +25,11 @@ def identify(value):
     )
 
 
-class PreviewConnectionError(ValueError):
+class GalleryConnectionError(ValueError):
+    """A connection failed before a usable response arrived."""
+
+
+class PreviewConnectionError(GalleryConnectionError):
     """Only the individual image transfer failed."""
 
 
@@ -74,7 +78,7 @@ def fetch(url, body=None, key=None, image=False, markup=False):
             message = f"{target} timed out."
         else:
             message = f"Could not connect to the {target.lower()}."
-        failure = PreviewConnectionError if image else ValueError
+        failure = PreviewConnectionError if image else GalleryConnectionError
         raise failure(message + " Retry later.") from None
     except (UnicodeError, json.JSONDecodeError):
         raise ValueError("Gallery server returned unreadable metadata.") from None
@@ -191,7 +195,13 @@ class GalleryHTML(HTMLParser):
 
 def gallery_html(url, gid):
     parser = GalleryHTML(gid)
-    parser.feed(fetch(url, markup=True))
+    try:
+        markup = fetch(url, markup=True)
+    except GalleryConnectionError:
+        # Retry a transient listing/page failure once, never an HTTP or certificate error.
+        time.sleep(3)
+        markup = fetch(url, markup=True)
+    parser.feed(markup)
     return parser
 
 

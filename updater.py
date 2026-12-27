@@ -97,6 +97,10 @@ def check(manual=False):
         tree = commit["commit"]["tree"]["sha"]
         if not all(re.fullmatch("[a-f0-9]{40}", v) for v in (sha, tree)):
             raise ValueError("Bad revision")
+        # A staged Dev build may already include the published revision.
+        if cfg.get("devBuild") == CURRENT.name and cfg.get("devBase") == sha:
+            status = "Dev build " + CURRENT.name[6:14] + " · includes " + sha[:8]
+            return
         if CURRENT.name == "build-" + sha or cfg.get("currentSha") == sha:
             status = "Up to date · " + sha[:8]
             return

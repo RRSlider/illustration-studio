@@ -24,16 +24,20 @@ function pageCard(r){
   })
   card.append(load)
  }
- matchLine(card,'p',r.matches.length+' comparable tags · '+r.lessons+' saved Danbooru lessons at scan time')
+ if(r.matches.some(m=>m.unscored))card.append(matchControl('Score new labels',async()=>{
+  await api('pageScoreNew',{gid:r.gid,page:r.page,digest:r.digest})
+  await loadMatches()
+ }))
+ matchLine(card,'p',r.matches.length+' page labels · '+r.lessons+' saved Danbooru lessons at scan time')
  const weak=document.createElement('details')
  matchLine(weak,'summary','Weak or missing scores')
  for(const m of r.matches){
   const line=document.createElement('div')
   line.style.cssText='padding:9px 0;border-top:1px solid #64748b55;touch-action:pan-y'
   const pct=s=>s==null?'—':Math.round(100*s)+'%'
-  matchLine(line,'b',m.label+' · '+pct(m.score))
-  const status=m.decision==='yes'?'Confirmed':m.decision==='no'?'Rejected':({match:'Suggested match',review:'Review',weak:'Weak or missing'})[m.state]
-  matchLine(line,'small',m.tag+' · '+status+(m.raw!==m.score?' · Original '+pct(m.raw):'')).style.display='block'
+  matchLine(line,'b',m.label+' · '+(m.unscored?'Not scanned':m.kind==='manual'?'Manual only':pct(m.score)))
+  const status=m.decision==='yes'?'Confirmed':m.decision==='no'?'Rejected':({match:'Suggested match',review:'Review',weak:'Weak or missing',manual:'Needs manual review'})[m.state]
+  matchLine(line,'small',(m.tag?m.tag+' · ':'')+status+(m.raw!==m.score?' · Original '+pct(m.raw):'')).style.display='block'
   const buttons=document.createElement('div');buttons.className='row'
   const vote=async value=>{
    await api('pageVote',{gid:r.gid,page:r.page,digest:r.digest,label:m.label,vote:value})
@@ -51,18 +55,20 @@ function pageCard(r){
    if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*2)(dx>0?yes:no).click()
   }
   line.append(buttons)
-  ;(m.state==='weak'&&m.decision==='auto'&&val('matchFilter')!=='weak'?weak:card).append(line)
+  ;(m.state==='weak'&&!m.unscored&&m.decision==='auto'&&val('matchFilter')!=='weak'?weak:card).append(line)
  }
  if(weak.children.length>1)card.append(weak)
  if(r.unsupported.length){
   const more=document.createElement('details')
-  matchLine(more,'summary','Unsupported gallery labels ('+r.unsupported.length+')')
+  matchLine(more,'summary','Gallery metadata ('+r.unsupported.length+')')
+  more.open=val('matchFilter')==='metadata'
   matchLine(more,'p',r.unsupported.join(' · '));card.append(more)
  }
  return card
 }
 async function loadMatches(){
  const request=++matchRequest
+ $('matchCut').disabled=['metadata','manual'].includes(val('matchFilter'))
  const data=await api('pageList',matchParams())
  if(request!==matchRequest||!data?.rows)return
  $('matchNote').textContent=''
