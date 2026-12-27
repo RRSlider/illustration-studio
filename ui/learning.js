@@ -285,6 +285,15 @@ function gallerySummary(g){
 function renderLearning(d){
  $('galleryHealth').textContent=gallerySummary(d.galleryLearning)
  renderProfiles(d.profiles||[])
+ const fit=d.visualFit, results=$('visualResults')
+ results.replaceChildren()
+ $('visualHealth').textContent='Local visual training · '+(fit?.count?fit.count.toLocaleString()+' lessons':'Waiting for 100 lessons and an idle queue')
+ for(const [group,r] of Object.entries(fit?.groups||{})){
+  const score=r.candidates?' · F1 '+(100*r.before.f1).toFixed(2)+' → '+(100*r.after.f1).toFixed(2)+' · '+r.candidates+' candidates':''
+  const line=document.createElement('p')
+  line.textContent=group+' · '+(r.enabled?'Trained scoring':'Existing scoring')+score
+  results.append(line)
+ }
  const latest=d.runs[0], pct=v=>v==null?'—':v.toFixed(1)+'%'
  const metrics=([hit,pred,truth])=>[pred?100*hit/pred:null,truth?100*hit/truth:null,pred+truth?200*hit/(pred+truth):null]
  const add=(parent,tag,text='')=>{

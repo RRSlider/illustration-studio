@@ -2,6 +2,9 @@
 <details class="box" id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<details><summary id="visualHealth">Local visual training</summary>
+<div id="visualResults"></div>
+<p>Five-fold checks compare F1 against existing corrections on Danbooru tag candidates. Higher is better. A group only switches on if probability error falls and F1 holds or improves. Applies to full-image scans with learned corrections enabled. Refreshes automatically after learning finishes.</p></details>
 <p id="galleryHealth"></p>
 <details id="gapPanel">
 <summary>Find learning gaps · automatic Test &amp; Learn</summary>

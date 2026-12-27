@@ -281,17 +281,23 @@ def database():
             gid INTEGER, page INTEGER, digest TEXT, tag TEXT, vote INTEGER, PRIMARY KEY(gid,page,tag))""")
         db.execute("CREATE TABLE IF NOT EXISTS gallery_checks(digest TEXT PRIMARY KEY, sample TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS dan_looks(digest TEXT PRIMARY KEY, data TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS visual_fit(id INTEGER PRIMARY KEY, data TEXT)")
+        db.execute("CREATE TRIGGER IF NOT EXISTS invalidate_visual AFTER DELETE ON lessons "
+                   "BEGIN DELETE FROM visual_fit; END")
         db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
 
 def offsets(db, pid=0, digest=""):
+    rows = db.execute("SELECT votes FROM lessons WHERE post!=? AND digest!=?", (pid, digest))
+    return lesson_offsets(json.loads(row[0]) for row in rows)
+
+
+def lesson_offsets(lessons):
     totals = {}
     evidence = {}
-    for row in db.execute(
-        "SELECT votes FROM lessons WHERE post!=? AND digest!=?", (pid, digest)
-    ):
-        for tag, v in json.loads(row[0]).items():
+    for votes in lessons:
+        for tag, v in votes.items():
             if tag in tagger.VISUAL:
                 # Reconstruct the model score from the stored signed lesson.
                 p = 1 - v if v >= 0 else -v / .35
@@ -480,6 +486,110 @@ def danbooru_looks(db, raw, pixels=None, exclude=""):
     return dict(examples=count,groups=groups)
 
 
+# Local second-stage classifiers. No image data, upload feedback or batch test
+# rows enter training. Unlisted Danbooru tags can be missing annotations.
+STYLE_TAGS = set("monochrome greyscale sepia colorful realistic retro_artstyle pixel_art "
+                 "limited_palette pastel_colors traditional_media faux_traditional_media mixed_media".split())
+FIT_GROUPS = {**LOOK_TAGS, "Style": STYLE_TAGS, "Rendering": LOOK_TAGS["Rendering"] - STYLE_TAGS}
+FIT_VERSION = 1
+
+
+def visual_model(db):
+    row = db.execute("SELECT data FROM visual_fit WHERE id=1").fetchone()
+    model = json.loads(row[0]) if row else {}
+    return model if model.get("version") == FIT_VERSION else {}
+
+
+def visual_features(group, raw, tag):
+    keys = LOOK_KEYS if group in ("Rendering", "Style") else LOOK_TAGS[group] | LOOK_CONTEXT[group]
+    p = min(.9999, max(.0001, raw[tag]))
+    return {"bias": 1., "strength": math.log(p / (1-p)),
+            **{t: raw[t] for t in raw if t != tag and t in keys and raw[t] >= .05}}
+
+
+def visual_predict(weights, features, p):
+    delta = sum(v * weights.get(k, 0.) for k, v in features.items())
+    return shift(p, max(-2., min(2., delta)))
+
+
+def fit_tag(rows):
+    # L2-regularized logistic regression with the raw logit as a fixed
+    # starting point. Diagonal curvature bound gives a stable gradient step.
+    if len(rows) < 16 or min(sum(y for _, y, _ in rows), sum(not y for _, y, _ in rows)) < 4:
+        return {}
+    weights = {}
+    step = 1 / (3 + .25 * sum(v*v for _, _, x in rows for v in x.values()))
+    for _ in range(32):
+        gradient = {k: -3*w for k,w in weights.items()}
+        for _, y, x in rows:
+            z = x["strength"] + sum(v*weights.get(k, 0.) for k,v in x.items())
+            err = y - 1 / (1 + math.exp(-max(-30., min(30., z))))
+            for k,v in x.items():
+                gradient[k] = gradient.get(k, 0.) + err*v
+        for k,v in gradient.items():
+            weights[k] = weights.get(k, 0.) + step*v
+    return weights
+
+
+def visual_metrics(pairs):
+    hits = sum(y and p >= .35 for y,p in pairs)
+    total = sum(y + (p >= .35) for y,p in pairs)
+    return dict(f1=2*hits/max(1,total), error=sum((y-p)**2 for y,p in pairs)/max(1,len(pairs)))
+
+
+def train_visual(lessons):
+    # Keep all candidates from one image together. Use a different hash
+    # from the queue's reserved test split. Refit both scorers in each fold.
+    samples = {g: {} for g in FIT_GROUPS}
+    folds = []
+    for digest, encoded in lessons:
+        fold = hashlib.sha256(digest.encode()).digest()[0] % 5
+        votes = {t:v for t,v in json.loads(encoded).items() if t in LOOK_KEYS}
+        folds.append((fold, votes))
+        raw = {t:round(1-v if v >= 0 else -v/.35, 4) for t,v in votes.items()}
+        for group, tags in FIT_GROUPS.items():
+            for tag in tags.intersection(raw):
+                if raw[tag] >= .05:
+                    x = visual_features(group, raw, tag)
+                    samples[group].setdefault(tag, []).append((fold, raw[tag], votes[tag]>=0, x))
+    baselines = [lesson_offsets(v for f,v in folds if f != i) for i in range(5)]
+    model = dict(version=FIT_VERSION, count=len(folds), groups={}, weights={})
+    for group, tags in samples.items():
+        before, after, weights = [], [], {}
+        for tag, rows in sorted(tags.items()):
+            tested = len(after)
+            for i, baseline in enumerate(baselines):
+                fit = fit_tag([(p,y,x) for f,p,y,x in rows if f != i])
+                if not fit:
+                    continue
+                for f,p,y,x in rows:
+                    if f == i:
+                        before.append((y, shift(p, baseline.get(tag, 0))))
+                        after.append((y, visual_predict(fit, x, p)))
+            if len(after) > tested and (fit := fit_tag([(p,y,x) for _,p,y,x in rows])):
+                weights[tag] = fit
+        old, new = visual_metrics(before), visual_metrics(after)
+        enabled = bool(weights and len(after) >= 50 and sum(y for y,_ in after) >= 12
+                       and new["error"] < old["error"] and new["f1"] >= old["f1"])
+        model["groups"][group] = dict(enabled=enabled, candidates=len(after), before=old, after=new)
+        if enabled:
+            model["weights"][group] = weights
+    return model
+
+
+def refresh_visual():
+    with database() as db:
+        count = db.execute("SELECT count(*) FROM lessons").fetchone()[0]
+        if count < 100 or visual_model(db).get("count") == count:
+            return
+        lessons = db.execute("SELECT digest,votes FROM lessons ORDER BY post").fetchall()
+    model = train_visual(lessons)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if [d for d, in db.execute("SELECT digest FROM lessons ORDER BY post")] == [d for d,_ in lessons]:
+            db.execute("INSERT OR REPLACE INTO visual_fit VALUES(1,?)", (json.dumps(model),))
+
+
 def upload_scores(db, pixels, raw, *, compare=False, measurements=None, source_digest=""):
     data = base64.b64decode(pixels, validate=True)
     digest = hashlib.sha256(data).hexdigest()
@@ -489,8 +599,13 @@ def upload_scores(db, pixels, raw, *, compare=False, measurements=None, source_d
         _uploads[digest] = (frozenset(raw), features)
         if len(_uploads) > 256:
             del _uploads[next(iter(_uploads))]
-    scores = gallery_scores(db, adjusted(db, raw))
+    scores = adjusted(db, raw)
     paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    for group, weights in visual_model(db).get("weights", {}).items():
+        for tag, fit in weights.items():
+            if tag not in paused and raw.get(tag, 0) >= .05:
+                scores[tag] = visual_predict(fit, visual_features(group, raw, tag), raw[tag])
+    gallery_scores(db, scores)
     # Separate bounded log-odds adjustment for local scans only. A tie is neutral.
     for tag, net, n in db.execute("SELECT tag,sum(vote),count(*) FROM upload_feedback GROUP BY tag"):
         if tag in scores and tag not in paused:

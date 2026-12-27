@@ -133,6 +133,7 @@ def dashboard():
             return sorted(pairs, key=lambda row: (-abs(row[1] - row[2]), row[0]))[:5]
 
         return dict(
+            visualFit={k:v for k,v in postcheck.visual_model(db).items() if k != "weights"},
             galleryLearning=postcheck.gallery_status(db),
             profiles=postcheck.profile_list(db),
             saved=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
@@ -1326,10 +1327,23 @@ def page_step(st):
         st.inference.release()
 
 
+def refresh_after_learning():
+    if not postcheck.dbfile.exists():
+        return
+    state = load()
+    if state and not state["finished"] and state.get("due", 0) <= time.time():
+        return
+    postcheck.refresh_visual()
+
+
 def page_loop(st, halt):
+    next_fit = 0
     while not halt.is_set():
         try:
             delay = 1.5 if page_step(st) else 6
+            if time.monotonic() >= next_fit and not st.state["busy"]:
+                next_fit = time.monotonic() + 30
+                refresh_after_learning()
         except Exception:
             delay = 15
         halt.wait(delay)
