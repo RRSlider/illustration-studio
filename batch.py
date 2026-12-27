@@ -16,6 +16,8 @@ DB = postcheck.database
 
 def init(db):
     postcheck.profile_tables(db)
+    db.execute("CREATE TABLE IF NOT EXISTS gap_tests(digest TEXT PRIMARY KEY, labels TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS gap_pages(tag TEXT PRIMARY KEY, page INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS scan_preference(id INTEGER PRIMARY KEY, mode TEXT)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS scan_archives(id INTEGER PRIMARY KEY, stamp INTEGER, mode TEXT, checked INTEGER, results TEXT)"
@@ -134,6 +136,91 @@ def dashboard():
             paused=db.execute("SELECT tag,stamp,wins,losses FROM paused_tags ORDER BY stamp DESC,tag").fetchall(),
             runs=runs, better=ranked(1), worse=ranked(-1), events=events[:12],
         )
+
+
+# Only search supported visual concepts, never project prompts or user images.
+GAP_GROUPS = {
+    "Lighting": "candlelight backlighting sunlight moonlight sunset dappled_sunlight "
+                "sidelighting spotlight light_rays neon_lights colored_shadow twilight "
+                "shadow dusk night bokeh lens_flare",
+    "Rendering": "anime_coloring lineart painterly high_contrast watercolor_(medium) "
+                 "screentones no_lineart traditional_media crosshatching outline "
+                 "halftone sketch sepia monochrome greyscale",
+    "Framing": "full_body cowboy_shot portrait upper_body close-up from_above "
+               "from_below wide_shot depth_of_field",
+    "Face and eyes": "eyelashes half-closed_eyes purple_eyes eyes_visible_through_hair smile blush",
+}
+GAP_TAGS = {t for text in GAP_GROUPS.values() for t in text.split()}
+
+
+def gap_plan(db, config):
+    group = config.get("group", "Lighting + rendering")
+    size = config.get("size", 4)
+    rounds = config.get("rounds", 1)
+    if (type(size) is not int or size not in (2, 4, 8)
+            or type(rounds) is not int or not 1 <= rounds <= 10):
+        raise ValueError("Choose 2, 4 or 8 searches and 1–10 rounds.")
+    if group == "Lighting + rendering":
+        groups = ["Lighting", "Rendering"]
+    elif group == "All categories":
+        groups = list(GAP_GROUPS)
+    elif group in GAP_GROUPS:
+        groups = [group]
+    else:
+        raise ValueError("Choose a gap category.")
+    try:
+        known = GAP_TAGS & vocabulary()
+    except FileNotFoundError:
+        raise ValueError("Run Setup Tagger first.") from None
+    positives = Counter()
+    for data, in db.execute("SELECT votes FROM lessons"):
+        # A positive vote means both a real label and a usable model score.
+        positives.update(t for t, v in json.loads(data).items() if t in known and v >= 0)
+    tested, missed = Counter(), Counter()
+    for data, in db.execute(
+        "SELECT labels FROM gap_tests WHERE digest NOT IN (SELECT digest FROM lessons)"
+    ):
+        for t, miss in json.loads(data).items():
+            tested[t] += 1
+            missed[t] += int(miss)
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    pages = dict(db.execute("SELECT tag,page FROM gap_pages"))
+    buckets = []
+    for category in groups:
+        rows = []
+        for tag in GAP_GROUPS[category].split():
+            if tag not in known:
+                continue
+            n, total, errors = positives[tag], tested[tag], missed[tag]
+            # Smooth small samples and rotate searches that produced no usable scores.
+            risk = (errors + 1) / (total + 4)
+            score = (max(0, 1 - n / 20) + risk + .4 * (tag in paused)) / (1 + .25 * pages.get(tag, 0))
+            rows.append(dict(tag=tag, group=category, positives=n, tests=total,
+                             misses=errors, paused=tag in paused, page=pages.get(tag, 0)+1,
+                             priority=round(score, 4)))
+        buckets.append(sorted(rows, key=lambda x: -x["priority"]))
+    ranked = []
+    while any(buckets):
+        for bucket in buckets:
+            if bucket:
+                ranked.append(bucket.pop(0))
+    if not ranked:
+        raise ValueError("No matching general tags in this tagger vocabulary.")
+    return dict(targets=ranked[:size], group=group, rounds=rounds, size=size)
+
+
+def gap_sources(plan):
+    return [dict(site="dan", tags=row["tag"]+" rating:g", target=row["tag"], start=row["page"])
+            for row in plan["targets"]]
+
+
+def gap_queue(db, config):
+    plan = gap_plan(db, config)
+    sources = gap_sources(plan)
+    queue = create(dict(links="https://danbooru.donmai.us/posts?tags=" +
+                       parse.quote(sources[0]["tags"]), pages=1, mode="learn"))
+    queue.update(sources=sources, gaps=plan, gapHistory=[])
+    return queue
 
 
 def source(link):
@@ -301,6 +388,8 @@ def listing(src, n, auth):
 
 def retrieve(src, pid, auth):
     if src["site"] == "dan":
+        if src.get("target"):
+            return postcheck.load(pid, general_target=src["target"])
         return postcheck.load(pid)
     if src["site"] == "eh":
         data = gallery.public_page(src["url"], pid)
@@ -382,6 +471,14 @@ def process(s, src, pid, auth):
         s["learned"] += int(result["learned"])
         s["held"] += int(held)
         adjusted = result["scores"]
+        target = src.get("target")
+        if target:
+            stats = s.setdefault("gapResults", {}).setdefault(target, dict(
+                checked=0, positives=0, held=0, misses=0))
+            stats["checked"] += 1
+            stats["positives"] += int(not held and target in raw and target in labels)
+            stats["held"] += int(held)
+            stats["misses"] += int(held and adjusted.get(target, 0) < .35)
     else:
         adjusted = raw
     if labels and not character and (s["mode"] == "test" or held):
@@ -419,6 +516,10 @@ def process(s, src, pid, auth):
             if (s["checked"]+1) % 20 == 0:
                 postcheck.rebuild_profiles(db, s["character"])
         elif site == "dan" and held and labels:
+            gaps = {t: adjusted.get(t, 0) < .35 for t in truth & GAP_TAGS}
+            if gaps:
+                db.execute("INSERT OR REPLACE INTO gap_tests VALUES(?,?)",
+                           (digest, json.dumps(gaps)))
             # Only scores in this band can cross 0.35 at the maximum ±0.8 offset.
             sample = {t: (p, t in truth) for t, p in raw.items() if 0.19 <= p <= 0.55}
             db.execute("INSERT INTO learning_samples VALUES(?,?)", (digest, json.dumps(sample)))
@@ -435,12 +536,21 @@ def process(s, src, pid, auth):
 def save(s, completed=False):
     with DB() as db:
         db.execute("BEGIN IMMEDIATE")
-        if not s["checked"] and not s["scanned"]:
+        if not s.get("gaps") and not s["checked"] and not s["scanned"]:
             db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
         if completed:
             if s["mode"] == "character":
                 postcheck.rebuild_profiles(db, s["character"])
             finish_evaluation(db, s)
+            if s.get("gaps"):
+                for src in s["sources"]:
+                    db.execute("INSERT OR REPLACE INTO gap_pages VALUES(?,?)",
+                               (src["target"], 0 if src.get("empty") else src["start"]))
+                s["gapHistory"].append([src["target"] for src in s["sources"]])
+                if s["cycles"] < s["gaps"]["rounds"]:
+                    s["gaps"] = gap_plan(db, s["gaps"])
+                    s["sources"] = gap_sources(s["gaps"])
+                    s["finished"] = False
         db.execute("INSERT OR REPLACE INTO queue_state VALUES (1,?)", (json.dumps(s),))
 
 
@@ -457,6 +567,8 @@ def step(s, auth):
     src = s["sources"][s["index"]]
     if not s["todo"]:
         rows, end = listing(src, src["start"] + s["page"], auth)
+        if src.get("target"):
+            src["empty"] = not rows
         s["scanned"] += 1
         s["todo"] = rows
         s["end"] = end
@@ -546,6 +658,9 @@ def action(st, d):
         op = d["action"]
         active = bool(worker and worker.is_alive())
         s = load()
+        if op == "gapPlan":
+            with DB() as db:
+                return gap_plan(db, d)
         if op == "characterForget":
             if active or (s and s.get("character") == d["name"]):
                 raise ValueError("Finish and archive or clear the character scan first.")
@@ -586,11 +701,13 @@ def action(st, d):
                     "INSERT INTO scan_archives(stamp,mode,checked,results) VALUES(?,?,?,?)",
                     (int(time.time()), s["mode"], s["checked"], results),
                 )
-                db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
+                if not s.get("gaps"):
+                    db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
+                preferred = db.execute("SELECT mode FROM scan_preference WHERE id=1").fetchone()
                 db.execute("DELETE FROM queue_results")
                 db.execute("DELETE FROM queue_state")
             message = ""
-            return dict(preferred=s["mode"])
+            return dict(preferred=preferred[0] if preferred else "test")
         if op == "batchExport":
             with DB() as db:
                 if d.get("archive"):
@@ -606,7 +723,7 @@ def action(st, d):
                 ]
         if op == "batchPause":
             stop.set()
-        if op in ("batchStart", "batchResume", "batchClear"):
+        if op in ("batchStart", "batchResume", "batchClear", "gapStart"):
             if active:
                 raise ValueError("Pause the active queue first.")
             if op == "batchClear":
@@ -618,6 +735,11 @@ def action(st, d):
                     db.execute("DELETE FROM queue_state")
                 message = ""
                 return {}
+            if op == "gapStart":
+                if s:
+                    raise ValueError("Finish and archive the existing scan before gap learning.")
+                with DB() as db:
+                    s = gap_queue(db, d)
             if op == "batchStart":
                 if s:
                     raise ValueError("Export or clear the previous queue first.")

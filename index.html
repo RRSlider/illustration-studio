@@ -513,6 +513,18 @@ body[data-space=references] #refPane{grid-column:2}
 <details class="box" id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<details id="gapPanel">
+<summary>Find learning gaps · automatic Test &amp; Learn</summary>
+<p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates the priorities for the next round.</p>
+<label>Focus<select id="gapGroup"><option>Lighting + rendering</option><option>Lighting</option><option>Rendering</option><option>Framing</option><option>Face and eyes</option><option>All categories</option></select></label>
+<div class="grid"><label>Searches per round<select id="gapSize"><option>2</option><option selected>4</option><option>8</option></select></label>
+<label>Rounds<select id="gapRounds"><option selected>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label></div>
+<div class="row"><button id="gapRefresh">Recheck gaps</button><button id="gapRun" class="primary" disabled>Start automatic learning</button></div>
+<p id="gapNotice" role="status"></p>
+<p id="gapBudget"></p><div id="gapTargets"></div>
+<small>Positives count labeled examples with a usable model score. Misses use new held-out checks at the 0.35 cutoff. A dash means no tests yet. Targeted scans can overrepresent the chosen tags.</small>
+
+</details>
 <details id="characterPanel">
 <summary id="profileSummary">Character profiles</summary>
 <p>Learn a character from solo Danbooru posts. For a new image choose Analyze reference → Possible characters. Suggestions always need your confirmation.</p>
@@ -1746,6 +1758,7 @@ async function showArchives(){
 bind('archiveScan',async()=>{
  if(batchBusy)return
  const r=await api('batchArchive')
+ if(r.preferred)preferenceLoaded=false
  renderBatch(r)
  $('batchLinks').value='';$('studyCharacter').value=$('studyLook').value='';$('batchWatch').checked=false;batchHint()
  $('artistMsg').textContent='Predictions saved under Archived predictions. Your scan action is still selected.'
@@ -1955,6 +1968,31 @@ function renderLearning(d){
  if(d.events.length)add(log,'h4','Recent decisions')
  for(const [t,tag,action,w,l] of d.events)add(log,'div',action+' · '+tag+' · '+w+' right, '+l+' wrong · '+date(t))
 }
+let gapVersion=0
+function gapSettings(){return {group:val('gapGroup'),size:num('gapSize'),rounds:num('gapRounds')}}
+async function previewGaps(){
+ const version=++gapVersion
+ $('gapRun').disabled=true
+ $('gapNotice').textContent='Checking local lessons…'
+ try{
+  const plan=await api('gapPlan',gapSettings())
+  if(version!==gapVersion)return
+  $('gapTargets').replaceChildren()
+  for(const t of plan.targets){
+   const row=document.createElement('p'),name=document.createElement('strong')
+   name.textContent=t.tag.replaceAll('_',' ')
+   row.append(name,' · '+t.group+' · '+t.positives+' positives · Misses '+(t.tests?t.misses+'/'+t.tests:'—')+' · Page '+t.page+(t.paused?' · Correction paused':''))
+   $('gapTargets').append(row)
+  }
+  $('gapBudget').textContent='Up to '+plan.targets.length*20*plan.rounds+' posts across '+plan.rounds+(plan.rounds===1?' round.':' rounds.')+' First searches below.'
+  $('gapNotice').textContent=batchKnown?'Finish and archive the current scan first.':'Ready. No links needed.'
+  $('gapRun').disabled=batchKnown
+ }catch(e){if(version===gapVersion)$('gapNotice').textContent=e.message}
+}
+$('gapPanel').ontoggle=()=>{if($('gapPanel').open)previewGaps()}
+for(const id of ['gapGroup','gapRounds','gapSize'])$(id).onchange=previewGaps
+$('gapRefresh').onclick=previewGaps
+$('gapRun').onclick=()=>batchAction('gapStart')
 let learningBusy=false,learningVersion=''
 async function refreshLearning(){
  if(learningBusy||!$('learningPanel').open)return
@@ -1974,6 +2012,12 @@ setInterval(()=>{if(!document.hidden&&currentSpace==='learning')refreshLearning(
 function renderBatch(r){
  const q=r.queue,active=!!r.active
  batchWorking=active
+ for(const k of ['gapGroup','gapRounds','gapSize'])$(k).disabled=!!q?.gaps&&!q.finished
+ if(q&&$('gapPanel').open){
+  $('gapRun').disabled=true
+  $('gapNotice').textContent=q.gaps?(q.finished?'Complete. Archive this scan to run another.':r.message+' · '+q.checked+' checked · '+q.learned+' learned · '+q.held+' held out'):'Finish and archive the current scan first.'
+ }
+ if(!q&&batchKnown&&$('gapPanel').open)setTimeout(previewGaps,0)
  $('archiveScan').hidden=!q?.finished||active
  for(const id of ['batchLinks','batchPages','batchMode','batchWatch','studyCharacter','studyLook','findCharacter'])$(id).disabled=!!q
  $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
@@ -1989,7 +2033,8 @@ function renderBatch(r){
   if(!preferenceLoaded&&r.preferred){$('batchMode').value=r.preferred;preferenceLoaded=true;batchHint();suggestCharacter()}
   batchKnown=false;return
  }
- if(!batchKnown){
+ if(!batchKnown||q.gaps&&$('batchLinks').dataset.round!==String(q.cycles)){
+  $('batchLinks').dataset.round=String(q.cycles)
   $('batchLinks').value=q.sources.map(x=>{
    if(x.site==='eh')return x.url+(x.start>1?'?p='+(x.start-1):'')
    if(x.site==='r34')return 'https://rule34.xxx/index.php?page=post&'+(x.post?'s=view&id='+x.post:'s=list&tags='+encodeURIComponent(x.tags)+'&pid='+x.offset)
@@ -2008,6 +2053,14 @@ function renderBatch(r){
  $('batchProgress').value=q.finished?$('batchProgress').max:q.index*q.pages+q.page
  $('batchCounts').textContent=[q.scanned+' pages read',q.checked+' analyzed',q.duplicates+' duplicates',q.skipped+' skipped',q.learned+' learned',q.held+' held out'].join(' · ')
  const line=t=>{const p=document.createElement('p');p.textContent=t;box.append(p)}
+ if(q.gaps){
+  $('batchProgress').max=q.sources.length*q.gaps.rounds
+  $('batchProgress').value=q.cycles*q.sources.length+q.index
+  line('Gap learning · '+q.gaps.group+' · Round '+Math.min(q.cycles+1,q.gaps.rounds)+' of '+q.gaps.rounds+(q.finished?'':' · '+src.target))
+  for(const [tag,stats] of Object.entries(q.gapResults||{})){
+   line(tag+' · '+stats.checked+' checked · '+stats.positives+' usable positives · '+(stats.held?stats.misses+'/'+stats.held+' held-out misses':'No held-out checks yet'))
+  }
+ }
  if(q.mode==='character')line(q.character+' · '+q.look+' · Open character profiles to check recognition and prepare a LoRA dataset.')
  if(q.top.length)line('Recurring predictions · '+q.top.map(([k,v])=>k+' ('+v+')').join(', '))
  for(const [name,[hits,predicted,truth]] of Object.entries(q.metrics)){
@@ -2023,7 +2076,11 @@ async function batchAction(op){
  batchBusy=true;clearTimeout(batchTimer)
  let active=false
  try{
-  let args={}
+  let args=op==='gapStart'?gapSettings():{}
+  if(op==='gapStart'){
+   $('gapRun').disabled=true
+   $('gapNotice').textContent='Preparing automated searches…'
+  }
   if(op==='batchStart'||op==='batchResume'){
    args={character:canon(val('studyCharacter')),look:val('studyLook'),links:val('batchLinks'),pages:num('batchPages'),mode:val('batchMode'),watch:$('batchWatch').checked,
     uid:val('ruleUser'),secret:val('ruleSecret')}
@@ -2032,12 +2089,16 @@ async function batchAction(op){
   const r=await api(op,args)
   active=r.active
   renderBatch(r)
+  if(op==='gapStart')$('batchPanel').open=true
   if(!active&&currentSpace==='learning'&&r.queue?.finished)refreshLearning()
   if(!active||op==='batchStart'||r.queue?.mode==='learn')showArchives().catch(e=>note(e.message))
   if(!r.queue&&artistWaiting&&op==='batchClear'){
    const row=artistWaiting;setTimeout(()=>chooseArtist(row),0)
   }
- }catch(e){$('batchStatus').textContent=e.message}
+ }catch(e){
+  $('batchStatus').textContent=e.message
+  if(op==='gapStart'){$('gapRun').disabled=false;$('gapNotice').textContent=e.message}
+ }
  finally{
   batchBusy=false
   if(active||batchWorking)batchTimer=setTimeout(()=>batchAction('batchState'),2500)

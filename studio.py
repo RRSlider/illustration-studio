@@ -363,7 +363,7 @@ def action(d):
     if a in ("watchMode","watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
         import gallery_sources
         return gallery_sources.watch_action(d)
-    if a in ("batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
+    if a in ("gapPlan", "gapStart", "batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
         import batch
         return batch.action(sys.modules[__name__], d)
     if a == "performance":

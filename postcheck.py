@@ -63,7 +63,7 @@ def media_url(url, sizes):
     return bool(hit and hit[1] in sizes)
 
 
-def load(pid, character=None, appearance=None):
+def load(pid, character=None, appearance=None, *, general_target=None):
     try:
         d = json.loads(read(f"https://danbooru.donmai.us/posts/{pid}.json", 2000000))
     except ValueError as exc:
@@ -73,6 +73,8 @@ def load(pid, character=None, appearance=None):
     if d.get("id") != pid or d.get("is_deleted") or d.get("is_banned"):
         raise SkipPost("Deleted or banned post.")
     tags = set(d.get("tag_string_general", "").split())
+    if general_target and (d.get("rating") != "g" or general_target not in tags):
+        raise SkipPost("Rating or target tag changed.")
     if not tags:
         raise SkipPost("No general tags to compare.")
     if character:

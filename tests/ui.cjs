@@ -513,6 +513,29 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(el('learnGraph').querySelectorAll('i').length,2)
  assert.match(el('learnCompare').textContent,/65.9%/)
  console.log('Learning dashboard, health, history and paused tags passed')
+ const origGapNet=w.fetch
+ let gapRequest
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!['gapPlan','gapStart'].includes(d.action))return origGapNet(url,opts)
+  gapRequest=d
+  const data=d.action==='gapPlan'?{rounds:2,targets:[{tag:'candlelight',group:'Lighting',page:1,positives:0,tests:3,misses:2}]}:{}
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>data}
+ }
+ go('renderBatch({})')
+ el('gapRounds').value='2'
+ await el('gapRefresh').onclick()
+ assert.match(el('gapTargets').textContent,/candlelight.*2\/3/)
+ assert.match(el('gapBudget').textContent,/40 posts/)
+ assert(!el('gapRun').disabled)
+ await el('gapRun').onclick()
+ assert.equal(gapRequest.action,'gapStart')
+ assert.equal(gapRequest.group,'Lighting + rendering')
+ assert.equal(gapRequest.rounds,2)
+ assert(!('links' in gapRequest))
+ w.fetch=origGapNet
+ await tick()
+ console.log('Gap planner, budget and link-free start passed')
  const charFetch=w.fetch
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)

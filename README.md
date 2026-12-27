@@ -171,6 +171,14 @@ Use only one launcher at a time. Both open the same local app. Leave the termina
 2. Start with High scores, then use Standard to see less certain details. Read tags as suggestions. Click the ones to keep and copy them or append them to a prompt field. Lighting and setting have their own groups.
 3. To evaluate unseen images, prepare complete general tag lists before seeing predictions. In Blind check paste each list after scanning the corresponding image. Use underscores within tags. The local label report groups predictions by score and shows the fraction in your lists. Local answers stay in memory and never teach the model.
 
+## Automatic gap learning
+
+In **Learning → Find learning gaps**, select a focus and a round budget. The default balances lighting and rendering in four searches. Each search reads up to 20 public general-rated Danbooru posts. The preview is local. **Start automatic learning** sends only the selected tag searches and normal post requests. No account, prompt, local image or project name is needed. Finish and archive any prior scan first.
+
+The planner ranks a curated set of supported visual tags. It prioritizes fewer than 20 usable positive lessons, high miss rates on held-out labels at a 0.35 cutoff and paused corrections. It rotates previous searches and remembers the next page for each tag. Existing saved votes inform coverage. Per-tag held-out miss counts start with this version. The results reflect the examples sampled and do not measure overall accuracy.
+
+Every round uses Check and learn, with roughly one in five images reserved by fingerprint for evaluation. Studio recalculates the next searches automatically and stops at your round limit. Use the usual batch controls to pause, resume or archive. The report separates total checks from usable positive examples. Labels that the model scores below 0.05 cannot contribute a correction. Alternate targeted scans with diverse test-only scans to check for regressions.
+
 ## Check a Danbooru link
 
 Select Test only for evaluation or Check and learn for a new example. **Pasting starts the request immediately.** Only public HTTPS danbooru.donmai.us/posts/ links with an accessible original JPEG, PNG or WebP are supported. The original must be a still image within 25 MB and 40 megapixels. No login cookies are used. Respect access limits and image rights.

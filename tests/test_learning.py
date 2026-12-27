@@ -105,3 +105,54 @@ class Learning(unittest.TestCase):
         batch.action(studio, dict(action="batchClear"))
         with postcheck.database() as db:
             self.assertFalse(db.execute("SELECT * FROM learning_samples").fetchall())
+
+    @patch.object(batch, "vocabulary", return_value={"anime_coloring", "candlelight", "lineart", "sunset"})
+    def test_gap_planning_evidence_and_limits(self, vocab):
+        postcheck.check(1, "abc", {"anime_coloring":.4, "lineart":.2}, {"anime_coloring"}, True)
+        batch.load()
+        with batch.DB() as db:
+            db.execute("INSERT INTO gap_tests VALUES('check',?)", (json.dumps({"sunset":True}),))
+        plan = studio.action(dict(action="gapPlan", size=4))
+        self.assertEqual([t["tag"] for t in plan["targets"]], ["sunset","lineart","candlelight","anime_coloring"])
+        self.assertEqual(plan["targets"][0]["misses"], 1)
+        self.assertEqual(plan["targets"][-1]["positives"], 1)
+        for invalid in [dict(size=0),dict(rounds=11),dict(group="custom")]:
+            with self.assertRaises(ValueError):
+                studio.action(dict(action="gapPlan", **invalid))
+        self.assertIsNone(batch.load())
+
+    @patch.object(batch, "vocabulary", return_value={"anime_coloring", "candlelight", "lineart", "sunset"})
+    def test_gap_rounds_replan_resume_and_archive(self, vocab):
+        batch.load()
+        with batch.DB() as db:
+            db.execute("INSERT INTO scan_preference VALUES(1,'character')")
+            s = batch.gap_queue(db, dict(size=2, rounds=2))
+        batch.save(s)
+        with self.assertRaisesRegex(ValueError, "archive"):
+            studio.action(dict(action="gapStart"))
+        with patch.object(batch, "listing", side_effect=[([1],False),([2],False),([3],False),([11],False)]), \
+             patch.object(batch, "retrieve", side_effect=lambda src,pid,auth:(str(pid).encode(),{src["target"]})), \
+             patch.object(batch.tagger,"analyze_bytes",return_value={"raw":{"candlelight":.2, "anime_coloring":.3}}):
+            for _ in range(8):
+                s=batch.load()
+                self.assertTrue(s["sources"][0]["tags"].endswith(" rating:g"))
+                batch.step(s,{})
+        self.assertEqual(s["gapHistory"], [["candlelight","anime_coloring"],["sunset","lineart"]])
+        self.assertEqual(s["checked"],4)
+        self.assertEqual(s["learned"]+s["held"],4)
+        self.assertGreater(s["held"],0)
+        self.assertEqual(sum(t["held"] for t in s["gapResults"].values()),s["held"])
+        self.assertTrue(s["finished"])
+        self.assertEqual(studio.action(dict(action="batchArchive"))["preferred"], "character")
+        self.assertEqual(studio.action(dict(action="batchState"))["preferred"], "character")
+        plan=studio.action(dict(action="gapPlan"))
+        self.assertTrue(all(t["page"]==2 for t in plan["targets"]))
+        self.assertEqual(sum(t["tests"] for t in plan["targets"]),s["held"])
+
+    def test_gap_verifies_rating_and_target_before_image(self):
+        for rate, tags in [("g","sky"),("s","candlelight")]:
+            with patch.object(postcheck,"read",return_value=json.dumps(
+                    dict(id=12,rating=rate,tag_string_general=tags))) as read:
+                with self.assertRaises(postcheck.SkipPost):
+                    postcheck.load(12, general_target="candlelight")
+                read.assert_called_once()
