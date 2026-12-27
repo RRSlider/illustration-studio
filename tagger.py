@@ -69,7 +69,7 @@ def model():
     import csv, onnxruntime as ort
 
     opt = ort.SessionOptions()
-    opt.intra_op_num_threads = 2
+    opt.intra_op_num_threads = int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "serve" else 2
     opt.inter_op_num_threads = 1
     opt.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     opt.add_session_config_entry("session.intra_op.allow_spinning", "0")
@@ -198,8 +198,10 @@ def analyze_bytes(b, file=False, *, characters=False):
         _idle = None
         if _worker is None or _worker.poll() is not None:
             release()
+            import hardware
+            threads = hardware.current()[2]["threads"]
             _worker = subprocess.Popen(
-                [str(python), "-I", str(Path(__file__).resolve()), "serve"],
+                [str(python), "-I", str(Path(__file__).resolve()), "serve", str(threads)],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -230,7 +232,7 @@ def analyze_bytes(b, file=False, *, characters=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["serve"]:
+    if sys.argv[1:2] == ["serve"]:
         serve()
     elif sys.argv[1:] == ["setup"]:
         setup()

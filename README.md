@@ -13,6 +13,16 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Hardware & performance
+
+Open **Canvas → Hardware & performance**. On first use for each device, Studio times 20 basic feature extractions on a synthetic image after warming up. It reads the active ComfyUI device and up to 32 recent local jobs. Re-run the benchmark after changing backend options. It never submits an image. Without Pillow and NumPy the image timing is unavailable.
+
+**Auto** selects Eco on battery or Conservative for CPU rendering and low-memory systems. Other tiers use available hardware capacity. **Custom** sets a minimum available RAM threshold, CPU temperature limit and tagger thread cap. Save changes on this PC. The active profile checks available readings before each submission, waits for recovery, and leaves in-flight jobs alone. Windows reports power and memory. Linux can also report CPU temperature. Missing sensors are skipped. This cannot guarantee a model will fit. Overnight study safeguards still apply. ComfyUI owns rendering threads, offloading and GPU use.
+
+Timing history stores up to 128 successful single-image jobs per device in the Dev performance directory. It includes job IDs, model, sampler, dimensions, steps and duration. No prompts or images enter that history. Estimates use median time per step for the same model, sampler and dimensions. Earlier jobs may have used different backend settings. Turn off timing updates to freeze the sample set between benchmarks. The tested size and step count are optional and can be undone.
+
+The desktop project library separately checkpoints regular batch plans, including prompts. After a stop or interruption, reopen the project to review or dismiss unsubmitted plans. Check ComfyUI for the last attempted image. Studio excludes it from automatic recovery to avoid duplicate renders. Overnight studies use their existing Resume control.
+
 ## Desktop setup
 
 Extract the whole archive. Use 64-bit Python 3.12 with pip and venv. Setup needs internet to install Qt and the local detection tools. See [detector details](#optimize-overnight) for the model sources.

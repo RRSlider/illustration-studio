@@ -32,6 +32,7 @@ def database():
             """CREATE TABLE IF NOT EXISTS links(
             project TEXT, revision INTEGER, id TEXT, PRIMARY KEY(project,revision,id))"""
         )
+        db.execute("CREATE TABLE IF NOT EXISTS batches(project TEXT PRIMARY KEY, plans TEXT)")
         with db:
             yield db
     finally:
@@ -85,7 +86,7 @@ def dispatch(route, data):
                 "Another window changed this project. Save a copy to keep your edits."
             )
         if op == "delete":
-            for table in ("links", "assets", "revisions"):
+            for table in ("links", "assets", "revisions", "batches"):
                 db.execute(f"DELETE FROM {table} WHERE project=?", (pid,))
             return True
         if op not in ("save", "close"):
@@ -128,3 +129,16 @@ def dispatch(route, data):
             (pid, time.time() - 86400, pid),
         )
         return rev
+
+
+def batch(pid, remaining=None):
+    """Checkpoint desktop plans separately from transferable project revisions."""
+    with database() as db:
+        if remaining is None:
+            row = db.execute("SELECT plans FROM batches WHERE project=?", (key(pid),)).fetchone()
+            return json.loads(row[0]) if row else []
+        if remaining:
+            db.execute("INSERT OR REPLACE INTO batches VALUES (?,?)",
+                       (key(pid), json.dumps(remaining)))
+        else:
+            db.execute("DELETE FROM batches WHERE project=?", (key(pid),))

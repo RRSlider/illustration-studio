@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import request, parse, error
 
+import hardware, projects
+
 desktop_mode = False
 HERE = Path(__file__).resolve().parent
 client = request.build_opener(request.ProxyHandler({}))
@@ -249,40 +251,34 @@ def worker(plans, managed=False, deadline=None):
         import tagger
 
         tagger.release()
+        project = state.get("project") if desktop_mode and not managed else None
         for n, p in enumerate(plans, 1):
             with lock:
                 state["msg"] = f"{n} / {len(plans)} · {p['label']}"
-            while (
-                state["paused"]
-                and not state["stop"]
-                and (not managed or time.time() < deadline)
-            ):
-                time.sleep(0.4)
-            if state["stop"]:
-                break
-            q = api("queue")
-            if q["queue_running"] or q["queue_pending"]:
-                raise ValueError("ComfyUI is busy. Wait for its queue to clear.")
-            if state["stop"]:
-                break
-            if state["paused"]:
-                while (
-                    state["paused"]
-                    and not state["stop"]
-                    and (not managed or time.time() < deadline)
-                ):
-                    time.sleep(0.4)
-                if state["stop"]:
-                    break
+            while not state["stop"] and (not managed or time.time() < deadline):
+                info, config, limits = hardware.current()
+                reason = hardware.hold(info, config, limits)
+                with lock:
+                    state["waiting"] = reason
+                if reason or state["paused"]:
+                    time.sleep(1)
+                    continue
                 q = api("queue")
                 if q["queue_running"] or q["queue_pending"]:
-                    raise ValueError("ComfyUI is busy.")
+                    raise ValueError("ComfyUI is busy. Wait for its queue to clear.")
+                if not state["paused"]:
+                    break
+            if state["stop"] or (managed and time.time() >= deadline):
+                break
             if managed:
                 if state["stop"] or time.time() >= deadline:
                     return
                 import optimizer
 
                 optimizer.guard()
+            if project:
+                # Never replay a possibly submitted job after a crash.
+                projects.batch(project, plans[n:])
             start = time.time()
             job = api("prompt", build(p))["prompt_id"]
             with lock:
@@ -307,6 +303,11 @@ def worker(plans, managed=False, deadline=None):
                 or "\\" in f["filename"]
             ):
                 raise ValueError("Unexpected output path. Check the ComfyUI gallery.")
+            if config["learn"]:
+                try:
+                    hardware.record(info.get("key"), job, h)
+                except OSError:
+                    pass  # A full stats directory must not discard the result.
             with lock:
                 state["items"].append(
                     dict(
@@ -331,6 +332,7 @@ def worker(plans, managed=False, deadline=None):
             state["msg"] = "Stopped · " + str(exc) + " Check the queue before retrying."
     finally:
         with lock:
+            state["waiting"] = ""
             if not managed:
                 state.update(busy=False, paused=False, stop=False, job=None)
 
@@ -340,6 +342,25 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
+    if a == "performance":
+        return hardware.report()
+    if a in ("benchmark", "configureHardware"):
+        with hardware.mutex:
+            if a == "benchmark":
+                if d.get("force") and state["busy"]:
+                    raise ValueError("Finish the current batch before benchmarking.")
+                return hardware.benchmark(api, bool(d.get("force")))
+            hardware.configure(d["config"])
+        import tagger
+        tagger.release()
+        return hardware.report()
+    if desktop_mode and a in ("unfinished", "discardBatch"):
+        with lock:
+            if state["busy"]:
+                raise ValueError("Wait for the current batch to finish.")
+            if a == "discardBatch":
+                projects.batch(d["project"], [])
+            return projects.batch(d["project"])
     if a in ("optState", "optVote", "optStart", "optResume", "optMeasure"):
         import optimizer
 
@@ -393,6 +414,14 @@ def action(d):
         if a == "run":
             if state["busy"] or inference.locked():
                 raise ValueError("Session already active.")
+            if desktop_mode:
+                pid = projects.key(d["project"])
+                remaining = projects.batch(pid)
+                if remaining and (not d.get("recover") or remaining != plans):
+                    raise ValueError("Review or dismiss the unfinished batch in Hardware & performance first.")
+                if d.get("recover") and not remaining:
+                    raise ValueError("This batch was already cleared.")
+                projects.batch(pid, plans)
             state.update(
                 busy=True,
                 paused=False,

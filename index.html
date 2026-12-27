@@ -175,6 +175,25 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
 <div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
 <section><h2>Canvas</h2>
+<details id="performancePanel"><summary>Hardware &amp; performance · <span id="profileBadge">Checking…</span></summary>
+<p id="machine" role="status"></p><p id="speedTest"></p>
+<p id="proven"></p><button id="useProven" hidden>Use tested size and steps</button>
+<label>Performance profile<select id="perfMode"><option>Auto</option><option>Eco</option><option>Conservative</option><option>Balanced</option><option>Performance</option><option>Workstation</option><option>Custom</option></select></label>
+<div id="perfCustom" hidden>
+<label>Minimum available RAM (MiB)<input type="number" id="perfMemory" min="512" max="65536"></label>
+<label>Tagger threads<input type="number" id="perfThreads" min="1" max="16"></label>
+<label>Pause at CPU temperature (°C)<input type="number" id="perfTemp" min="60" max="90"></label>
+</div>
+<p id="perfLimits"></p>
+<label><input type="checkbox" id="perfPlug"> Require external power for regular batches</label>
+<label><input type="checkbox" id="perfLearn"> Update time estimates after successful renders</label>
+<p><small>Checks run between images. Overnight studies also keep their power and temperature checks. Auto uses Eco on battery. Profiles leave image settings and ComfyUI launch options alone.</small></p>
+<div class="row"><button id="perfSave">Save on this PC</button><button id="perfTest">Re-run benchmark</button></div>
+<p id="perfNote" role="status"></p>
+<small>Tests basic image analysis and reads up to 32 recent local ComfyUI jobs. Timing data stays on this device. No test images are queued.</small>
+<div id="resumeBox" hidden><p id="resumeLabel"></p><button id="resumePlans">Review unfinished batch</button> <button id="dropPlans">Dismiss remaining plans</button></div>
+</details>
+
 <div class="row"><button data-size="768,768">Square</button><button data-size="640,960">Portrait</button><button data-size="960,640">Landscape</button><button id="swap">Swap sides</button></div><p id="pixels"></p>
 <details id="sampling"><summary>Size, seed and sampling</summary><div class="grid" id="numbers"></div>
 <div class="grid"><label>Sampler<select id="sampler"></select></label><label>Scheduler<select id="scheduler"></select></label></div>
@@ -532,6 +551,106 @@ function plans(){
  }
  return [p]
 }
+let hardwareReport=null, recoveredProject=null, recoveryPlans=[], recoveryID=null
+function testedSettings(){
+ const totals=new Map(), shape=Math.sign(num('width')-num('height'))
+ for(const r of hardwareReport?.samples||[]){
+  if(r.model!==val('model')||r.sampler!==val('sampler')||Math.sign(r.width-r.height)!==shape)continue
+  const key=[r.width,r.height,r.steps].join(',')
+  if(!totals.has(key))totals.set(key,{...r,count:0})
+  totals.get(key).count++
+ }
+ return [...totals.values()].sort((a,b)=>b.count-a.count)[0]
+}
+bind('useProven',()=>{
+ const r=testedSettings()
+ if(r)apply({width:r.width,height:r.height,steps:r.steps})
+})
+function performanceEstimate(batch){
+ const rows=hardwareReport?.samples||[]
+ let seconds=0
+ for(const p of batch){
+  const times=rows.filter(r=>r.model===p.model&&r.sampler===p.sampler&&r.width===p.width&&r.height===p.height)
+    .map(r=>r.seconds*p.steps/r.steps).sort((a,b)=>a-b)
+  if(!times.length)return ''
+  seconds+=(times[Math.floor(times.length/2)]+times[Math.floor((times.length-1)/2)])/2
+ }
+ return seconds>0?' · About '+Math.ceil(seconds/60)+' min from local history':''
+}
+function showPerformance(r,reset=false){
+ if(!r?.info)return
+ hardwareReport=r
+ const {info:i,config:c,limits:l}=r
+ $('profileBadge').textContent=l.name+(r.wait?' · Waiting':'')
+ $('machine').textContent=[i.cpu,i.device,i.vram?Math.round(i.vram/1024)+' GiB device memory':'',
+  i.total?i.free+' / '+i.total+' MiB RAM available':'RAM unavailable',
+  i.hot==null?'CPU temperature unavailable':i.hot+' °C',
+  i.battery==null?'Power unknown':i.battery?'On battery':'Plugged in',r.wait].filter(Boolean).join(' · ')
+ $('speedTest').textContent='Recommended profile — '+r.recommended+' · '+(r.ms==null?'Image test unavailable':r.ms+' ms median for basic image analysis')+
+  ' · '+r.samples.length+' timed renders'+(r.tested?' · Tested '+new Date(r.tested*1000).toLocaleString():'')+
+  (r.historyUnavailable?' · Could not read ComfyUI history':'')+
+  (i.backend==='cpu'?' · CPU rendering. Start with one image. The bundled LoRA trainer needs CUDA.':'')
+ if(reset){
+  $('perfMode').value=c.mode;$('perfMemory').value=c.reserve;$('perfThreads').value=c.threads
+  $('perfTemp').value=c.temperature;$('perfPlug').checked=c.plugged;$('perfLearn').checked=c.learn
+  $('perfCustom').hidden=c.mode!=='Custom'
+ }
+ $('perfLimits').textContent='Active · '+l.reserve+' MiB minimum available · '+l.threads+' tagger threads · pause at '+l.temperature+' °C where supported'
+ update()
+}
+async function checkRecovery(){
+ if(!desktopProjects||active)return
+ const id=workspaceID, rows=await api('unfinished',{project:id})
+ if(id!==workspaceID||active||!Array.isArray(rows))return
+ recoveryID=id;recoveryPlans=rows
+ $('resumeBox').hidden=!rows.length
+ if(rows.length){
+  $('resumeLabel').textContent=rows.length+' unsubmitted plans remain. Check ComfyUI for the last attempted image before continuing.'
+  $('performancePanel').open=true
+ }
+}
+async function testPerformance(force){
+ $('perfTest').disabled=true
+ $('perfNote').textContent='Checking this device…'
+ try{
+  showPerformance(await api('benchmark',{force}),true)
+  $('perfNote').textContent=force?'Benchmark complete. Saved settings kept.':''
+ }catch(e){$('profileBadge').textContent='Unavailable';$('perfNote').textContent=e.message}
+ finally{$('perfTest').disabled=false}
+}
+$('perfMode').onchange=()=>{$('perfCustom').hidden=val('perfMode')!=='Custom'}
+bind('perfTest',()=>testPerformance(true))
+bind('perfSave',async()=>{
+ const config={mode:val('perfMode'),reserve:num('perfMemory'),threads:num('perfThreads'),temperature:num('perfTemp'),learn:$('perfLearn').checked,plugged:$('perfPlug').checked}
+ showPerformance(await api('configureHardware',{config}),true)
+ $('perfNote').textContent='Saved on this PC. Limits take effect before the next image.'
+})
+bind('resumePlans',()=>{
+ if(recoveryID!==workspaceID||active||!recoveryPlans.length)return
+ recoveredProject=workspaceID
+ pendingPlans=recoveryPlans
+ $('details').textContent='Recovered plans · '+pendingPlans[0].model
+ $('prompt').textContent='Only unsubmitted images will run.'
+ $('queue').replaceChildren(...pendingPlans.map(p=>{
+  const li=document.createElement('li')
+  li.textContent=[p.label,p.width+' × '+p.height,p.steps+' steps','seed '+p.seed,p.positive].join(' · ')
+  return li
+ }))
+ $('confirm').textContent='Resume '+pendingPlans.length+' image(s)'
+ $('review').showModal()
+})
+bind('dropPlans',async()=>{
+ if(recoveryID===workspaceID&&confirm('Dismiss these unsubmitted plans? Saved images will stay in your project.')){
+  await api('discardBatch',{project:workspaceID});await checkRecovery()
+ }
+})
+$('review').addEventListener('cancel',()=>{recoveredProject=null})
+$('performancePanel').addEventListener('toggle',()=>{
+ if($('performancePanel').open&&hardwareReport)api('performance').then(r=>showPerformance(r)).catch(e=>note(e.message))
+})
+setInterval(()=>{
+ if(hardwareReport&&$('performancePanel').open&&!document.hidden)api('performance').then(r=>showPerformance(r)).catch(()=>{})
+},10000)
 function update(){
  tagUpdate()
  const mix=base()
@@ -542,7 +661,12 @@ function update(){
  $('pixels').textContent=(area/1e6).toFixed(2)+' MP per image'+(area>786432?' · Higher memory demand':'')
  $('estimate').textContent=n+' planned image'+(n===1?'':'s')+(n>16?' · Reduce to 16 or fewer':'')
  let same=session.filter(i=>i.settings.model===val('model')&&i.settings.width===num('width')&&i.settings.height===num('height'))
- if(same.length){let seconds=same.reduce((a,i)=>a+i.seconds,0)/same.reduce((a,i)=>a+i.settings.steps,0)*plans().reduce((a,p)=>a+p.steps,0)
+ const proven=testedSettings()
+ $('proven').textContent=proven?'Most used successful setting for this model, sampler and orientation · '+proven.width+' × '+proven.height+' · '+proven.steps+' steps · '+proven.count+' renders':'No matching runs yet. Start with one image to collect a timing.'
+ $('useProven').hidden=!proven||(proven.width===num('width')&&proven.height===num('height')&&proven.steps===num('steps'))
+ const forecast=performanceEstimate(plans())
+ if(forecast)$('estimate').textContent+=forecast
+ else if(same.length){let seconds=same.reduce((a,i)=>a+i.seconds,0)/same.reduce((a,i)=>a+i.settings.steps,0)*plans().reduce((a,p)=>a+p.steps,0)
  if(Number.isFinite(seconds))$('estimate').textContent+=' · Roughly '+Math.ceil(seconds/60)+' min based on this session'}
  $('run').disabled=!online||active||!n||n>16
  $('undo').disabled=!undo
@@ -564,7 +688,7 @@ bind('theme',()=>document.body.classList.toggle('light'));bind('wide',()=>docume
 bind('swap',()=>dimensions(num('height'),num('width')))
 bind('dice',()=>{$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0]})
 bind('again',()=>{const last=[...results.values()].reverse().find(r=>!r.local);if(last)$('seed').value=last.settings.seed;else note('No saved results yet.')})
-bind('refresh',models);bind('undo',()=>{if(undo)apply(undo)})
+bind('refresh',async()=>{await models();await testPerformance(false)});bind('undo',()=>{if(undo)apply(undo)})
 bind('reset',()=>apply(defaults,false));bind('copy',async()=>{await navigator.clipboard.writeText(base().positive);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy positive prompt',1500)})
 const promptKeys=['scene','framing','lighting','style','negative','styles']
 function promptDocument(){return {format:'studio-prompts-1',text:Object.fromEntries(promptKeys.map(k=>[k,val(k)]))}}
@@ -595,7 +719,8 @@ bind('run',()=>{
  $('confirm').textContent='Start '+pendingPlans.length+' image'+(pendingPlans.length===1?'':'s');$('review').showModal()
 })
 $('notify').onchange=async()=>{if(!$('notify').checked)return;if(!('Notification' in window)||await Notification.requestPermission()!=='granted'){$('notify').checked=false;note('Browser notifications are unavailable.')}}
-bind('confirm',async()=>{$('review').close();$('run').disabled=true;try{await api('run',{plans:pendingPlans});await poll()}finally{update()}})
+bind('confirm',async()=>{$('review').close();$('run').disabled=true;try{if(recoveredProject&&recoveredProject!==workspaceID)throw Error('Reopen the original project.');await api('run',{plans:pendingPlans,recover:!!recoveredProject});recoveryID=null;$('resumeBox').hidden=true;await poll()}finally{update()}})
+$('review').addEventListener('close',()=>{recoveredProject=null})
 bind('cancel',()=>$('review').close());bind('close',()=>$('viewer').close())
 for(let a of ['pause','stop'])bind(a,async()=>{await api(a);await poll()})
 function features(image,box=[0,0,1,1]){
@@ -843,6 +968,7 @@ async function poll(){
  try{
   let s=await api('state',{after:session.length,last:session.at(-1)?.id})
   if(active&&!s.busy&&$('notify').checked&&window.Notification?.permission==='granted')try{new Notification('Illustration Studio',{body:'Batch ended. Review the gallery.'})}catch{}
+  if(active&&!s.busy)api('performance').then(r=>showPerformance(r)).catch(()=>{})
   active=s.busy;session=s.after===session.length?session.concat(s.items):s.items
   $('status').textContent=(s.stop?'Stopping · ':s.paused?'Paused after current · ':'')+s.msg+' · '+session.length+' saved'
   if(active&&s.job)$('status').textContent+=' · Rendering in progress. The gallery updates after each image.'
@@ -850,6 +976,8 @@ async function poll(){
    const o=s.optimization,secs=Math.max(0,Math.floor(Date.now()/1000-o.start))
    $('status').textContent=(s.stop?'Stopping · ':s.paused?'Pausing · ':'')+'Batch '+o.batch+' of '+o.limit+' · Image '+o.position+'/4 · '+Math.floor(secs/60)+'m '+secs%60+'s · Cutoff '+new Date(o.deadline*1000).toLocaleTimeString()
   }
+  if(s.waiting)$('status').textContent+=' · Waiting · '+s.waiting
+  if(desktopProjects&&!active&&recoveryID!==workspaceID)checkRecovery().catch(e=>note(e.message))
   $('pause').hidden=$('stop').hidden=!active;$('pause').disabled=!active||s.stop;$('stop').disabled=!active||s.stop;$('pause').textContent=s.paused?'Resume':'Pause'
   update()
   let changed=false
@@ -3095,5 +3223,6 @@ $('tiles').onkeydown=e=>{
  if(delta){e.preventDefault();$('tiles').children[i+delta]?.focus()}
 }
 pickerLabel()
+initialModels.then(()=>testPerformance(false))
 /* DESKTOP_LIBRARY */
 </script></html>

@@ -33,6 +33,8 @@ if smoke:
 
     smoke_dir = tempfile.TemporaryDirectory()
     projects.root = Path(smoke_dir.name)
+    import hardware
+    hardware.root = projects.root / "performance"
     observed = set()
     original_action = studio.action
 

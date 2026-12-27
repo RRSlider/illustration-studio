@@ -13,6 +13,17 @@ const w=dom.window,el=k=>w.document.getElementById(k),go=code=>w.eval(code),tick
 w.HTMLElement.prototype.scrollIntoView=()=>{}
 ;(async()=>{
  await tick();assert.deepEqual(errors,[]);assert.equal(el('run').disabled,false);assert.equal(go('plans().length'),1)
+ const original=go('JSON.stringify(snapshot())')
+ go(`showPerformance({info:{device:'cpu',backend:'cpu',free:1400,total:7600},config:{mode:'Auto',threads:2,reserve:1024,temperature:85,learn:true},limits:{name:'Conservative',threads:2,reserve:1024,temperature:85},recommended:'Conservative',ms:7,samples:[{...base(),seconds:1200},{...base(),seconds:1080}]},true)`)
+ assert.match(el('estimate').textContent,/19 min/)
+ assert.match(el('profileBadge').textContent,/Conservative/)
+ assert.equal(go('JSON.stringify(snapshot())'),original)
+ el('perfMode').value='Custom';el('perfMode').onchange()
+ assert(!el('perfCustom').hidden)
+ el('perfSave').click();await tick()
+ assert(requests.some(d=>d.action==='configureHardware'&&d.config.threads===2))
+ go('hardwareReport=null;update()')
+ console.log('Performance controls, time estimates and artistic settings isolation passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
  assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
  for(const button of w.document.querySelectorAll('[data-jump]')){
