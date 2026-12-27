@@ -13,6 +13,23 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Workspace tabs
+
+Use the six tabs across the top to move around the same project. A dot marks ongoing work. Changing tabs keeps the current drafts, selections, scroll positions and running jobs in place. Keep Studio open while it works. Switching tabs does not launch another render or give multiple jobs separate access to the GPU.
+
+| Tab | What you can do |
+| --- | --- |
+| Generate | Edit prompts, choose a model, review a batch and browse results |
+| References | Manage local images and galleries, compare results and build a two-image prompt |
+| Tagger | Analyze an image or crop, draft tags and review gallery matches |
+| Learning | Run batch scans, review learned corrections and manage character profiles |
+| LoRA | Mix style and character weights or prepare a training dataset |
+| Manga | Design pages and generate individual panels |
+
+References, Tagger and LoRA share one selected image. Expand **Selected reference** on smaller screens. **Use in editor** takes an image prompt back to Generate. The desktop app opens a saved project on the tab used at its last content save. Changing tabs alone does not use a recovery revision.
+
+In the desktop app, press **Ctrl+1** through **Ctrl+6** to jump to a tab or **Ctrl+Tab** and **Ctrl+Shift+Tab** to cycle. With the tab strip focused, use **Left**, **Right**, **Home** or **End**. Choose **Ctrl+N** for a separate workspace.
+
 ## Learning Dashboard
 
 Open **Tools → Learning Dashboard**. Choose **Open batch learning** and run a Danbooru search with **Check and learn**. About one in five new images is reserved for evaluation. **Test only** compares scores on eligible images without changing corrections. Single-post checks update the saved lesson count. The chart uses completed Danbooru batch passes only.
@@ -23,7 +40,7 @@ Open **Tools → Learning Dashboard**. Choose **Open batch learning** and run a 
 
 ## Gallery watchlist
 
-In **Image tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.
+In **Tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.
 
 Choose **Match all gallery pages**, **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. This feature does not save training lessons.
 
@@ -31,7 +48,7 @@ Checks resume on launch. On Linux, optionally run `sh enable-title-watch-linux.s
 
 ## Page matches
 
-Open **Image tagger → Page matches**. Paste a public E-Hentai gallery link or use **Pick from watchlist → View matches → Match pages**. New watches default to matching all accessible preview pages on new gallery IDs. The initial baseline stays unqueued. A notify-only watch can be switched to page matching without resetting that baseline. Background title checks can find galleries while the app is closed. Image analysis needs Dev running. The queue resumes on launch, yields to active batch work and checks memory, temperature and power between pages. Pause or remove individual jobs here.
+Open **Tagger → Page matches**. Paste a public E-Hentai gallery link or use **Pick from watchlist → View matches → Match pages**. New watches default to matching all accessible preview pages on new gallery IDs. The initial baseline stays unqueued. A notify-only watch can be switched to page matching without resetting that baseline. Background title checks can find galleries while the app is closed. Image analysis needs Dev running. The queue resumes on launch, yields to active batch work and checks memory, temperature and power between pages. Pause or remove individual jobs here.
 
 E-Hentai batch scans also match the pages they analyze. Gallery links added to a project queue whole-gallery matching by default. Uncheck the import option for index-only browsing. Site access limits can interrupt a job. Unavailable individual pages may be skipped.
 
@@ -54,11 +71,11 @@ Profiles remain on this PC when a queue is cleared or archived. **Forget profile
 
 ## Batch learning in Dev
 
-Use **Find a Danbooru artist** under **Image tagger → Batch learning**. Typing two or more characters sends the name to Danbooru. Suggestions use artist tags, with post counts and general-rated thumbnails where available. A missing thumbnail does not prevent selection. Use the arrow keys and Enter or click a result. The selected artist link is added without starting a scan. The scan covers accessible posts across ratings. For a narrower search, paste a filtered search link instead.
+Use **Find a Danbooru artist** under **Learning → Batch learning**. Typing two or more characters sends the name to Danbooru. Suggestions use artist tags, with post counts and general-rated thumbnails where available. A missing thumbnail does not prevent selection. Use the arrow keys and Enter or click a result. The selected artist link is added without starting a scan. The scan covers accessible posts across ratings. For a narrower search, paste a filtered search link instead.
 
 **Archive completed scan and start fresh** keeps the previous predictions locally for JSON download. It leaves lessons intact and remembers the last scan action across restarts. The lesson counter shows how many saved corrections are available in Dev. Test only saves no corrections. Check and learn persists each accepted lesson locally between launches. The scanner skips deleted posts and missing public images, and can use a public sample if the original is missing or too large. Tiny thumbnails are for the picker only.
 
-Open **Image tagger → Batch learning**. Run Setup Tagger once if the model is missing. Paste up to 50 public links, one per line. Try **Test only** with two pages. Each link starts on its own page and scans up to 100 pages per pass. Results can move when sites receive new posts. Watch repeats your chosen range every six hours while open. Pause and resume are available between items. On restart, reopen the panel and resume manually.
+Open **Learning → Batch learning**. Run Setup Tagger once if the model is missing. Paste up to 50 public links, one per line. Try **Test only** with two pages. Each link starts on its own page and scans up to 100 pages per pass. Results can move when sites receive new posts. Watch repeats your chosen range every six hours while open. Pause and resume are available between items. On restart, reopen the panel and resume manually.
 
 - Danbooru searches, artist profiles and individual posts support testing or learning. Check and learn reserves roughly 20% of new images by fingerprint and scores those against supported general tags. The comparison uses the current corrections at each step, so it is an online estimate. Previously learned images are excluded.
 - Rule34.xxx searches and posts use the [official API](https://api.rule34.xxx/) with your user ID and API key. Enter them in Rule34.xxx access each time you start or resume. Site tags are compared by exact overlap only.
@@ -148,7 +165,7 @@ Use only one launcher at a time. Both open the same local app. Leave the termina
 
 ## Try your own art
 
-1. Add a PNG, JPEG or WebP in Reference desk. Open Danbooru image analyzer and choose Analyze reference. You can also mark an eye or face and analyze the crop separately.
+1. Add a PNG, JPEG or WebP in References. Open Tagger and choose Analyze reference. You can also mark an eye or face and analyze the crop separately.
 2. Start with High scores, then use Standard to see less certain details. Read tags as suggestions. Click the ones to keep and copy them or append them to a prompt field. Lighting and setting have their own groups.
 3. To evaluate unseen images, prepare complete general tag lists before seeing predictions. In Blind check paste each list after scanning the corresponding image. Use underscores within tags. The local label report groups predictions by score and shows the fraction in your lists. Local answers stay in memory and never teach the model.
 
@@ -177,7 +194,7 @@ Run `python -m unittest discover -s tests -v` in this directory. For UI tests us
 
 Choose **Handheld** for a single-column workspace and larger controls. Studio enables this layout automatically for short screens with a coarse pointer. Use the same Windows or Linux scripts on a handheld. The optional CPU tagger reuses its model for consecutive images and releases memory after 30 idle seconds or before a render in the same server.
 
-**Reference desk → Prepare a LoRA project** packages images you assign explicitly. Select a source, review its caption, then use **Train & next** or **Hold out & next**. Trigger words are optional. Set the target checkpoint family, rank, alpha, precision, size, batch, steps, save frequency and learning rate. The defaults are examples. The target export button downloads a private ZIP containing original files and metadata. In the browser, save captions with the style project. Keep the export separate from any public source code. Split large projects before the 4 GiB ZIP limit.
+**LoRA → Prepare a LoRA project** packages images you assign explicitly. Select a source, review its caption, then use **Train & next** or **Hold out & next**. Trigger words are optional. Set the target checkpoint family, rank, alpha, precision, size, batch, steps, save frequency and learning rate. The defaults are examples. The target export button downloads a private ZIP containing original files and metadata. In the browser, save captions with the style project. Keep the export separate from any public source code. Split large projects before the 4 GiB ZIP limit.
 
 Extract that project and run `python train_project.py` to check the file layout, caption presence and byte-identical duplicates. The check does not decode the artwork or verify its quality. Review the images yourself. The holdout folder is excluded from training.
 
@@ -187,7 +204,7 @@ Copy a trained .safetensors LoRA into the appropriate ComfyUI models/loras direc
 
 ## Style projects
 
-Name the active style in Reference desk. Use **Save style project** to keep a private .studio.zip with source titles, image files including metadata, marked regions, tag scores, labels, assignments and captions. Save a separate preset for generation settings. **New project** opens an empty reference workspace in another window or tab. Browser tabs share the server queue, generated gallery and local tag calibration. To resume an existing project, choose **Open style project** in an empty workspace. Add more entries to that same project and save again. Opening or adding a source never trains model weights.
+Name the active style in References. Use **Save style project** to keep a private .studio.zip with source titles, image files including metadata, marked regions, tag scores, labels, assignments and captions. Save a separate preset for generation settings. **New project** opens an empty reference workspace in another window or tab. Browser tabs share the server queue, generated gallery and local tag calibration. To resume an existing project, choose **Open style project** in an empty workspace. Add more entries to that same project and save again. Opening or adding a source never trains model weights.
 
 Under Gallery links and API key, paste one gallery link per line and choose Add to active project. The Studio reads [E-Hentai gallery metadata](https://ehwiki.org/wiki/API) and scans public gallery listings for page links. **Browse online** shows the indexed count for each gallery. Pick a page, choose **Preview page**, then **Use as reference**. Previous and Next also load previews. Only selected images are added. Stop import keeps already indexed pages. Re-add the link to refresh the list after reopening a project. Page links and previews are session-only. If a listing changes, access is restricted, or an image host is unreachable, use **Attach local images** under that entry. No account cookies are used. For [nhentai](https://nhentai.net/api/v2/docs), enter an account API key in the masked field or set NHENTAI_API_KEY locally before launch. The field goes to the loopback server for gallery lookup. Studio sends it to nhentai.net for metadata only, leaves it out of exports and clears it when you leave the page. Clear key removes the field value. Unset any environment key separately. No API key belongs in a shared file or bug report. Metadata-only mode avoids page requests. Sampled pages are fetched from the image server and measured locally. Repeating an import skips pages already linked by ID. Full authenticated import awaits live verification.
 
@@ -197,7 +214,7 @@ The artist filter restricts reference statistics and aggregate tag frequencies t
 
 ![Chapter layout and panel controls](docs/manga.png)
 
-Use **Manga Studio** in the header, **Start Manga Windows.bat** or `sh start-manga-linux.sh`. A chapter stays separate from style ZIPs. Save both if needed. The chapter archive includes original artwork, lettering, page controls, character descriptions and model names. Use the same style project, generation preset and compatible checkpoint or trained LoRA to continue on another machine. Visual reference scores do not condition generation.
+Use the **Manga** tab, **Start Manga Windows.bat** or `sh start-manga-linux.sh`. A chapter stays separate from style ZIPs. Save both if needed. The chapter archive includes original artwork, lettering, page controls, character descriptions and model names. Use the same style project, generation preset and compatible checkpoint or trained LoRA to continue on another machine. Visual reference scores do not condition generation.
 
 Choose story pages, 4-koma or a splash. Genre controls the suggested shot sequence and initial layout. Switching layouts preserves unused panels in the editable archive. The book's reading direction orders panels and spreads. Put one character per line under Cast and continuity, using a name, a vertical bar and a description. Select characters on each panel. Add action, import artwork or review a ComfyUI job. A prompt and seed cannot guarantee character identity. Use a finished result or local image if a job was interrupted. Page rendering runs sequentially, and only starts after confirmation.
 
@@ -227,7 +244,7 @@ Pause and Stop work between renders. A job already in progress can finish beyond
 
 Prompts, settings, scores and votes are stored locally under ~/.local/share/illustration-studio-dev/optimization. Keep the original ComfyUI output files for swipe review across launches. Moving them or switching ComfyUI backends can break old image links. No credentials, reference images or studies are included in the distributed application.
 
-**Reference desk** opens the thumbnail picker from the selected filename. Search by number, name or linked gallery title. Twelve previews load at a time. Measurements without original files have no previews.
+**References** opens the thumbnail picker from the selected filename. Search by number, name or linked gallery title. Twelve previews load at a time. Measurements without original files have no previews.
 
 For the training walkthrough use **Start here → Launch GPU training**. Export the project and run the checks on the target machine. GPU training requires a separate compatible sd-scripts installation.
 

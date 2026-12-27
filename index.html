@@ -2,8 +2,8 @@
 <title>Illustration Studio Dev</title>
 <style>
 *{box-sizing:border-box}body{--bg:#10161b;--panel:#192229;--field:#111a20;--text:#f3f3ec;--sub:#b6c4ce;--line:#34414a;--accent:#a2ebcb;background:var(--bg);color:var(--text);font:15px/1.48 system-ui;margin:0 auto;padding:0 3vw 6em;max-width:1560px}body.light{--bg:#f1f2ed;--panel:white;--field:#f6f7f4;--text:#1c292b;--sub:#4b6262;--line:#c5d1cf;--accent:#94e7c0}h1{font:clamp(30px,4vw,48px) Georgia;margin:0}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px}p,small,label{color:var(--sub)}small{font-size:13px}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;padding:28px 0 20px}main{display:grid;grid-template-columns:minmax(365px,4fr) minmax(0,6fr);gap:18px}section,details.box,article{border:1px solid var(--line);border-radius:16px;background:var(--panel);margin-bottom:14px;padding:18px}summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px}input,textarea,select,button,a.button{font:inherit;color:var(--text);background:var(--field);padding:9px;border:1px solid var(--line);border-radius:8px;max-width:100%}input:not([type=checkbox]),textarea,select{width:100%;display:block;margin-top:4px}input[type=checkbox]{accent-color:#359877;width:16px;height:16px}textarea{resize:vertical}label{display:block;font-size:14px;margin-bottom:10px;min-width:0}button,a.button{cursor:pointer;text-decoration:none}button:hover,a.button:hover{border-color:#51b596}button:disabled{opacity:.45;cursor:default}.primary{background:var(--accent);color:#102720;font-weight:700}.bar{position:sticky;top:0;z-index:3;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:16px}.bar span{flex:1;min-width:160px}#error{color:#ffceac;background:#572b24;white-space:pre-wrap;padding:10px;border-radius:8px;width:100%}#error:empty{display:none}#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:10px}article img{width:100%;border-radius:8px;cursor:zoom-in}article{padding:12px;margin:0;overflow-wrap:anywhere}canvas{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair;border-radius:6px;background:var(--field)}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair>div{min-width:0}code{overflow-wrap:anywhere}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:96vw}dialog::backdrop{background:#000b}dialog img{max-height:81vh;max-width:88vw;display:block;margin:8px auto}.muted{color:var(--sub)}.tag{letter-spacing:2px;font-size:11px;font-weight:700;color:var(--sub)}hr{border:0;border-top:1px solid var(--line);margin:15px 0}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #51b596}#metrics{font-variant-numeric:tabular-nums}#metrics p{margin:4px 0}#queue{max-height:260px;overflow:auto}#queue li{margin:5px}#queue small{display:block}body.wide main{display:block}body.wide #gallery{grid-template-columns:repeat(auto-fit,minmax(min(470px,100%),1fr))}@media(max-width:840px){main{display:block}.bar{position:static}}@media(max-width:500px){.pair{grid-template-columns:1fr}section{padding:12px}}
-#tagMenu:not([hidden]){display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px;padding:8px;background:var(--bg);border-radius:8px}#tagMenu button,#lightHints button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}#tagMenu [aria-selected=true]{background:var(--accent);color:var(--bg)}#lightHints,#tagOptions{margin-bottom:14px}#lightHints .row{gap:5px;margin-top:5px}#predictions{max-height:360px;overflow:auto;margin:8px 0}#predictions button{font-size:13px;padding:6px;margin:2px;overflow-wrap:anywhere}#predictions button[aria-pressed=true]{background:var(--accent);color:var(--bg)}#predictions h4{margin:12px 0 4px}#analyzer{border-block:1px solid var(--line);padding:14px 0;margin:12px 0}#comparison{overflow-wrap:anywhere}#tourPanel{flex:1 0 100%;border-top:1px solid var(--line);padding:10px 0 0;font-size:14px}#tourPanel .row{margin-bottom:6px;gap:5px}#tourPanel select{width:auto;margin:0}#tourPanel button{padding:6px 10px}.tourTarget{outline:3px solid var(--accent)!important;outline-offset:3px;min-height:18px}#tourTitle{color:var(--accent)}@media(max-width:760px),(max-height:580px){#tourPanel:not([hidden]){position:fixed;bottom:0;left:0;right:0;z-index:9;background:var(--panel);padding:10px;max-height:37vh;overflow:auto}body:has(#tourPanel:not([hidden])){padding-bottom:42vh}}body.handheld main{display:block}body.handheld .bar{position:static}body.handheld button,body.handheld select,body.handheld input:not([type=checkbox]),body.handheld a.button,body.handheld summary,body.handheld #predictions button{min-height:44px;font-size:16px}body.handheld input[type=checkbox]{width:23px;height:23px}body.handheld textarea{font-size:16px}body.handheld .row{gap:8px}body.handheld #tourPanel:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:8;padding:10px;max-height:36vh;overflow:auto;background:var(--panel)}body.handheld:has(#tourPanel:not([hidden])){padding-bottom:41vh}#touchMode[aria-pressed=true]{border-color:var(--accent)}#projectName{overflow-wrap:anywhere}body.manga main,body.manga #run,body.manga #tourOpen,body.manga #tourPanel,body.manga #importBtn,body.manga #exportBtn,body.manga #wide,body.manga header h1,body.manga header .tag{display:none!important}
-body.manga header{padding:12px 0;justify-content:flex-end}body.manga .bar{position:static;margin:0;padding:6px 12px}
+#tagMenu:not([hidden]){display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px;padding:8px;background:var(--bg);border-radius:8px}#tagMenu button,#lightHints button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}#tagMenu [aria-selected=true]{background:var(--accent);color:var(--bg)}#lightHints,#tagOptions{margin-bottom:14px}#lightHints .row{gap:5px;margin-top:5px}#predictions{max-height:360px;overflow:auto;margin:8px 0}#predictions button{font-size:13px;padding:6px;margin:2px;overflow-wrap:anywhere}#predictions button[aria-pressed=true]{background:var(--accent);color:var(--bg)}#predictions h4{margin:12px 0 4px}#analyzer{border-block:1px solid var(--line);padding:14px 0;margin:12px 0}#comparison{overflow-wrap:anywhere}#tourPanel{flex:1 0 100%;border-top:1px solid var(--line);padding:10px 0 0;font-size:14px}#tourPanel .row{margin-bottom:6px;gap:5px}#tourPanel select{width:auto;margin:0}#tourPanel button{padding:6px 10px}.tourTarget{outline:3px solid var(--accent)!important;outline-offset:3px;min-height:18px}#tourTitle{color:var(--accent)}@media(max-width:760px),(max-height:580px){#tourPanel:not([hidden]){position:fixed;bottom:0;left:0;right:0;z-index:9;background:var(--panel);padding:10px;max-height:37vh;overflow:auto}body:has(#tourPanel:not([hidden])){padding-bottom:42vh}}body.handheld main{display:block}body.handheld .bar{position:static}body.handheld button,body.handheld select,body.handheld input:not([type=checkbox]),body.handheld a.button,body.handheld summary,body.handheld #predictions button{min-height:44px;font-size:16px}body.handheld input[type=checkbox]{width:23px;height:23px}body.handheld textarea{font-size:16px}body.handheld .row{gap:8px}body.handheld #tourPanel:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:8;padding:10px;max-height:36vh;overflow:auto;background:var(--panel)}body.handheld:has(#tourPanel:not([hidden])){padding-bottom:41vh}#touchMode[aria-pressed=true]{border-color:var(--accent)}#projectName{overflow-wrap:anywhere}body.manga main,body.manga #run,body.manga #tourOpen,body.manga #tourPanel,body.manga #importBtn,body.manga #exportBtn,body.manga #wide{display:none!important}
+
 .mgTop,.mgStage>.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.mgTop{margin:16px 0}.mgTop h2{margin:0;font:36px Georgia,serif;letter-spacing:-1px}.mgTop small{letter-spacing:1.5px;text-transform:uppercase}
 .mgBody{display:grid;grid-template-columns:minmax(220px,1fr) minmax(320px,2fr) minmax(260px,1.1fr);gap:16px;align-items:start}
 #mgPaper{background:white;border-radius:1px;max-height:78vh;width:auto;max-width:100%;margin:12px auto;box-shadow:0 12px 32px #0005;height:auto;aspect-ratio:12/17;cursor:pointer}
@@ -15,12 +15,12 @@ body.manga header{padding:12px 0;justify-content:flex-end}body.manga .bar{positi
 @media(max-width:1040px){.mgBody{grid-template-columns:1.15fr 1fr}.mgLeft{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}.mgLeft h3{display:none}.mgStage{top:4px}.mgBody .mgLeft details[open]{grid-column:1/-1}}
 @media(max-width:610px){.mgBody{display:block}.mgStage{position:static;margin-bottom:13px}.mgLeft{display:block}#mgPaper{max-height:none;width:100%}}
 @media print{body.printBook>*:not(#mgPrintPages){display:none!important}body.printBook{padding:0;margin:0;background:white;max-width:none}body.printBook #mgPrintPages{display:block}#mgPrintPages img{display:block;width:100%;max-height:99vh;object-fit:contain;break-after:page}#mgPrintPages img:last-child{break-after:auto}}
-#lab,#cards{width:min(680px,95vw);padding:20px;max-height:93vh;overflow:auto}#lab h2,#cards h2{margin:0 auto 0 0}#deck{background:#11141a;overflow:hidden;border-radius:12px;position:relative;touch-action:none;margin:10px 0;cursor:grab;user-select:none}#cardImage{display:block;max-width:100%;max-height:50vh;margin:0 auto}#cardImage[hidden]{display:none}#gesture{position:absolute;left:40%;top:10%;font-size:30px;color:white;text-shadow:0 1px 5px #111}#passCard,#keepCard{flex:1;padding:13px}#passCard{color:#d57c77}#labMessage{color:var(--accent)}#tools{position:relative}#tools>div{position:absolute;right:0;top:100%;background:var(--panel);padding:14px;z-index:8;border:1px solid var(--line);border-radius:12px;min-width:215px}#tools button{width:100%}body.manga #optOpen,body.manga #openCards,body.manga #refOpen{display:none}#cardMeta{overflow-wrap:anywhere}#sampling,#refPane{margin-bottom:14px}#sampling>summary,#refPane>summary{padding:8px 0}#labLog{max-height:12em;overflow:auto}#deck:has(img[hidden]){display:none}#imagePicker{width:min(900px,94vw);max-height:90vh;overflow:auto}#imagePicker h2,#thumbStatus{margin-right:auto}
+#lab,#cards{width:min(680px,95vw);padding:20px;max-height:93vh;overflow:auto}#lab h2,#cards h2{margin:0 auto 0 0}#deck{background:#11141a;overflow:hidden;border-radius:12px;position:relative;touch-action:none;margin:10px 0;cursor:grab;user-select:none}#cardImage{display:block;max-width:100%;max-height:50vh;margin:0 auto}#cardImage[hidden]{display:none}#gesture{position:absolute;left:40%;top:10%;font-size:30px;color:white;text-shadow:0 1px 5px #111}#passCard,#keepCard{flex:1;padding:13px}#passCard{color:#d57c77}#labMessage{color:var(--accent)}#tools{position:relative}#tools>div{position:absolute;right:0;top:100%;background:var(--panel);padding:14px;z-index:8;border:1px solid var(--line);border-radius:12px;min-width:215px}#tools button{width:100%}body.manga #optOpen,body.manga #openCards{display:none}#cardMeta{overflow-wrap:anywhere}#sampling,#refPane{margin-bottom:14px}#sampling>summary,#refPane>summary{padding:8px 0}#labLog{max-height:12em;overflow:auto}#deck:has(img[hidden]){display:none}#imagePicker{width:min(900px,94vw);max-height:90vh;overflow:auto}#imagePicker h2,#thumbStatus{margin-right:auto}
 #pickVisual{display:flex;width:100%;justify-content:space-between;align-items:center;margin:6px 0}#pickTitle,#tiles span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,43%),1fr));gap:8px}#tiles button{min-width:0;padding:7px}#tiles canvas{display:block;width:100%;height:auto;aspect-ratio:200/156;pointer-events:none}#tiles span{display:block;font-size:13px}#tiles [aria-pressed=true]{outline:2px solid var(--accent)}#imagePicker input{margin:10px 0}#imagePicker .row{margin:6px 0}#tiles:empty{display:none}
 header{padding:18px 0}.brand{display:flex;align-items:center;gap:11px}
 h1{font:650 26px/1.2 system-ui;letter-spacing:-.8px}
-body.manga :is(.brand,.jumpLinks,.presetLabel,#helpDesk){display:none}
+body.manga :is(.presetLabel,#helpDesk){display:none}
 #helpDesk{margin:0 4px 16px}#tools>summary{margin:0;padding:8px}
 #tools>div{width:240px;max-height:min(76vh,560px);overflow:auto;gap:4px;box-shadow:0 12px 24px #0003}
 #tools button{text-align:left;background:transparent;padding:6px 10px;border:1px solid transparent}
@@ -68,6 +68,64 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 #learnGraph article div{display:grid;grid-template-columns:5em 1fr 4em;align-items:center;gap:7px;color:var(--original);font-size:14px}
 #learnGraph i{background:currentColor;height:8px;border-radius:4px}
 #learnGraph b{text-align:right}
+/* One tab strip above the live workspace. Hidden panels stay mounted. */
+#workspaceTabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:5px 0 0;background:var(--bg);border-bottom:1px solid var(--line)}
+#workspaceTabs button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:transparent;border:1px solid transparent;border-bottom:none;border-radius:11px 11px 0 0;color:var(--sub);font-size:15px;font-weight:600}
+#workspaceTabs svg{width:18px;height:18px;flex:none}
+#workspaceTabs button:hover{background:var(--field);color:var(--text)}
+#workspaceTabs [aria-selected=true]{color:var(--text);border-color:var(--line);background:var(--panel);box-shadow:inset 0 3px var(--tabInk);bottom:-1px}
+#workspaceTabs [aria-selected=true] svg{color:var(--tabInk)}
+body{--tabInk:#a2ebcb}
+body.light{--tabInk:#126848}
+#workspaceTabs [data-working]::after{content:"";position:absolute;right:7px;top:8px;width:7px;height:7px;border-radius:50%;background:var(--tabInk)}
+#workspaceTabs button:focus-visible{outline-offset:-4px}
+[role=tabpanel][hidden],#refPane[hidden],#workbench[hidden],#run[hidden]{display:none!important}
+.bar{top:52px;border-top:0;border-radius:0 0 12px 12px}
+body:not([data-space=generate]) #run{display:none}
+body:not([data-space=references]) .compareOnly{display:none}
+body:not([data-space=references]) #previewPair{grid-template-columns:minmax(0,1fr)}
+#workbench,#spaceLearning{display:grid;gap:18px;align-items:start;grid-template-columns:minmax(290px,4fr) minmax(0,6fr)}
+#workbench>*,#spaceLearning>*,#spaceGenerate>*{min-width:0}
+#spaceLearning{grid-template-columns:repeat(2,minmax(0,1fr))}
+#spaceReferences{grid-column:1;grid-row:1}
+body[data-space=references] #refPane{grid-column:2}
+#analyzer,#learningPanel,#training,#batchPanel,#mixer{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:0 0 14px}
+#workbench summary,#spaceLearning summary{overflow-wrap:anywhere}
+#workbench details,#spaceLearning details,.tourTarget,#workbench canvas,#pickVisual{scroll-margin-top:154px}
+.mgStage{top:136px}
+#workspaceTabs+ .bar #status{font-size:14px}
+#workspaceTabs+ .bar #tourPanel{max-width:100%}
+#workspaceTabs+ .bar #error{max-height:18vh;overflow:auto}
+#workspaceTabs+ .bar{margin-bottom:12px}
+#artistGroup[hidden]{display:none}
+#refPane[open] #compactRef{display:none}
+#compactRef{display:block;font-weight:400;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#refPane #cancelImport:disabled{display:none}
+#workspaceTabs+ .bar #status{overflow-wrap:anywhere}
+#previewPair{margin-top:14px}
+#refPane canvas{max-height:58vh;object-fit:contain;width:auto;max-width:100%;margin:8px auto}
+#workbench .box>summary,#spaceLearning .box>summary{font-size:17px}
+#workspaceTabs [role=tab]:active{background:var(--panel)}
+@media(max-width:900px){
+ #workbench,#spaceLearning{display:block}
+ #workspaceTabs button{font-size:14px;gap:5px;padding-inline:4px}
+ #workspaceTabs svg{width:16px;height:16px}
+ #refPane canvas{max-height:38vh}
+ #refPane:not([open]){padding:6px 12px}
+ .bar{position:static}
+ #workbench details,#spaceLearning details,.tourTarget,#workbench canvas,#pickVisual{scroll-margin-top:68px}
+}
+@media(max-width:680px){
+ #workspaceTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px 0}
+ #workspaceTabs button{height:40px;padding:5px;font-size:14px;border-radius:8px}
+ #workspaceTabs [aria-selected=true]{bottom:0}
+ #workspaceTabs [data-working]::after{right:4px;top:5px}
+ #workbench details,#spaceLearning details,.tourTarget,#workbench canvas,#pickVisual{scroll-margin-top:110px}
+ #analyzer,#learningPanel,#training,#batchPanel,#mixer,#refPane{padding:12px}
+}
+@media(max-width:410px){#workspaceTabs svg{display:none}}
+@media(min-width:681px) and (max-width:805px){#workspaceTabs svg{display:none}}
+@media(max-height:520px){#workspaceTabs{position:static}.bar{position:static}}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -79,7 +137,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 </dialog>
 <header><div class="brand"><svg aria-hidden="true" width="42" height="42" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="a" x2=".8" y2="1"><stop stop-color="#27505a"/><stop offset="1" stop-color="#111924"/></linearGradient></defs><rect width="128" height="128" rx="29" fill="url(#a)"/><path d="M19 105 32 56l39-21 22 22-21 39-53 9" fill="#a3ebcd"/><path d="m19 105 33-34" stroke="#19303a" stroke-width="6"/><circle cx="54" cy="70" r="9" fill="#19303a"/><path d="m77 29 11-11q6-6 12 0l11 11q6 6 0 12l-11 11z" fill="#fbd394"/><path d="M34 12q2 19 19 20-17 1-19 19-2-18-19-19 17-1 19-20" fill="#fff"/></svg>
 <h1>Illustration Studio Dev</h1></div>
-<div class="row"><button hidden id="openLibrary">Projects</button><button id="mangaSwitch">Manga Studio</button><button id="refOpen">References</button><button id="optOpen">Optimize</button><button id="openCards">Swipe review</button><details id="tools"><summary>Tools</summary><div class="row">
+<div class="row"><button hidden id="openLibrary">Projects</button><button id="optOpen">Optimize</button><button id="openCards">Swipe review</button><details id="tools"><summary>Tools</summary><div class="row">
 <div class="jumpLinks"><small>Workspace</small>
 <button data-jump="sources">Gallery links</button>
 <button data-jump="remix">Two-image prompt</button>
@@ -88,6 +146,14 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
 <button data-jump="gpuGuide">GPU training guide</button>
 </div><small>Display</small><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
+<nav id="workspaceTabs" role="tablist" aria-label="Studio workspace">
+<button role="tab" id="generateTab" data-space="generate" aria-controls="spaceGenerate" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z M19 2v4m-2-2h4"/></svg>Generate</button>
+<button role="tab" id="refOpen" data-space="references" aria-controls="spaceReferences" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 8h.5"/></svg>References</button>
+<button role="tab" id="taggerTab" data-space="tagger" aria-controls="spaceTagger" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9Z M8 7a1 1 0 1 0 .01 0"/></svg>Tagger</button>
+<button role="tab" id="learningTab" data-space="learning" aria-controls="spaceLearning" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 4v16h17 M8 15l4-5 3 2 6-8"/></svg>Learning</button>
+<button role="tab" id="loraTab" data-space="lora" aria-controls="spaceLora" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h4m4 0h10M11 5h4v4h-4zM7 15h4v4H7z"/></svg>LoRA</button>
+<button role="tab" id="mangaSwitch" data-space="manga" aria-controls="mangaDesk" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 3h16v18H4z M4 11h16 M13 3v8 M10 11v10"/></svg>Manga</button>
+</nav>
 <div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
 <aside id="tourPanel" hidden aria-label="Quick tour">
 <div class="row"><select id="tourTopic" aria-label="Choose a tutorial"><option>Tag a local image</option><option>Check a Danbooru link</option><option>Test accuracy on new art</option><option>Build a prompt</option><option>Compare illustration styles</option><option>Prepare a LoRA project</option></select>
@@ -97,6 +163,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <div id="error" role="alert"></div></div>
 <div id="projectStrip" hidden><button id="projectBadge"></button><small id="saveInfo" role="status"></small><button id="quickSave">Save now</button></div>
 <details id="helpDesk"><summary>Start here · What would you like to do?</summary>
+<p>The tabs share one project. A dot means work is running. Switching tabs keeps it going. In the desktop app, Ctrl+Tab cycles through tabs and Ctrl+1 to Ctrl+6 selects one directly.</p>
 <p>Pick a walkthrough. Each step highlights a control. Show me returns to it. Close the tour with Escape.</p>
 <div class="row" id="goTours"></div>
 <h3>What does Studio remember?</h3>
@@ -108,7 +175,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <h3>What changes the picture?</h3>
 <p>Generation uses the prompt, model, seed and sampling settings. Reference boxes change comparison scores. Analyze reference estimates tags. Build draft lets you edit and apply them. None of those steps trains a LoRA. The training project exports a dataset for a separate training run.</p>
 <h3>Where is the result?</h3><p>Review batch shows a plan. Confirm starts rendering. With previews off, the gallery stays empty until an image finishes. Keep Studio and ComfyUI running. The local tagger may wait for a render to finish.</p></details>
-<div id="mangaDesk" hidden>
+<div id="mangaDesk" role="tabpanel" aria-labelledby="mangaSwitch" hidden>
 <div class="mgTop"><div><small id="mgLink"></small><h2>Manga Studio</h2></div>
 <div class="row"><button id="mgSave">Save chapter</button><button id="mgLoad">Open chapter</button><button id="mgProof">Spread preview</button><button id="mgExport" class="primary">Export pages</button></div></div>
 <input id="mgZip" type="file" accept=".zip" hidden style="display:none">
@@ -181,7 +248,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 </div>
 <dialog id="mgSpread" aria-label="Spread preview"><div class="row"><button id="mgSpreadPrev">Previous</button><b id="mgSpreadLabel"></b><button id="mgSpreadNext">Next</button><button id="mgPrint">Print chapter</button><button id="mgClose">Close</button></div><div id="mgProofPages"></div></dialog>
 </div><div id="mgPrintPages"></div>
-<main><div>
+<main id="spaceGenerate" role="tabpanel" aria-labelledby="generateTab"><div>
 <section><h2>Design the shot</h2>
 <label>Checkpoint<select id="model"></select></label>
 <div class="row"><button id="refresh">Refresh models</button><button id="reset">Reset settings</button><button id="undo">Undo settings</button></div>
@@ -222,17 +289,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <details id="sampling"><summary>Size, seed and sampling</summary><div class="grid" id="numbers"></div>
 <div class="grid"><label>Sampler<select id="sampler"></select></label><label>Scheduler<select id="scheduler"></select></label></div>
 <div class="row"><button id="dice">Randomize seed</button><button id="again">Use last seed</button></div>
-</details><details id="mixer"><summary>LoRA mixer and VAE</summary>
-<p>Use either slot or both. Choose files made for the same checkpoint family. Enter each trigger here once. Studio adds it only when its slot is active. CLIP controls the text encoder if the file includes those weights.</p>
-<h3>Art style</h3><label>Style LoRA<select id="lora"></select></label>
-<label>Style trigger<input id="styleTrigger" maxlength="80" placeholder="Optional"></label>
-<div id="weights" class="grid"></div>
-<h3>Character</h3><label>Character LoRA<select id="characterLora"></select></label>
-<label>Character trigger<input id="characterTrigger" maxlength="80" placeholder="Optional"></label>
-<div id="characterWeights" class="grid"></div>
-<p id="mixSummary" role="status"></p><button id="compareMix">Set up four-way comparison</button>
-<p><small>Compare the same seed with no LoRA, style only, character only and both. Review batch before rendering. Save preset keeps this mix.</small></p>
-<label>VAE<select id="vae"></select></label></details></section>
+</details><button id="jumpMixer">LoRA mixer and VAE →</button></section>
 <section><h2>Plan the run</h2>
 <label>Experiment<select id="mode"><option>Single image</option><option>Style study</option><option>Seed series</option><option>CFG sweep</option><option>Step sweep</option><option value="LoRA sweep">Style LoRA sweep</option><option>Character LoRA sweep</option><option>Compare LoRA mix</option></select></label>
 <div id="variants"><label>One prompt addition per line<textarea rows="7" id="styles"></textarea></label>
@@ -242,13 +299,39 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label id="sweep">Values separated by commas<input id="values"></label>
 <p id="estimate"></p><label><input type="checkbox" id="notify"> Show a desktop notification when the batch ends</label><small>Up to 16 images, one at a time. Pause and stop take effect between images. Keep this server open, plugged in and awake. This portable edition has no automatic battery or thermal checks. Use one ComfyUI client at a time.</small></section>
 </div><div>
-<details class="box" id="refPane"><summary>Reference desk · Images, tags and training</summary><div class="row"><label style="flex:1">Active style project<input id="projectTitle" maxlength="80" value="My style" autocomplete="off"></label><button id="freshProject">New project ↗</button></div>
+<section><div class="row"><h2>Results</h2><button id="openCompare">Compare faces</button><button id="addResults">Import results</button><input type="file" id="resultFiles" style="display:none" multiple accept="image/png,image/jpeg,image/webp"><button id="csv">Save CSV</button></div><label>Order<select id="sort"><option>Newest first</option><option>Reference score</option><option>Favorites first</option></select></label>
+<p id="empty"><strong>No results yet</strong>Choose Import results or review a batch to generate new images.<br>ComfyUI saves PNGs with workflows in <code>output/IllustrationStudioDev</code>.</p>
+<div id="gallery"></div></section>
+<details class="box"><summary>Quick guide and privacy</summary>
+<p>Choose a checkpoint and start with one image. Framing presets change prompt wording and dimensions. Adjust either afterward. A full-body prompt can still produce a crop. Increase resolution only if your hardware supports it.</p>
+<p>Tools → Save prompts stores prompt text separately. Open prompts loads it without changing the model, seed or sampler. Review batch shows every planned job. Saving settings or a workflow does not render. Presets include prompts, seed and model names. Check them before sharing. Desktop projects save images, crops, notes and settings locally. In the browser, export your files before closing the tab.</p>
+<p>For an exact rerun, open a saved PNG in ComfyUI with the same models and environment. This app supports standard text-to-image checkpoints with CLIP and VAE. Training projects run separately on a compatible computer. Optional tagger setup downloads its own model.</p></details>
+</div></main>
+<div id="workbench" hidden>
+<details class="box" id="refPane" open><summary>Selected reference<small id="compactRef"></small></summary>
+<label id="artistGroup" hidden>Comparison set<select id="artistFilter"></select><small>Filters visual scores and aggregate tag frequencies for linked images only. All originals remain available for editing and assignment.</small></label>
+<div class="row"><button id="pick">Add images</button><button id="folder">Add folder</button><button id="cancelImport" disabled>Stop import</button><button id="remove">Remove selected</button><button id="clear">Clear set</button></div>
+<input type="file" style="display:none" id="files" multiple accept="image/png,image/jpeg,image/webp"><input type="file" style="display:none" id="folders" webkitdirectory multiple>
+<p id="refcount" role="status">Drop PNG, JPEG or WebP files here.</p>
+<div class="row"><button id="prev">←</button><button id="next">→</button><label style="flex:1">Region<select id="region"><option>Full image</option><option>Face</option><option>Eyes</option><option>Hair</option><option>Custom</option></select></label><button id="zoom">Show crops</button></div>
+<div class="pair" id="previewPair"><div><small>Reference</small><button id="pickVisual" aria-haspopup="dialog"><span id="pickTitle"></span> ▾</button><details><summary>Choose by filename</summary><label>Reference<select id="reference"></select></label></details><canvas width="420" height="480" id="left" aria-label="Reference crop area"></canvas><button id="clearLeft">Clear crop</button></div>
+<div class="compareOnly"><label>Generated image<select id="result"></select></label><canvas width="420" height="480" id="right" aria-label="Result crop area"></canvas><button id="clearRight">Clear crop</button></div></div><div class="compareOnly"><div class="row"><button id="facesFirst">Emphasize faces</button><button id="allFirst">Full frames only</button><button id="balance">Balanced</button></div><p id="match"></p><div id="metrics"></div>
+<details><summary>Scoring and reference sets</summary>
+<p>Change the relative importance of each region. Each marked reference contributes once per region. A result needs crops for every active reference region before it receives a complete score.</p>
+<div class="grid" id="regionWeights"></div>
+<p>Visual properties</p><div class="grid" id="metricWeights"></div>
+<p>Points compare image statistics to the median of the active set. A high score can reflect composition or color. Review the eyes, expression and contours visually.</p>
+<div class="row"><button id="saveRefs">Save reference measurements</button><button id="loadRefs">Open measurements</button><input style="display:none" type="file" id="refFile" accept=".json"></div>
+<small>Measurement files include no source images or filenames. Imported statistics support scoring only. Add originals again for visual review. Avoid loading the same set twice.</small></details></div></details>
+<div id="spaceReferences" role="tabpanel" aria-labelledby="refOpen" hidden>
+<section><h2>Reference library</h2>
+<div class="row"><label style="flex:1">Active style project<input id="projectTitle" maxlength="80" value="My style" autocomplete="off"></label><button id="freshProject">New project ↗</button></div>
 <div class="row"><button id="saveStyle">Save style project</button><button id="loadStyle">Open style project</button><input id="styleFile" type="file" accept=".zip" hidden style="display:none"></div>
 <small id="styleState" role="status"></small>
 <details id="sources"><summary>Gallery links and API key</summary>
 <p>Each entry joins the active project. Gallery tags describe the collection. Studio measures the imported images separately. This does not update model weights.</p>
 <label>nhentai API key · optional for local folders<input type="password" id="galleryKey" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste a key here, never in chat"></label>
-<div class="row"><button id="forgetKey">Clear key</button><small id="keyState">Tab only · never included in exports</small></div>
+<div class="row"><button id="forgetKey">Clear key</button><small id="keyState">This window only · never included in exports</small></div>
 <label>Gallery links · one per line<textarea rows="3" id="sourceLinks" autocomplete="off" placeholder="https://nhentai.net/g/…/ or https://e-hentai.org/g/…/"></textarea></label>
 <label>nhentai pages per gallery<select id="pageCount"><option value="4">4 evenly spaced pages</option><option value="1">First page</option><option value="8">8 evenly spaced pages</option><option value="16">16 evenly spaced pages</option><option value="0">Metadata only</option></select></label>
 <small>Use sources you have permission to access. nhentai uses its API and image servers. E-Hentai links are scanned for public image pages. Choose a page, preview it, then use it as a reference. Only selected images enter the project. Add the link again to refresh an expired list. Images stay out of LoRA training unless you assign them.</small>
@@ -260,8 +343,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <p id="onlineNotice" role="status"></p><img hidden id="onlineImage" alt="Selected gallery page" style="max-width:100%;max-height:55vh;object-fit:contain"></section>
 <p id="sourceMsg" role="status"></p><div id="sourceList"></div>
 </details>
-<label id="artistGroup" hidden>Comparison set<select id="artistFilter"></select><small>Filters visual scores and aggregate tag frequencies for linked images only. All originals remain available for editing and assignment.</small></label>
-<p>Add images or a folder. Scoring stays in this tab. The optional analyzer sends a resized preview only to this computer. Draw matching boxes on the reference and result for each region. Full image is automatic. Reference scoring does not condition generation.</p>
+<p>Add images or a folder. The same selection follows you into Tagger and LoRA. The optional analyzer sends a resized preview only to this computer. Draw matching boxes on the reference and result for each region. Full image is automatic. Reference scoring does not condition generation.</p>
 <details><summary>Advanced · import and display</summary>
 <p>Limits apply to new imports only. Lowering a limit never removes existing entries. Large folders may take several minutes.</p>
 <label>Reference limit<select id="limitMode"><option>All supported images</option><option>Custom limit</option></select></label>
@@ -269,17 +351,12 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label><input type="checkbox" id="skipDuplicates" checked> Skip repeated files by name, size and modification time</label>
 <label><input type="checkbox" id="lockSize"> Keep canvas dimensions when changing framing</label>
 <button id="restoreLimits">Restore import defaults</button></details>
-<div class="row"><button id="pick">Add images</button><button id="folder">Add folder</button><button id="cancelImport" disabled>Stop import</button><button id="remove">Remove selected</button><button id="clear">Clear set</button></div>
-<input type="file" style="display:none" id="files" multiple accept="image/png,image/jpeg,image/webp"><input type="file" style="display:none" id="folders" webkitdirectory multiple>
-<p id="refcount" role="status">Drop PNG, JPEG or WebP files here.</p>
-<div class="row"><button id="prev">←</button><button id="next">→</button><label style="flex:1">Region<select id="region"><option>Full image</option><option>Face</option><option>Eyes</option><option>Hair</option><option>Custom</option></select></label><button id="zoom">Show crops</button></div>
 <details id="libraryTools"><summary>Organize references and check duplicates</summary>
 <label>Collection for selected reference<input id="collection" list="collections" maxlength="80" placeholder="e.g. Face studies"></label><datalist id="collections"></datalist>
 <div class="row"><button id="findCollection">Browse collection</button><button id="reviewPairs">Review similar images</button><button hidden id="stopIndex">Stop</button></div>
 <label><input type="checkbox" id="reviewAll"> Include previously reviewed pairs</label>
 <small id="indexInfo" role="status">Local checks compare file contents and thumbnail patterns. Decisions never delete or reassign images.</small></details>
-<div class="pair"><div><small>Reference</small><button id="pickVisual" aria-haspopup="dialog"><span id="pickTitle"></span> ▾</button><details><summary>Choose by filename</summary><label>Reference<select id="reference"></select></label></details><canvas width="420" height="480" id="left" aria-label="Reference crop area"></canvas><button id="clearLeft">Clear crop</button></div>
-<div><label>Generated image<select id="result"></select></label><canvas width="420" height="480" id="right" aria-label="Result crop area"></canvas><button id="clearRight">Clear crop</button></div></div><details id="remix"><summary>Build a prompt from two images</summary>
+<details id="remix"><summary>Build a prompt from two images</summary>
 <p>1. Add two originals using Add images or Browse online. Select each in Reference, then assign its role below. You can use the same scene with different characters.</p>
 <div class="pair"><div><button id="assignScene">Use selected reference as scene</button><p id="sceneFile">No scene yet</p></div><div><button id="assignPerson">Use selected reference as character</button><p id="personFile">No character yet</p></div></div>
 <p>2. Build an editable draft. The local tagger estimates visible details. This is a text prompt, so an exact pose or likeness is not guaranteed. The original generation prompt may be missing. No image is sent to a training job.</p>
@@ -295,8 +372,135 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <label>New subject and setting<textarea readonly id="mixReview" rows="3"></textarea></label>
 <button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
 </div></details>
-<details id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
-<details id="learningPanel">
+</section></div>
+<div id="spaceTagger" role="tabpanel" aria-labelledby="taggerTab" hidden>
+<details class="box" open id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<label><input id="useLearning" type="checkbox" checked> Apply learned corrections to new full-image scans</label>
+<p>Add or drop an image, choose Analyze reference, then expand Prompts from this image to review and save a draft. Mark a region to compare it with the full image. For a new installation run Setup Tagger once. Local images stay on this computer.</p>
+<div class="row"><button id="scanOne" class="primary">Analyze reference</button><button id="scanCrop">Analyze marked region</button><button id="scanSet">Analyze all references</button><button id="stopScan" disabled>Stop after current</button></div>
+<p id="scanMsg" role="status">WD ViT v3 · 8,106 general tags · 2,751 character labels</p>
+<div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
+<div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
+<details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
+<label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
+<small>Local matches compare full images with your character profiles. Set the cutoff to 0.70 to match dashboard testing. Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
+<div class="row" id="nameChoices"></div><p id="nameStatus" role="status"></p></details>
+<small id="scanInfo"></small><div id="predictions"></div>
+<div class="row"><button id="selectShown">Select visible</button><button id="clearChosen">Deselect all</button><button id="copyChosen">Copy selected</button><button id="exportScan">Save analysis</button></div>
+<details id="imageDraft"><summary>Prompts from this image</summary>
+<p>Review the inferred tags below. Select individual tags above or leave them unselected to use all visible predictions. The file contains only prompt text. Loading it replaces the four positive fields, including blank ones. Open it with Tools → Open prompts. Your negative prompt stays in place.</p>
+<div class="row"><button id="externalTags">Import Image2Prompt JSON</button><input type="file" id="externalTagsFile" accept=".json" hidden style="display:none"></div>
+<div class="grid"><label>Character tags · optional<input id="characterTags" autocomplete="off"></label><label>Series tags · optional<input id="seriesTags" autocomplete="off"></label></div>
+<label><input type="checkbox" id="includeNames"> Include these names in the prompt</label>
+<small>Enter names yourself or import damoncao’s structured JSON. Series tags require manual entry or import.</small>
+<small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
+<label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
+<label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
+<label>Lighting<textarea id="tagLighting" rows="2"></textarea></label>
+<label>Rendering<textarea id="tagStyle" rows="2"></textarea></label></details>
+<label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
+<button id="applyChosen">Append selected</button>
+<details><summary>Blind check · Your own labels or a Danbooru post</summary>
+<p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
+<textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
+<button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
+<details class="box" id="pageMatches">
+<summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
+<p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
+<div class="row"><label style="flex:1">Gallery link<input id="matchLink" type="url" placeholder="https://e-hentai.org/g/…/"></label><button class="primary" id="matchStart">Scan all pages</button><button id="fromWatch">Pick from watchlist</button></div>
+<p id="pageStatus" role="status"></p>
+<div id="matchJobs"></div>
+<div class="grid">
+<label>Gallery<select id="matchGallery"><option value="0">All galleries</option></select></label>
+<label>Gallery tags on page<input id="matchQuery" type="search" placeholder="beach, swimsuit"></label>
+<label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option></select></label>
+<label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
+</div>
+<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Corrections stay on this page and never become automatic training labels.</small>
+<div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
+<p id="matchNote" role="status"></p>
+<div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
+<details><summary>Storage and scores</summary>
+<p>Recent thumbnails are kept in memory. Load preview fetches a public page again. The local match library stores links, titles, fingerprints, scores and reviews separately from your projects and batch queue. Remove a gallery here to delete its matches. Clearing the batch alone keeps this library.</p>
+<p>Danbooru corrections apply at scan time. A dash means the tagger returned no score above its reporting floor. Unknown labels are listed separately. Confirm or reject to override a suggestion. Reset returns to the model score.</p>
+</details>
+</details>
+<details class="box" id="watchPanel">
+<summary>Gallery watchlist · E-Hentai titles <span id="watchBadge"></span></summary>
+<p>Check public gallery titles for new matches. The first scan records existing galleries silently. The next checks highlight new gallery IDs.</p>
+<div id="watchRules"></div>
+<p id="watchMsg" role="status"></p>
+<div id="watchResults" hidden></div>
+<details id="watchForm"><summary>Add a title watch</summary>
+<label>Required title words<input id="watchWords" placeholder="Artist name or series" maxlength="120"></label>
+<label><input type="checkbox" id="watchPhrase"> Match words together in this order</label>
+<label>Exclude titles containing<input id="watchExclude" placeholder="Separate exclusions with commas" maxlength="240"></label>
+<div class="grid"><label>Search pages per check<input type="number" id="watchDepth" min="1" max="20" value="2"></label>
+<label>Hours between checks<input type="number" id="watchHours" min="1" max="168" value="6"></label></div>
+<label>When new galleries appear<select id="watchMode"><option value="match">Match all gallery pages</option><option value="notify">Notify only</option><option value="study">Queue Artist study</option><option value="dataset">Queue caption drafts</option></select></label>
+<label id="watchLimit" hidden>Gallery index pages per match<input id="watchImages" type="number" min="1" max="100" value="1"></label>
+<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Page matching checks all new public previews separately. Study and caption batches wait for an empty queue. They never save tagger lessons. Leave Dev open for image analysis.</small>
+<button class="primary" id="watchAdd">Save and check now</button>
+</details>
+</details>
+</div>
+<div id="spaceLora" role="tabpanel" aria-labelledby="loraTab" hidden>
+<details class="box" id="mixer"><summary>LoRA mixer and VAE</summary>
+<p>Use either slot or both. Choose files made for the same checkpoint family. Enter each trigger here once. Studio adds it only when its slot is active. CLIP controls the text encoder if the file includes those weights.</p>
+<h3>Art style</h3><label>Style LoRA<select id="lora"></select></label>
+<label>Style trigger<input id="styleTrigger" maxlength="80" placeholder="Optional"></label>
+<div id="weights" class="grid"></div>
+<h3>Character</h3><label>Character LoRA<select id="characterLora"></select></label>
+<label>Character trigger<input id="characterTrigger" maxlength="80" placeholder="Optional"></label>
+<div id="characterWeights" class="grid"></div>
+<p id="mixSummary" role="status"></p><button id="compareMix">Set up four-way comparison</button>
+<p><small>Compare the same seed with no LoRA, style only, character only and both. Review batch before rendering. Save preset keeps this mix.</small></p>
+<label>VAE<select id="vae"></select></label></details>
+<details class="box" open id="training"><summary>Prepare a LoRA project</summary>
+<label>Training target<select id="trainTarget"><option value="style">Art style</option><option value="character">Character</option></select></label>
+<p id="targetAdvice"></p>
+<small>Each target keeps separate assignments, captions, triggers and settings. Use a distinct trigger for each. Export one target at a time and train each on the same compatible base checkpoint in separate folders. The desktop app prepares the dataset. Training runs through the GPU guide.</small>
+<details id="gpuGuide"><summary>Run LoRA training on a GPU machine</summary>
+<p>1. Save training project. Extract it on the GPU machine. Use a trusted sd-scripts installation with its Python environment and a compatible base checkpoint. This launcher checks for CUDA. Choose SDXL for an XL checkpoint.</p>
+<p>2. Enter the paths on that machine. These fields only prepare commands. Studio does not run them or upload files.</p>
+<label>Shell<select id="shellType"><option>Linux · Bash</option><option>Windows · PowerShell</option></select></label>
+<label>Path to the trainer environment’s Python executable<input id="trainPy" placeholder="/home/me/sd-scripts/venv/bin/python"></label>
+<label>Extracted folder containing train_project.py<input id="trainRoot"></label>
+<label>sd-scripts folder<input id="trainCode"></label>
+<label>Base checkpoint file (.safetensors)<input id="trainModel"></label>
+<button id="buildCommand">Prepare commands</button><p id="guideMessage"></p>
+<div id="gpuCommands" hidden>
+<label>3. Run this check first in the chosen shell<textarea id="dryCommand" readonly rows="4"></textarea></label>
+<label>4. After checks pass, run this to train<textarea id="goCommand" readonly rows="4"></textarea></label>
+<p>If CUDA is unavailable, check the GPU and trainer environment. If memory runs out, reduce batch size or resolution and export again. A successful check cannot guarantee memory fit.</p>
+<p>5. Look under runs in the extracted project for a timestamped folder. Copy the desired .safetensors LoRA into ComfyUI/models/loras. Refresh models here, open LoRA mixer and VAE, and compare the same seed with and without the LoRA.</p></div></details>
+
+<details id="nightPrep"><summary>Overnight preparation · draft missing captions</summary>
+<p>Add original files or choose Use as reference for gallery pages. Run Setup Tagger once. Connect power, keep the computer awake and leave Studio open. Analysis runs locally, one image at a time, using the analyzer cutoff. Changing it later will not rewrite saved captions.</p>
+<p>Only unassigned originals without captions are processed. Existing captions and assignments are preserved. No weights are trained. On desktop, check the autosave status. In a browser, save the style project before closing. Reopen it and resume to skip completed captions. Unsaved edits are lost if this tab closes.</p>
+<div class="row"><button id="startPrep" class="primary">Start or resume captions</button><button id="pausePrep" disabled>Pause after image</button><progress hidden id="prepMeter"></progress></div><p id="prepInfo" role="status">Review drafts below. Choose Train &amp; next for accepted examples or Hold out &amp; next for evaluation. Save training project exports files for the separate GPU launcher.</p>
+</details>
+<p>Choose a reference above. Review its caption and assign it to training or hold it out for visual evaluation. Only assigned files are exported.</p>
+<div class="row"><button id="projectPrev">← Previous</button><button id="projectNext">Next →</button><strong id="projectName"></strong></div>
+<label>Use this image for<select id="roleChoice"><option value="skip">Skip</option><option value="train">Training</option><option value="holdout">Holdout</option></select></label>
+<label>Caption for this image<textarea id="trainCaption" rows="3" placeholder="Describe the content, expression, framing and lighting"></textarea></label>
+<div class="row"><button id="useTags">Append selected tags</button><button id="keepTrain">Train &amp; next</button><button id="keepHold">Hold out &amp; next</button></div>
+<small id="projectCount" role="status"></small>
+<details id="datasetHealth"><summary>Dataset health</summary>
+<p>Checks both targets locally. Review likely duplicates, shared holdouts and recurring tags. Findings use captions, full-image predictions above your cutoff and confirmed names. Missing tags do not prove missing variety.</p>
+<label><input type="checkbox" id="healthFaces"> Detect faces and eyes on assigned images · slower</label>
+<div class="row"><button id="checkHealth">Check both sets</button><button hidden id="stopHealth">Stop</button></div>
+<small id="healthMessage" role="status"></small><div id="reportHealth"></div></details>
+<label>Optional trigger for all training captions<input id="trigger" maxlength="80" placeholder="Leave blank or enter your trigger"></label>
+<details><summary>Training settings</summary>
+<p>Starting values only. Use a compatible base checkpoint on the training machine. Larger batches and resolutions can require more GPU memory.</p>
+<div class="grid" id="trainFields"><label>Model family<select id="trainFamily"><option>SDXL</option><option>SD 1.5</option></select></label><label>Precision<select id="trainPrecision"><option>fp16</option><option>bf16</option></select></label></div></details>
+<p>Exports original files including embedded metadata, captions, settings and a Python launcher in a private ZIP. Check permissions for your training images. No training starts here.</p>
+<button id="projectExport">Save training project</button> <small id="projectMessage" role="status"></small>
+</details>
+</div></div>
+<div id="spaceLearning" role="tabpanel" aria-labelledby="learningTab" hidden>
+<details class="box" id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
 <details id="characterPanel">
@@ -334,46 +538,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 </details>
 <div class="row"><button id="learnScan">Open batch learning</button><small id="learnNotice"></small></div>
 </details>
-<details id="pageMatches">
-<summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
-<p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
-<div class="row"><label style="flex:1">Gallery link<input id="matchLink" type="url" placeholder="https://e-hentai.org/g/…/"></label><button class="primary" id="matchStart">Scan all pages</button><button id="fromWatch">Pick from watchlist</button></div>
-<p id="pageStatus" role="status"></p>
-<div id="matchJobs"></div>
-<div class="grid">
-<label>Gallery<select id="matchGallery"><option value="0">All galleries</option></select></label>
-<label>Gallery tags on page<input id="matchQuery" type="search" placeholder="beach, swimsuit"></label>
-<label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option></select></label>
-<label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
-</div>
-<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Corrections stay on this page and never become automatic training labels.</small>
-<div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
-<p id="matchNote" role="status"></p>
-<div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
-<details><summary>Storage and scores</summary>
-<p>Recent thumbnails are kept in memory. Load preview fetches a public page again. The local match library stores links, titles, fingerprints, scores and reviews separately from your projects and batch queue. Remove a gallery here to delete its matches. Clearing the batch alone keeps this library.</p>
-<p>Danbooru corrections apply at scan time. A dash means the tagger returned no score above its reporting floor. Unknown labels are listed separately. Confirm or reject to override a suggestion. Reset returns to the model score.</p>
-</details>
-</details>
-<details id="watchPanel">
-<summary>Gallery watchlist · E-Hentai titles <span id="watchBadge"></span></summary>
-<p>Check public gallery titles for new matches. The first scan records existing galleries silently. The next checks highlight new gallery IDs.</p>
-<div id="watchRules"></div>
-<p id="watchMsg" role="status"></p>
-<div id="watchResults" hidden></div>
-<details id="watchForm"><summary>Add a title watch</summary>
-<label>Required title words<input id="watchWords" placeholder="Artist name or series" maxlength="120"></label>
-<label><input type="checkbox" id="watchPhrase"> Match words together in this order</label>
-<label>Exclude titles containing<input id="watchExclude" placeholder="Separate exclusions with commas" maxlength="240"></label>
-<div class="grid"><label>Search pages per check<input type="number" id="watchDepth" min="1" max="20" value="2"></label>
-<label>Hours between checks<input type="number" id="watchHours" min="1" max="168" value="6"></label></div>
-<label>When new galleries appear<select id="watchMode"><option value="match">Match all gallery pages</option><option value="notify">Notify only</option><option value="study">Queue Artist study</option><option value="dataset">Queue caption drafts</option></select></label>
-<label id="watchLimit" hidden>Gallery index pages per match<input id="watchImages" type="number" min="1" max="100" value="1"></label>
-<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Page matching checks all new public previews separately. Study and caption batches wait for an empty queue. They never save tagger lessons. Leave Dev open for image analysis.</small>
-<button class="primary" id="watchAdd">Save and check now</button>
-</details>
-</details>
-<details id="batchPanel">
+<div><details class="box" id="batchPanel">
 <summary>Batch learning · Artists, searches and galleries</summary>
 <p>Find an artist or paste public links, one per line. The scan starts at the linked page and stops at your limit or the end of the results.</p>
 <label for="findArtist">Find a Danbooru artist</label>
@@ -419,94 +584,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <p id="postStatus" role="status"></p><div id="postReport"></div>
 <small>Learning adjusts individual tag scores for future full images. Labels can be incomplete. Local history stores post IDs, image fingerprints and correction values. It does not store the image or change the model weights.</small>
 </section>
-<label><input id="useLearning" type="checkbox" checked> Apply learned corrections to new full-image scans</label>
-<p>Add or drop an image, choose Analyze reference, then expand Prompts from this image to review and save a draft. Mark a region to compare it with the full image. For a new installation run Setup Tagger once. Local images stay on this computer.</p>
-<div class="row"><button id="scanOne" class="primary">Analyze reference</button><button id="scanCrop">Analyze marked region</button><button id="scanSet">Analyze all references</button><button id="stopScan" disabled>Stop after current</button></div>
-<p id="scanMsg" role="status">WD ViT v3 · 8,106 general tags · 2,751 character labels</p>
-<div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
-<div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
-<details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
-<label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
-<small>Local matches compare full images with your character profiles. Set the cutoff to 0.70 to match dashboard testing. Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
-<div class="row" id="nameChoices"></div><p id="nameStatus" role="status"></p></details>
-<small id="scanInfo"></small><div id="predictions"></div>
-<div class="row"><button id="selectShown">Select visible</button><button id="clearChosen">Deselect all</button><button id="copyChosen">Copy selected</button><button id="exportScan">Save analysis</button></div>
-<details id="imageDraft"><summary>Prompts from this image</summary>
-<p>Review the inferred tags below. Select individual tags above or leave them unselected to use all visible predictions. The file contains only prompt text. Loading it replaces the four positive fields, including blank ones. Open it with Tools → Open prompts. Your negative prompt stays in place.</p>
-<div class="row"><button id="externalTags">Import Image2Prompt JSON</button><input type="file" id="externalTagsFile" accept=".json" hidden style="display:none"></div>
-<div class="grid"><label>Character tags · optional<input id="characterTags" autocomplete="off"></label><label>Series tags · optional<input id="seriesTags" autocomplete="off"></label></div>
-<label><input type="checkbox" id="includeNames"> Include these names in the prompt</label>
-<small>Enter names yourself or import damoncao’s structured JSON. Series tags require manual entry or import.</small>
-<small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
-<label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
-<label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
-<label>Lighting<textarea id="tagLighting" rows="2"></textarea></label>
-<label>Rendering<textarea id="tagStyle" rows="2"></textarea></label></details>
-<label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
-<button id="applyChosen">Append selected</button>
-<details><summary>Blind check · Your own labels or a Danbooru post</summary>
-<p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
-<textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
-<button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
-<details id="training"><summary>Prepare a LoRA project</summary>
-<label>Training target<select id="trainTarget"><option value="style">Art style</option><option value="character">Character</option></select></label>
-<p id="targetAdvice"></p>
-<small>Each target keeps separate assignments, captions, triggers and settings. Use a distinct trigger for each. Export one target at a time and train each on the same compatible base checkpoint in separate folders. The desktop app prepares the dataset. Training runs through the GPU guide.</small>
-<details id="gpuGuide"><summary>Run LoRA training on a GPU machine</summary>
-<p>1. Save training project. Extract it on the GPU machine. Use a trusted sd-scripts installation with its Python environment and a compatible base checkpoint. This launcher checks for CUDA. Choose SDXL for an XL checkpoint.</p>
-<p>2. Enter the paths on that machine. These fields only prepare commands. Studio does not run them or upload files.</p>
-<label>Shell<select id="shellType"><option>Linux · Bash</option><option>Windows · PowerShell</option></select></label>
-<label>Path to the trainer environment’s Python executable<input id="trainPy" placeholder="/home/me/sd-scripts/venv/bin/python"></label>
-<label>Extracted folder containing train_project.py<input id="trainRoot"></label>
-<label>sd-scripts folder<input id="trainCode"></label>
-<label>Base checkpoint file (.safetensors)<input id="trainModel"></label>
-<button id="buildCommand">Prepare commands</button><p id="guideMessage"></p>
-<div id="gpuCommands" hidden>
-<label>3. Run this check first in the chosen shell<textarea id="dryCommand" readonly rows="4"></textarea></label>
-<label>4. After checks pass, run this to train<textarea id="goCommand" readonly rows="4"></textarea></label>
-<p>If CUDA is unavailable, check the GPU and trainer environment. If memory runs out, reduce batch size or resolution and export again. A successful check cannot guarantee memory fit.</p>
-<p>5. Look under runs in the extracted project for a timestamped folder. Copy the desired .safetensors LoRA into ComfyUI/models/loras. Refresh models here, open LoRA mixer and VAE, and compare the same seed with and without the LoRA.</p></div></details>
-
-<details id="nightPrep"><summary>Overnight preparation · draft missing captions</summary>
-<p>Add original files or choose Use as reference for gallery pages. Run Setup Tagger once. Connect power, keep the computer awake and leave Studio open. Analysis runs locally, one image at a time, using the analyzer cutoff. Changing it later will not rewrite saved captions.</p>
-<p>Only unassigned originals without captions are processed. Existing captions and assignments are preserved. No weights are trained. On desktop, check the autosave status. In a browser, save the style project before closing. Reopen it and resume to skip completed captions. Unsaved edits are lost if this tab closes.</p>
-<div class="row"><button id="startPrep" class="primary">Start or resume captions</button><button id="pausePrep" disabled>Pause after image</button><progress hidden id="prepMeter"></progress></div><p id="prepInfo" role="status">Review drafts below. Choose Train &amp; next for accepted examples or Hold out &amp; next for evaluation. Save training project exports files for the separate GPU launcher.</p>
-</details>
-<p>Choose a reference above. Review its caption and assign it to training or hold it out for visual evaluation. Only assigned files are exported.</p>
-<div class="row"><button id="projectPrev">← Previous</button><button id="projectNext">Next →</button><strong id="projectName"></strong></div>
-<label>Use this image for<select id="roleChoice"><option value="skip">Skip</option><option value="train">Training</option><option value="holdout">Holdout</option></select></label>
-<label>Caption for this image<textarea id="trainCaption" rows="3" placeholder="Describe the content, expression, framing and lighting"></textarea></label>
-<div class="row"><button id="useTags">Append selected tags</button><button id="keepTrain">Train &amp; next</button><button id="keepHold">Hold out &amp; next</button></div>
-<small id="projectCount" role="status"></small>
-<details id="datasetHealth"><summary>Dataset health</summary>
-<p>Checks both targets locally. Review likely duplicates, shared holdouts and recurring tags. Findings use captions, full-image predictions above your cutoff and confirmed names. Missing tags do not prove missing variety.</p>
-<label><input type="checkbox" id="healthFaces"> Detect faces and eyes on assigned images · slower</label>
-<div class="row"><button id="checkHealth">Check both sets</button><button hidden id="stopHealth">Stop</button></div>
-<small id="healthMessage" role="status"></small><div id="reportHealth"></div></details>
-<label>Optional trigger for all training captions<input id="trigger" maxlength="80" placeholder="Leave blank or enter your trigger"></label>
-<details><summary>Training settings</summary>
-<p>Starting values only. Use a compatible base checkpoint on the training machine. Larger batches and resolutions can require more GPU memory.</p>
-<div class="grid" id="trainFields"><label>Model family<select id="trainFamily"><option>SDXL</option><option>SD 1.5</option></select></label><label>Precision<select id="trainPrecision"><option>fp16</option><option>bf16</option></select></label></div></details>
-<p>Exports original files including embedded metadata, captions, settings and a Python launcher in a private ZIP. Check permissions for your training images. No training starts here.</p>
-<button id="projectExport">Save training project</button> <small id="projectMessage" role="status"></small>
-</details>
-
-<div class="row"><button id="facesFirst">Emphasize faces</button><button id="allFirst">Full frames only</button><button id="balance">Balanced</button></div><p id="match"></p><div id="metrics"></div>
-<details><summary>Scoring and reference sets</summary>
-<p>Change the relative importance of each region. Each marked reference contributes once per region. A result needs crops for every active reference region before it receives a complete score.</p>
-<div class="grid" id="regionWeights"></div>
-<p>Visual properties</p><div class="grid" id="metricWeights"></div>
-<p>Points compare image statistics to the median of the active set. A high score can reflect composition or color. Review the eyes, expression and contours visually.</p>
-<div class="row"><button id="saveRefs">Save reference measurements</button><button id="loadRefs">Open measurements</button><input style="display:none" type="file" id="refFile" accept=".json"></div>
-<small>Measurement files include no source images or filenames. Imported statistics support scoring only. Add originals again for visual review. Avoid loading the same set twice.</small></details></details>
-<section><div class="row"><h2>Results</h2><button id="openCompare">Compare faces</button><button id="addResults">Import results</button><input type="file" id="resultFiles" style="display:none" multiple accept="image/png,image/jpeg,image/webp"><button id="csv">Save CSV</button></div><label>Order<select id="sort"><option>Newest first</option><option>Reference score</option><option>Favorites first</option></select></label>
-<p id="empty"><strong>No results yet</strong>Choose Import results or review a batch to generate new images.<br>ComfyUI saves PNGs with workflows in <code>output/IllustrationStudioDev</code>.</p>
-<div id="gallery"></div></section>
-<details class="box"><summary>Quick guide and privacy</summary>
-<p>Choose a checkpoint and start with one image. Framing presets change prompt wording and dimensions. Adjust either afterward. A full-body prompt can still produce a crop. Increase resolution only if your hardware supports it.</p>
-<p>Tools → Save prompts stores prompt text separately. Open prompts loads it without changing the model, seed or sampler. Review batch shows every planned job. Saving settings or a workflow does not render. Presets include prompts, seed and model names. Check them before sharing. Desktop projects save images, crops, notes and settings locally. In the browser, export your files before closing the tab.</p>
-<p>For an exact rerun, open a saved PNG in ComfyUI with the same models and environment. This app supports standard text-to-image checkpoints with CLIP and VAE. Training projects run separately on a compatible computer. Optional tagger setup downloads its own model.</p></details>
-</div></main>
+</div></div>
 <dialog id="pairDialog" aria-label="Review similar references"><div class="row"><button id="pairPrevious">Previous</button><strong id="pairTitle"></strong><button id="closePairs">Close</button></div>
 <div id="pairImages" class="grid"></div><div id="pairActions"><button data-choice="Same image">Same image</button> <button data-choice="Alternate">Alternate</button> <button data-choice="Unrelated">Unrelated</button> <button>Skip</button></div>
 <small>Swipe right for Same image or left for Unrelated. Review up to 200 pairs at a time. Reopen for more. Keep expressions and outfit variations as alternates. No files are removed.</small></dialog>
@@ -658,7 +736,7 @@ function checkMix(p){
 bind('compareMix',()=>{
  const p=base();checkMix(p)
  if(!p.lora||!p.characterLora)throw Error('Choose both a style and a character LoRA first.')
- $('mode').value='Compare LoRA mix';update();$('run').focus()
+ $('mode').value='Compare LoRA mix';update();switchWorkspace('generate');$('run').focus()
 })
 function base(){
  let p={};for(let [k] of fields)p[k]=num(k)
@@ -822,7 +900,7 @@ function check(){
  if(rows.some(p=>Math.abs(p.strength)>2||Math.abs(p.characterStrength)>2||!Number.isFinite(p.characterStrength)||!p.positive||!Number.isFinite(p.cfg)||!Number.isFinite(p.steps)||!Number.isFinite(p.strength)))throw Error('Check prompt and experiment values.')
  return rows
 }
-document.addEventListener('input',e=>{if(e.target.closest('#gallery,#analyzer,#mangaDesk,#training,#sources'))return;update();if(e.target.closest('#metricWeights,#regionWeights')){gallery();metrics()}})
+document.addEventListener('input',e=>{if(e.target.closest('#gallery,#analyzer,#mangaDesk,#training,#sources,#spaceLearning,#pageMatches,#watchPanel'))return;update();if(e.target.closest('#metricWeights,#regionWeights')){gallery();metrics()}})
 bind('theme',()=>document.body.classList.toggle('light'));bind('wide',()=>document.body.classList.toggle('wide'))
 bind('swap',()=>dimensions(num('height'),num('width')))
 bind('dice',()=>{$('seed').value=crypto.getRandomValues(new Uint32Array(1))[0]})
@@ -843,11 +921,11 @@ function importPrompts(p){
 }
 bind('writePrompts',()=>save('studio-prompts.json',promptDocument()))
 bind('readPrompts',()=>$('promptFile').click())
-loadFile('promptFile',importPrompts)
+loadFile('promptFile',p=>{importPrompts(p);switchWorkspace('generate')})
 bind('exportBtn',()=>save('studio-preset.json',{format:'studio-1',settings:snapshot()}))
 bind('importBtn',()=>$('presetFile').click())
 function loadFile(id,fn){$(id).onchange=async e=>{try{let file=e.target.files[0];if(!file)return;if(file.size>64000000)throw Error('Split this file into sets smaller than 64 MB.');fn(JSON.parse(await file.text()))}catch(err){note('Unable to import. '+err.message)}finally{e.target.value=''}}}
-loadFile('presetFile',p=>{if(p.format!=='studio-1')throw Error('Choose a Studio preset.');apply(p.settings)})
+loadFile('presetFile',p=>{if(p.format!=='studio-1')throw Error('Choose a Studio preset.');apply(p.settings);switchWorkspace('generate')})
 bind('download',async()=>save('workflow.json',await api('workflow',{plans:check().slice(0,1)})))
 bind('run',()=>{
  pendingPlans=check();let p=pendingPlans[0]
@@ -1084,7 +1162,7 @@ function gallery(){
   a.append(im,title,sub,buttons)
   function button(text,fn){let b=document.createElement('button');b.textContent=text;b.onclick=fn;buttons.append(b)}
   button(item.star?'★ Saved':'☆ Favorite',()=>{item.star=!item.star;gallery()})
-  button('Compare',()=>{$('refPane').open=true;$('result').value=item.id;draw();$('left').scrollIntoView({block:'center'})})
+  button('Compare',()=>{switchWorkspace('references');$('refPane').open=true;$('result').value=item.id;draw();$('left').scrollIntoView({block:'center'})})
   let notes=document.createElement('textarea');notes.rows=2;notes.placeholder='Review notes · included in CSV';notes.setAttribute('aria-label','Notes for '+item.file);notes.value=item.notes||'';notes.oninput=()=>item.notes=notes.value;a.append(notes)
   if(!item.local)button('Reuse',()=>{apply({...p,scene:p.positive,style:'',framing:'',lighting:'',frame:'Custom',light:'Custom',mode:'Single image'});window.scrollTo(0,0)})
   if(item.local)button('Remove',()=>{URL.revokeObjectURL(item.url);results.delete(item.id);[...$('result').options].find(o=>o.value===item.id)?.remove();gallery();draw()})
@@ -1314,7 +1392,7 @@ bind('externalTags',()=>$('externalTagsFile').click())
 loadFile('externalTagsFile',importImageTags)
 $('reviewTags').onclick=()=>previewTags(true)
 bind('saveTags',()=>save('image-prompts.json',imagePrompts()))
-bind('useDraftTags',()=>{importPrompts(imagePrompts());$('scene').focus()})
+bind('useDraftTags',()=>{importPrompts(imagePrompts());switchWorkspace('generate');$('scene').focus()})
 function renderNames(){
  const r=selectedRef(),v=$('scanView').selectedIndex,key=v===1?regionKey(r):'full'
  const scores=v===2?null:r?.characterScores?.[key]
@@ -1383,7 +1461,7 @@ function renderScan(reset=false){
 }
 async function analyzeItem(r,crop,identify=false){
  const key=crop?regionKey(r):'full'
- if(!r?.file)throw Error('Add an original image in Reference desk first.')
+ if(!r?.file)throw Error('Add an original image in References first.')
  if(!key)throw Error('Select a region and draw a box on the reference first.')
  const saved=scans.get(r)||{}
  if(saved[key]&&!identify)return
@@ -1801,10 +1879,11 @@ async function refreshLearning(){
 $('learningPanel').ontoggle=refreshLearning
 $('learnRefresh').onclick=refreshLearning
 $('learnScan').onclick=()=>openSection('batchPanel')
-setInterval(()=>{if(!document.hidden&&$('analyzer').open&&$('refPane').open)refreshLearning()},10000)
+setInterval(()=>{if(!document.hidden&&currentSpace==='learning')refreshLearning()},10000)
 
 function renderBatch(r){
  const q=r.queue,active=!!r.active
+ batchWorking=active
  $('archiveScan').hidden=!q?.finished||active
  for(const id of ['batchLinks','batchPages','batchMode','batchWatch','studyCharacter','studyLook','findCharacter'])$(id).disabled=!!q
  $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
@@ -1863,7 +1942,7 @@ async function batchAction(op){
   const r=await api(op,args)
   active=r.active
   renderBatch(r)
-  if(!active&&r.queue?.mode==='character')refreshLearning()
+  if(!active&&currentSpace==='learning'&&r.queue?.finished)refreshLearning()
   if(!active||op==='batchStart'||r.queue?.mode==='learn')showArchives().catch(e=>note(e.message))
   if(!r.queue&&artistWaiting&&op==='batchClear'){
    const row=artistWaiting;setTimeout(()=>chooseArtist(row),0)
@@ -1871,7 +1950,7 @@ async function batchAction(op){
  }catch(e){$('batchStatus').textContent=e.message}
  finally{
   batchBusy=false
-  if(active&&$('batchPanel').open)batchTimer=setTimeout(()=>batchAction('batchState'),2500)
+  if(active||batchWorking)batchTimer=setTimeout(()=>batchAction('batchState'),2500)
  }
 }
 $('batchPanel').addEventListener('toggle',()=>{if($('batchPanel').open)batchAction('batchState');else closeArtists()})
@@ -1879,12 +1958,9 @@ for(const op of ['batchStart','batchPause','batchResume'])bind(op==='batchStart'
 bind('batchClear',()=>{if(confirm('Clear the queue and predictions? Saved lessons will stay.'))return batchAction('batchClear')})
 bind('batchExport',async()=>save('studio-captions.json',await api('batchExport')))
 function openBatch(links){
- $('refPane').open=true;$('analyzer').open=true;$('batchPanel').open=true
+ openSection('batchPanel')
  if(links&&!batchKnown){$('batchLinks').value=links;$('batchLinks').oninput()}
- setTimeout(()=>$('batchPanel').scrollIntoView({block:'start'}),100)
 }
-if(location.hash==='#batch'||location.hash==='#artists')openBatch()
-if(location.hash==='#artists')setTimeout(()=>artistInput.focus({preventScroll:true}),200)
 let matchOffset=0,matchStamp='',matchRequest=0,matchDebounce
 const matchParams=()=>({gid:num('matchGallery'),query:val('matchQuery'),filter:val('matchFilter'),cut:Math.min(100,Math.max(0,num('matchCut'))),offset:matchOffset})
 function matchControl(title,fn){
@@ -1895,10 +1971,7 @@ function matchControl(title,fn){
 function matchLine(parent,tag,text){
  const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
 }
-function openMatches(){
- $('refPane').open=true;$('analyzer').open=true;$('pageMatches').open=true
- setTimeout(()=>$('pageMatches').scrollIntoView({block:'start'}),110)
-}
+function openMatches(){openSection('pageMatches')}
 function pageCard(r){
  const card=document.createElement('div');card.style.cssText='padding:12px;border:1px solid #64748b77;border-radius:10px;overflow-wrap:anywhere;min-width:0'
  matchLine(card,'b','Page '+r.page+' · Gallery '+r.gid)
@@ -1968,6 +2041,7 @@ async function loadMatches(){
 async function matchState(force=false){
  const d=await api('pageState')
  if(!d?.jobs)return
+ pageWorking=d.jobs.some(j=>j.state==='queued')
  const stamp=JSON.stringify(d)
  if(!force&&stamp===matchStamp)return
  matchStamp=stamp
@@ -1995,8 +2069,9 @@ async function matchState(force=false){
  else $('matchNote').textContent='Scan updated. Refresh to see the latest pages.'
 }
 async function matchGalleryLink(link){
+ const origin=currentSpace
  await api('pageEnqueue',{link})
- openMatches()
+ if(currentSpace===origin)openMatches()
  $('matchNote').textContent='Queued for local analysis.'
  await matchState(true)
 }
@@ -2012,18 +2087,15 @@ for(const id of ['matchGallery','matchQuery','matchFilter','matchCut'])$(id).oni
  matchDebounce=setTimeout(()=>loadMatches().catch(e=>{$('matchNote').textContent=e.message}),220)
 }
 $('pageMatches').ontoggle=()=>{if($('pageMatches').open)matchState(true).catch(e=>{$('matchNote').textContent=e.message})}
-setInterval(()=>{if(!document.hidden&&$('pageMatches').open&&$('analyzer').open&&$('refPane').open)matchState().catch(()=>{})},6000)
-if(location.hash==='#matches')openMatches()
+setInterval(()=>{if(!document.hidden&&($('pageMatches').open||pageWorking))matchState().catch(()=>{})},6000)
+
 let watchView=null, watchOffset=0, watchLast='', watchUnread=null
 const watchButton=(name,fn)=>{
  const b=document.createElement('button');b.textContent=name
  b.onclick=async()=>{try{await fn()}catch(e){$('watchMsg').textContent=e.message}}
  return b
 }
-function openWatches(){
- $('refPane').open=true;$('analyzer').open=true;$('watchPanel').open=true
- setTimeout(()=>$('watchPanel').scrollIntoView({block:'start'}),100)
-}
+function openWatches(){openSection('watchPanel')}
 async function listTitles(rule,offset=0){
  const items=await api('watchList',{id:rule.id,offset})
  watchView=rule.id;watchOffset=offset
@@ -2093,7 +2165,7 @@ $('watchAdd').onclick=async()=>{
 }
 const pollWatches=()=>watches().catch(e=>{$('watchMsg').textContent=e.message})
 $('watchPanel').ontoggle=()=>{if($('watchPanel').open)pollWatches()}
-if(location.hash==='#watch')openWatches()
+
 setInterval(()=>{if(!document.hidden)pollWatches()},8000)
 pollWatches()
 
@@ -2155,10 +2227,6 @@ bind('forgetPost',async()=>{
  }finally{togglePost(false)}
 })
 
-if(location.hash==='#analyzer'){
- $('analyzer').open=true
- setTimeout(()=>$('analyzer').scrollIntoView({block:'start'}),100)
-}
 function reliability(){
  const box=$('reliability');box.replaceChildren()
  const labeled=refs.filter(r=>r.answer?.some(t=>vocabulary.has(t))&&scans.get(r)?.full)
@@ -2457,7 +2525,7 @@ $('applyMix').onclick=()=>{
  for(const [field,mode,src] of [['framing','frame','mixFrame'],['lighting','light','mixLight']]){
   if(val(src).trim()){$(mode).value='Custom';$(field).value=val(src)}
  }
- update();$('mixStatus').textContent='Draft applied. Check Subject and setting, then Review batch. No image has started.'
+ update();switchWorkspace('generate');$('scene').focus();$('mixStatus').textContent='Draft applied. Check Subject and setting, then Review batch. No image has started.'
 }
 
 const onlineGalleries=new Map()
@@ -2603,7 +2671,7 @@ bind('joinSource',async()=>{
     const {pages,...g}=data,id=g.site+'-'+g.id
     sourceMap.set(id,g);showSources()
     const indexed=await indexGallery(g,id,url,pages)
-    if(g.site==='E-Hentai'&&indexed&&!haltSource&&$('matchOnImport').checked)await api('pageEnqueue',{link:url})
+    if(g.site==='E-Hentai'&&indexed&&!haltSource&&$('matchOnImport').checked){await api('pageEnqueue',{link:url});pageWorking=true}
     let added=0
     for(const page of spread(pages,num('pageCount'))){
      if(haltSource||refs.length>=referenceLimit())break
@@ -2668,7 +2736,7 @@ async function readArchive(file,manifestName){
  return entries
 }
 async function openStyle(file){
- if(refs.length||sourceMap.size||importing||sourceBusy)throw Error('Open a new project tab first so the styles stay separate.')
+ if(refs.length||sourceMap.size||importing||sourceBusy)throw Error('Open a new workspace first so the styles stay separate.')
  const entries=await readArchive(file,'style.json')
  const manifest=entries.get('style.json')
  if(!manifest||manifest.size>64000000)throw Error('Select a Studio style project ZIP.')
@@ -2701,7 +2769,7 @@ bind('loadStyle',()=>$('styleFile').click())
 $('styleFile').onchange=async e=>{
  try{if(e.target.files[0])await openStyle(e.target.files[0])}catch(err){note(err.message)}finally{e.target.value=''}
 }
-if(location.hash==='#sources')$('sources').open=true
+
 function artists(g){return (g?.tags||[]).filter(t=>typeof t==='string'&&t.startsWith('artist:')).map(t=>t.slice(7))}
 function groupRefs(){
  const artist=val('artistFilter')
@@ -2784,6 +2852,7 @@ function mgBeat(p,i){
 }
 function mgSnapshot(){return JSON.stringify({book,mp,mi,ml})}
 function mgPush(){
+ if(inheritedStyle!==null){book.style=inheritedStyle;inheritedStyle=null}
  const old=mgSnapshot()
  if(mgHistory.at(-1)!==old)mgHistory.push(old)
  if(mgHistory.length>40)mgHistory.shift()
@@ -2831,7 +2900,7 @@ function mgPositive(p,i){
  const frame=p.panels[i]
  const cast=frame.cast.map(j=>book.cast.split('\n')[j]?.split('|').at(-1).trim())
  const shot=frame.shot?$('mgShot').options[frame.shot].textContent:p.format===3?'full-page illustration':p.format?['medium shot','medium close-up','reaction close-up','wide shot'][i%4]:mgShots[p.genre][i]||'medium shot'
- return withTriggers(base(),[...cast,book.world,frame.action,shot,book.style,p.ink===2?'color illustration':'monochrome, manga illustration, ink linework','single scene, no lettering'].filter(Boolean).join(', '))
+ return withTriggers(base(),[...cast,book.world,frame.action,shot,inheritedStyle??book.style,p.ink===2?'color illustration':'monochrome, manga illustration, ink linework','single scene, no lettering'].filter(Boolean).join(', '))
 }
 function mgButtons(id,n,sel,click){
  const row=$(id);row.replaceChildren()
@@ -3072,6 +3141,7 @@ function mgDownload(blob,name){
 }
 async function mgArchive(){
  const copy=structuredClone(book),files=[],keys=new Map()
+ copy.style=inheritedStyle??book.style
  for(const p of copy.pages)for(const f of p.panels)if(f.art){
   const image=mgAssets.get(f.art);if(!image)throw Error('Missing chapter artwork.')
   if(!keys.has(f.art)){
@@ -3105,7 +3175,7 @@ async function mgRead(file){
  if(mgEdited&&!confirm('Replace this chapter? Save any edits first.'))return
  mgDecoded.clear();mgAssets.clear();mgJobs.clear()
  for(const [key,blob] of loaded.values())mgAssets.set(key,blob)
- book=data;mp=mi=ml=0;mgHistory=[];mgFuture=[];mgEdited=false;mgRefresh()
+ inheritedStyle=null;book=data;mp=mi=ml=0;mgHistory=[];mgFuture=[];mgEdited=false;mgRefresh()
  if(record.model!==val('model')||record.lora!==val('lora')||(record.characterLora||'')!==val('characterLora')||record.profile!==val('projectTitle'))note('Chapter loaded. Check the original style, checkpoint and LoRA before rendering new art. '+[record.profile,record.model,record.lora].filter(Boolean).join(' · '))
 }
 $('mgZip').onchange=async e=>{try{if(e.target.files[0])await mgRead(e.target.files[0])}catch(err){note(err.message)}finally{e.target.value=''}}
@@ -3147,14 +3217,88 @@ async function mgPagesForOutput(print){
  }finally{document.body.classList.remove('printBook');for(const im of root.children)URL.revokeObjectURL(im.src);root.replaceChildren()}
 }
 bind('mgPrint',()=>mgPagesForOutput(true));bind('mgExport',()=>mgPagesForOutput(false))
-function mgEnter(enabled){
- document.body.classList.toggle('manga',enabled);$('mangaDesk').hidden=!enabled
- $('mangaSwitch').textContent=enabled?'← Illustration Studio':'Manga Studio'
- if(enabled){if(!book.style&&!mgEdited)book.style=val('style');mgRefresh()}
- window.scrollTo(0,0)
+// Tab navigation only changes visibility. Jobs, dialogs and project state live in this document.
+const spaceTabs=[...$('workspaceTabs').querySelectorAll('[role=tab]')]
+const spaceScroll=new Map()
+let currentSpace='generate',mangaReady=false,learningVisited=false,inheritedStyle=null
+let batchWorking=false,pageWorking=false
+function switchWorkspace(key,{focus=false,restore=false}={}){
+ const tab=spaceTabs.find(t=>t.dataset.space===key)
+ if(!tab||(!restore&&document.querySelector('dialog[open]')))return
+ $('tools').open=false
+ if(key!==currentSpace||restore){
+  if(!restore)spaceScroll.set(currentSpace,window.scrollY)
+  else {spaceScroll.clear();mangaReady=false;inheritedStyle=null}
+  currentSpace=key
+  document.body.dataset.space=key
+  document.body.classList.toggle('manga',key==='manga')
+  $('workbench').hidden=!['references','tagger','lora'].includes(key)
+  for(const button of spaceTabs){
+   const selected=button===tab
+   button.setAttribute('aria-selected',String(selected))
+   button.tabIndex=selected?0:-1
+   $(button.getAttribute('aria-controls')).hidden=!selected
+  }
+  if(key==='manga'){
+   if(!mangaReady){
+    // A first visit previews the current style. Commit it on the first edit.
+    if(!restore&&!book.style&&!mgEdited)inheritedStyle=val('style')
+    mgRefresh();mangaReady=true
+    if(inheritedStyle!==null)$('mgStyle').value=inheritedStyle
+   }else{
+    $('mgLink').textContent=val('projectTitle')+'  /  '+mixLabel(base())
+    mgResults();mgPaint()
+   }
+  }
+  if(key==='learning'){
+   if(!learningVisited){learningVisited=true;$('learningPanel').open=true}
+   if($('learningPanel').open)refreshLearning()
+  }
+  const top=spaceScroll.get(key)||0
+  if(window.scrollY!==top)window.scrollTo(0,top)
+ }
+ if(focus)tab.focus({preventScroll:true})
 }
-$('mangaSwitch').onclick=()=>mgEnter($('mangaDesk').hidden)
-if(location.hash==='#manga')mgEnter(true)
+function showControl(node){
+ const panel=node.closest('[role=tabpanel]')
+ if(panel)switchWorkspace($(panel.getAttribute('aria-labelledby')).dataset.space)
+ else if(node.closest('#refPane')&&($('workbench').hidden||node.closest('.compareOnly')))switchWorkspace('references')
+ else if(node===$('run'))switchWorkspace('generate')
+}
+function tabActivity(){
+ const jobs={
+  generate:active?'Render queue active':'',
+  references:sourceBusy||importing&&!preparingCharacter?'Importing':indexBusy?'Indexing':'',
+  tagger:pageWorking?'Matching pages':scanning&&$('pausePrep').disabled?'Analyzing images':'',
+  learning:batchWorking?'Batch running':postBusy?'Checking a post':preparingCharacter?'Importing dataset':'',
+  lora:healthBusy?'Checking dataset':scanning&&!$('pausePrep').disabled?'Preparing captions':'',
+  manga:active&&mgJobs.size?'Rendering panels':''
+ }
+ for(const tab of spaceTabs){
+  const state=jobs[tab.dataset.space]
+  if((tab.dataset.working||'')===state)continue
+  if(state)tab.dataset.working=state
+  else delete tab.dataset.working
+  tab.title=state
+  tab.setAttribute('aria-label',tab.textContent+(state?' · '+state:''))
+ }
+}
+spaceTabs.forEach((tab,i)=>{
+ tab.onclick=()=>switchWorkspace(tab.dataset.space,{focus:true})
+ tab.onkeydown=e=>{
+  const n=spaceTabs.length
+  const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key]
+  if(next!==undefined){e.preventDefault();spaceTabs[next].click()}
+ }
+})
+function stepWorkspace(delta){
+ const i=spaceTabs.findIndex(t=>t.dataset.space===currentSpace)
+ spaceTabs[(i+spaceTabs.length+delta)%spaceTabs.length].click()
+}
+document.body.dataset.space=currentSpace
+if(window.matchMedia?.('(max-width:900px)').matches)$('refPane').open=false
+setInterval(tabActivity,800)
+$('jumpMixer').onclick=()=>openSection('mixer')
 
 // Reference index. Never include unconfirmed character predictions in search.
 let savedQueries=[]
@@ -3489,7 +3633,7 @@ function displayHealth(){
   const p=document.createElement('p');p.textContent=text+' '
   for(const r of items){
    const b=document.createElement('button');b.textContent='#'+(refs.indexOf(r)+1);b.title=r.name
-   b.onclick=()=>{if(!refs.includes(r))return;$('reference').selectedIndex=refs.indexOf(r);draw();$('pickVisual').scrollIntoView({block:'center'})}
+   b.onclick=()=>{if(!refs.includes(r))return;$('reference').selectedIndex=refs.indexOf(r);draw();$('refPane').open=true;$('pickVisual').scrollIntoView({block:'center'})}
    p.append(b)
   }
   box.append(p)
@@ -3668,7 +3812,7 @@ $('exportRatings').onclick=()=>{
 apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();setInterval(poll,4000)
 const tours=[
  [
- ['pick','Choose an image','Run Setup Tagger once. Add a PNG, JPEG or WebP in Reference desk. Local files are analyzed on this computer without a Danbooru account.'],
+ ['pick','Choose an image','Run Setup Tagger once. Add a PNG, JPEG or WebP in References. Local files are analyzed on this computer without a Danbooru account.'],
  ['scanOne','Analyze the selected file','Choose Analyze reference for the entire image. For a closer look, select Eyes in Region, draw a box on the reference and use Analyze marked region.'],
  ['highOnly','Review suggestions','Start at 0.85, then try Standard to see more tags. A high score can still be wrong. Verify eye color, hair and expression yourself.'],
  ['scanTarget','Use the tags','Click only the tags you want. Copy them or pick a destination and choose Append selected. Keep lighting separate from style.']
@@ -3684,7 +3828,7 @@ const tours=[
  [
  ['pick','Prepare a fair test','Write down visible general tags before scanning. Use fresh images with no near-duplicates in your lessons. Keep your labels in a separate note.'],
  ['scanOne','Analyze the full image','Select the file and choose Analyze reference. A crop may leave out details in your list.'],
- ['truth','Check your labels','Paste the list in Blind check. Use underscores within tags and commas between them. Choose Compare tags. These answers stay in this tab.'],
+ ['truth','Check your labels','Paste the list in Blind check. Use underscores within tags and commas between them. Choose Compare tags. These answers stay in this project.'],
  ['reliability','Read the score ranges','Review how many predictions matched across labeled images. Add more examples before treating a score range as dependable.']
  ],
  [
@@ -3733,7 +3877,7 @@ tours.push([
  ['projectExport','Transfer to the trainer','Save training project prepares a separate GPU job. It does not train weights on this computer.']
 ])
 $('tourTopic').add(new Option('Optimize overnight'))
-tours.push([['refOpen','Select a target','Add several clear references or use a saved measurement profile.'],['optOpen','Choose Optimize','Keep the subject and framing fixed. Review proposed changes and set time and batch limits. Choose Review overnight plan to confirm.'],['openCards','Review the results','Swipe right to keep and left to pass. Use Optimize and Swipe experiment to return to previous rounds.']])
+tours.push([['pickVisual','Select a target','Add several clear references or use a saved measurement profile.'],['optOpen','Choose Optimize','Keep the subject and framing fixed. Review proposed changes and set time and batch limits. Choose Review overnight plan to confirm.'],['openCards','Review the results','Swipe right to keep and left to pass. Use Optimize and Swipe experiment to return to previous rounds.']])
 $('tourTopic').add(new Option('Launch GPU training'))
 tours.push([['projectExport','Export your reviewed dataset','Save a private training project, then extract the ZIP on the GPU machine.'],['trainPy','Identify the environment','Enter the Python executable in the training environment and all three paths on that machine.'],['buildCommand','Check before training','Prepare commands, run the dry check, then use the second command to train.']])
 $('tourTopic').add(new Option('Mix character and style LoRAs'))
@@ -3762,6 +3906,7 @@ function showTour(){
  const group=tours[$('tourTopic').selectedIndex], [id,title,body]=group[tourStep]
  highlight?.classList.remove('tourTarget')
  highlight=$(id)
+ showControl(highlight)
  for(let node=highlight.parentElement;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true
  highlight.classList.add('tourTarget')
  $('tourTitle').textContent=(tourStep+1)+' / '+group.length+'   '+title+'.'
@@ -3826,7 +3971,7 @@ $('haltLab').onclick=()=>{if(checking){checking=false;return}if(opt.running)$('s
 $('copyLeader').onclick=()=>{
  const s=opt.study
  apply({...s.base,cfg:s.best.cfg,scene:s.base.positive,framing:'',lighting:'',style:s.best.tags.map(i=>s.lines[i]).join(', '),mode:'Single image',frame:'Custom',light:'Custom'})
- $('lab').close();window.scrollTo(0,0)
+ $('lab').close();switchWorkspace('generate');window.scrollTo(0,0)
 }
 async function collectMeasures(target){
  if(target==='marked')return groupRefs().filter(r=>r.f[0]&&r.f[1]&&r.f[2]).slice(0,500).map(r=>({frame:r.f[0],face:r.f[1],eyes:[r.f[2]]}))
@@ -3931,17 +4076,18 @@ $('gpuGuide').oninput=()=>{$('gpuCommands').hidden=true}
 
 function openSection(id){
  const section=$(id)
+ showControl(section)
  for(let d=section;d;d=d.parentElement)if(d.tagName==='DETAILS')d.open=true
  $('tools').open=false
  section.querySelector('summary').focus({preventScroll:true})
  section.scrollIntoView({block:'start'})
 }
-$('refOpen').onclick=()=>openSection('refPane')
+
 document.querySelectorAll('[data-jump]').forEach(button=>button.onclick=()=>openSection(button.dataset.jump))
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&$('tools').open){$('tools').open=false;$('tools').querySelector('summary').focus()}
 })
-if(['#sources','#analyzer'].includes(location.hash))$('refPane').open=true
+
 document.addEventListener('click',e=>{if(!e.target.closest('#tools')||e.target.closest('button'))$('tools').open=false})
 let thumbPage=0,thumbRevision=0
 const pageSize=12
@@ -3949,6 +4095,7 @@ function pickerLabel(){
  libraryFields()
  const n=$('reference').selectedIndex,r=refs[n]
  $('pickVisual').disabled=!refs.length
+ $('compactRef').textContent=r?r.name:'Expand to add images or choose a file'
  $('pickTitle').textContent=r?(n+1)+' · '+r.name:'Add references first'
  $('pickVisual').title=r?.name||'Choose a reference'
 }
@@ -4005,6 +4152,10 @@ $('tiles').onkeydown=e=>{
  if(delta){e.preventDefault();$('tiles').children[i+delta]?.focus()}
 }
 pickerLabel()
+const startSection={'#batch':'batchPanel','#artists':'batchPanel','#watch':'watchPanel','#matches':'pageMatches','#sources':'sources','#analyzer':'analyzer','#learning':'learningPanel','#lora':'training'}[location.hash]
+if(startSection)openSection(startSection)
+if(location.hash==='#artists')artistInput.focus({preventScroll:true})
+if(location.hash==='#manga')switchWorkspace('manga')
 initialModels.then(()=>testPerformance(false))
 /* DESKTOP_LIBRARY */
 </script></html>

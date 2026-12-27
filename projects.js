@@ -16,7 +16,10 @@ async function localRequest(route,body='',binary=false){
  if(!r.ok)throw Error(await r.json())
  return binary?r.blob():r.json()
 }
-function captureProject(){
+// Remember the tab with a real edit or explicit save. Merely browsing tabs
+// must not evict a previous recovery revision or create an empty project.
+let savedSpace=currentSpace
+function captureProject(view=savedSpace){
  const assets=new Map()
  function add(obj,blob,url){
   if(!obj)return null
@@ -38,7 +41,7 @@ function captureProject(){
  const imageDraft={values:draftKeys.map(val),include:$('includeNames').checked,selected:[...chosen],view:val('scanView'),filter:val('tagFilter')}
  const data={version:1,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
   selected:[$('reference').selectedIndex,val('result'),refs.indexOf(mixA),refs.indexOf(mixB),mp,mi,ml],
-  manga:document.body.classList.contains('manga'),artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
+  workspaceTab:view,manga:view==='manga',artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
  return {text:JSON.stringify(data),assets}
 }
 async function persistProject(force=false,close=false){
@@ -52,8 +55,10 @@ async function persistProject(force=false,close=false){
  savingProject=(async()=>{
   do{
    saveAgain=false
-   const {text,assets}=captureProject()
+   let {text,assets}=captureProject()
    if(text===committed&&!force&&!(close&&projectRev))continue
+   const view=(text!==committed||force)?currentSpace:savedSpace
+   if(view!==savedSpace)text=captureProject(view).text
    const missing=[...assets].filter(([k])=>!storedAssets.has(k))
    let done=0
    projectStatus('Saving…')
@@ -70,7 +75,7 @@ async function persistProject(force=false,close=false){
     storedAssets.add(id);done++
    }
    projectRev=await localRequest((close?'close/':'save/')+workspaceID+'/'+projectRev,text)
-   committed=text
+   savedSpace=view;committed=text
    projectStatus('Saved locally · '+new Date().toLocaleTimeString())
   }while(saveAgain&&!close)
  })()
@@ -149,7 +154,8 @@ async function readProject(id,rev,copy=false){
   }
   $('editMix').hidden=!data.draft;mixReview();refreshMix()
   $('limitLabel').style.display=$('limitMode').selectedIndex?'':'none'
-  mgEnter(data.manga);update();draw();gallery()
+  const tab=spaceTabs.some(t=>t.dataset.space===data.workspaceTab)?data.workspaceTab:(data.manga?'manga':'generate')
+  savedSpace=tab;switchWorkspace(tab,{restore:true});update();draw();gallery()
   $('library').close()
   readyProject=true;openingProject=false
   await persistProject(true)

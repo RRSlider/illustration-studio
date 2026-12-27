@@ -3,10 +3,12 @@ const html=fs.readFileSync('index.html','utf8')
 let errors=[],requests=[],fake={items:[],busy:false,msg:'Ready'}
 const dom=new JSDOM(html,{url:'http://127.0.0.1:3000/test/',runScripts:'dangerously',beforeParse(w){
  w.addEventListener('error',e=>errors.push(e.error))
- w.HTMLCanvasElement.prototype.getContext=()=>({clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
+ w.HTMLCanvasElement.prototype.getContext=()=>({fillRect(){},clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
  w.HTMLDialogElement.prototype.close=function(){this.open=false}
  w.HTMLImageElement.prototype.decode=async()=>{}
+ w.requestAnimationFrame=()=>1;w.cancelAnimationFrame=()=>{}
+ w.scrollTo=(_,y)=>{w.scrollY=y}
  w.fetch=async(url,opts)=>{let d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='options'?{model:['Sample'],lora:['LoRA','Portrait'],vae:['vae'],sampler:['euler_ancestral'],scheduler:['normal']}:fake}}
 }})
 const w=dom.window,el=k=>w.document.getElementById(k),go=code=>w.eval(code),tick=()=>new Promise(r=>setTimeout(r,60))
@@ -96,7 +98,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
    el('refPane').open=false
    el('tools').open=true
    button.click()
-   assert((button.dataset.jump==='mixer'||el('refPane').open) && !el('tools').open)
+   assert(!el(button.dataset.jump).closest('[role=tabpanel]').hidden && !el('tools').open)
    const section=el(button.dataset.jump)
    assert(section.open && section.querySelector('summary')===w.document.activeElement)
    section.open=false
@@ -477,5 +479,97 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.match(el('nameChoices').textContent,/Local · hero/)
  w.fetch=charFetch
  console.log('Character lookup, archive preference, local recognition and LoRA dataset import passed')
+ // All workspaces share live controls. Simulate responses arriving off-tab.
+ const tabs=[...w.document.querySelectorAll('#workspaceTabs button')]
+ assert.deepEqual(tabs.map(t=>t.textContent),['Generate','References','Tagger','Learning','LoRA','Manga'])
+ const current=()=>w.document.querySelector('[role=tab][aria-selected=true]')
+ const selectTab=i=>{
+  tabs[i].click()
+  assert.equal(current(),tabs[i])
+  const visible=w.document.querySelectorAll('[role=tabpanel]:not([hidden])')
+  assert.equal(visible.length,1)
+  assert.equal(visible[0].id,tabs[i].getAttribute('aria-controls'))
+  assert(!visible[0].closest('[hidden]'))
+ }
+ selectTab(0)
+ w.scrollTo(0,355)
+ const editor=el('scene'),prompt=editor.value
+ const reference=go('selectedRef()')
+ const tabFetch=w.fetch,tabRequests=[]
+ let releaseScan
+ const scanGate=new Promise(done=>{releaseScan=done})
+ let batchChecks=0,renderChecks=0
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  const ok=data=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>data})
+  tabRequests.push(d.action)
+  if(d.action==='learningDashboard')return ok(empty)
+  if(d.action==='batchState'){
+   batchChecks++
+   return ok({active:batchChecks===1,queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:0,pages:1,mode:'test',scanned:1,checked:batchChecks,duplicates:0,skipped:0,learned:0,held:0,top:[],metrics:{},recent:[],issues:[],finished:batchChecks>1}})
+  }
+  if(d.action==='batchArchives')return ok({archives:[],lessons:0})
+  if(d.action==='state')return ok({busy:++renderChecks===1,items:[],msg:'Background job'})
+  if(d.action==='calibrated'){await scanGate;return ok({raw:{sky:.93},scores:{sky:.96}})}
+  return tabFetch(url,opts)
+ }
+ selectTab(2)
+ assert.equal(reference,go('selectedRef()'))
+ const scanTask=go('scan(0)');await tick()
+ assert(go('scanning'),el('scanMsg').textContent)
+ selectTab(5)
+ el('mgAction').value='Wait at the station';el('mgAction').oninput()
+ releaseScan();await scanTask
+ assert.equal(current(),tabs[5]);assert.equal(go('scans.get(selectedRef()).full.sky'),.93)
+ selectTab(3)
+ await go('batchAction("batchState")')
+ await go('poll()')
+ go('tabActivity()')
+ assert(tabs[3].hasAttribute('data-working')&&tabs[0].hasAttribute('data-working'))
+ for(const i of [4,1,2,5,0])selectTab(i)
+ assert.equal(w.scrollY,355)
+ assert.equal(editor,el('scene'));assert.equal(editor.value,prompt)
+ assert.equal(el('mgAction').value,'Wait at the station')
+ assert.equal(reference,go('selectedRef()'))
+ assert(go('active && batchWorking'))
+ tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft'}))
+ assert.equal(current(),tabs[5])
+ tabs[5].dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home'}))
+ assert.equal(current(),tabs[0])
+ go('stepWorkspace(1)')
+ assert.equal(current(),tabs[1])
+ await go('poll()')
+ await new Promise(resolve=>setTimeout(resolve,2650))
+ assert(batchChecks>=2)
+ assert.equal(el('batchStatus').textContent,'Scan complete')
+ assert.equal(current(),tabs[1])
+ assert(!go('active || batchWorking || scanning'))
+ assert(!tabRequests.some(op=>['run','pause','stop','batchStart','batchPause','batchResume','batchClear'].includes(op)))
+ w.fetch=tabFetch
+ console.log('Tab navigation, retained drafts, delayed scan, render and background batch polling passed')
+ // Exercise the actual desktop project serializer without touching a user library.
+ const persistence=fs.readFileSync('projects.js','utf8').split('async function showLibrary')[0]
+ const report=await go(persistence+`
+ ;(async()=>{
+  const writes=[]
+  localRequest=async (route,text)=>{if(route.startsWith('put/'))return true;writes.push(JSON.parse(text));return writes.length}
+  committed=captureProject().text;readyProject=true
+  for(const tab of spaceTabs){
+   tab.click()
+   await persistProject()
+  }
+  const untouched=writes.length
+  switchWorkspace('lora')
+  $('trigger').value='changed_for_test'
+  await persistProject()
+  switchWorkspace('generate')
+  await persistProject()
+  const saved=writes.at(-1)
+  localRequest=async route=>route.startsWith('read/')?saved:route.startsWith('get/')?new Blob(['fixture']):1
+  await readProject('b'.repeat(32),1)
+  return [untouched,writes.length,currentSpace,val('trigger')]
+ })()`)
+ assert.deepEqual(Array.from(report),[0,1,'lora','changed_for_test'])
+ console.log('Tab-only switches preserve project revisions and saved edits restore their tab')
  await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

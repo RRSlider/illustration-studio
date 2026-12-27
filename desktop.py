@@ -154,8 +154,8 @@ class Window(QMainWindow):
         menu = self.menuBar().addMenu("&File")
         for text, frag, keys in [
             ("New workspace", "", "Ctrl+N"),
-            ("Open image tagger", "#analyzer", "Ctrl+T"),
-            ("Open Manga Studio", "#manga", "Ctrl+M"),
+            ("New tagger window", "#analyzer", "Ctrl+T"),
+            ("New Manga window", "#manga", "Ctrl+M"),
         ]:
             a = menu.addAction(text)
             a.setShortcut(QKeySequence(keys))
@@ -192,6 +192,25 @@ class Window(QMainWindow):
                 )
             )
         view.addAction("Toggle full screen", self.full, QKeySequence("F11"))
+        tabs = self.menuBar().addMenu("&Tabs")
+        for i, label in enumerate(("Generate", "References", "Tagger", "Learning", "LoRA", "Manga"), 1):
+            action = tabs.addAction(label)
+            action.setShortcut(QKeySequence(f"Ctrl+{i}"))
+            action.triggered.connect(
+                lambda checked=False, tab=label.lower(): self.page.runJavaScript(
+                    f"switchWorkspace('{tab}', {{focus:true}})"
+                )
+            )
+        tabs.addSeparator()
+        for label, key, delta in [
+            ("Next tab", "Ctrl+Tab", 1),
+            ("Previous tab", "Ctrl+Shift+Tab", -1),
+        ]:
+            action = tabs.addAction(label)
+            action.setShortcut(QKeySequence(key))
+            action.triggered.connect(
+                lambda checked=False, step=delta: self.page.runJavaScript(f"stepWorkspace({step})")
+            )
         if updates_enabled:
             menu = self.menuBar().addMenu("&Updates")
             status = menu.addAction(updater.status)
@@ -271,7 +290,7 @@ class Window(QMainWindow):
                 "window.desktopProof=true;document.getElementById('mgPrint').textContent='Save proof PDF'"
             )
         self.statusBar().showMessage(
-            "Studio ready   •   Ctrl+N new workspace   •   Ctrl+T tagger   •   Ctrl+M manga"
+            "Studio ready   •   Ctrl+1–6 switch tabs   •   Ctrl+Tab next tab   •   Ctrl+N new workspace"
             if ok
             else "Studio could not load"
         )
