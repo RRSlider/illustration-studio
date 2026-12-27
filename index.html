@@ -389,6 +389,12 @@ body[data-space=references] #refPane{grid-column:2}
 <p id="scanMsg" role="status">WD ViT v3 · Full image and detail analysis for lighting and rendering</p>
 <div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
+<label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
+<small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
+<p>Mark only tags you know. One vote per image and tag, saved locally across projects. Search includes scores below the cutoff. Future full-image scans use these votes with learned corrections on. This leaves the current draft and model weights unchanged.</p>
+<div class="row"><input id="voteFilter" type="search" aria-label="Find a predicted tag" placeholder="Find any scored tag"><label><input type="checkbox" id="votedOnly"> Reviewed only</label></div>
+<small id="voteNotice" role="status"></small><div id="voteList"></div></details>
 <details id="promptPanel">
 <summary>Image2Prompt · optional second opinion</summary>
 <p>Run damoncao’s model on one full reference. Analyze with the standard tagger first to compare suggestions. Download once, then analyze locally. This uses more memory than the standard tagger and can take several minutes on CPU.</p>
@@ -423,7 +429,7 @@ body[data-space=references] #refPane{grid-column:2}
 <button id="applyChosen">Append selected</button>
 <details><summary>Blind check · Your own labels or a Danbooru post</summary>
 <p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Visual metadata such as traditional_media is included from post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
-<small>Blind check measures agreement only. Selecting tags edits your draft. To teach future scores, open Learning and use Check and learn with a new Danbooru post.</small>
+<small>Blind check measures agreement only. Selecting tags edits your draft. Use Teach from this image for individual votes or Learning for new Danbooru posts.</small>
 <textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
 <button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
 <details class="box" id="pageMatches">
@@ -1631,6 +1637,57 @@ function renderNames(){
  if(r.identity)button('Clear confirmed name',()=>{delete r.identity;$('characterTags').value='';$('includeNames').checked=false;renderNames()})
 }
 $('nameCut').oninput=renderNames
+const uploadReviews=new WeakMap()
+let reviewLimit=20
+function renderReviews(){
+ const ref=selectedRef(),review=uploadReviews.get(ref),box=$('voteList')
+ box.replaceChildren()
+ $('voteCount').textContent=review?'· '+Object.keys(review.votes).length+' reviewed':''
+ if(!$('tagReview').open)return
+ if(!review||$('scanView').selectedIndex!==0){
+  box.textContent='Choose Analyze reference to review a full image.'
+  return
+ }
+ const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref).full
+ const filter=canon(val('voteFilter'))
+ const rows=Object.entries(scores).filter(([tag])=>tag.includes(filter)&&(!$('votedOnly').checked||review.votes[tag]))
+ rows.sort((a,b)=>b[1]-a[1])
+ if(!rows.length)box.textContent='No matching predictions.'
+ for(const [tag,p] of rows.slice(0,reviewLimit)){
+  const row=document.createElement('div'),label=document.createElement('span')
+  row.className='row';label.style.flex='1';label.style.overflowWrap='anywhere'
+  label.textContent=tag+' · '+p.toFixed(2);row.append(label)
+  for(const [title,vote] of [['Correct',1],['Incorrect',-1],['Undo',0]]){
+   const b=document.createElement('button')
+   b.textContent=title;b.setAttribute('aria-label',title+' '+tag)
+   if(vote)b.setAttribute('aria-pressed',String(review.votes[tag]===vote))
+   b.disabled=review.busy||vote===(review.votes[tag]||0)
+   b.onclick=async()=>{
+    if(review.busy||selectedRef()!==ref||uploadReviews.get(ref)!==review)return
+    review.busy=true;renderReviews()
+    try{
+     const result=await api('reviewUpload',{digest:review.digest,tag,vote})
+     for(const r of refs){
+      const record=uploadReviews.get(r)
+      if(record?.digest!==review.digest)continue
+      if(vote)record.votes[tag]=vote
+      else delete record.votes[tag]
+     }
+     if(selectedRef()===ref)$('voteNotice').textContent=tag+' · '+(vote?title+' saved':'Vote removed')+' · '+result.count+' reviewed images for this tag. '+(result.paused?'Corrections paused by Learning.':'Analyze again to refresh scores.')
+    }catch(e){if(selectedRef()===ref)$('voteNotice').textContent=e.message}
+    finally{review.busy=false;renderReviews()}
+   }
+   row.append(b)
+  }
+  box.append(row)
+ }
+ if(rows.length>reviewLimit){
+  const b=document.createElement('button');b.textContent='Show more ('+(rows.length-reviewLimit)+')'
+  b.onclick=()=>{reviewLimit+=20;renderReviews()};box.append(b)
+ }
+}
+$('tagReview').ontoggle=renderReviews
+for(const id of ['voteFilter','votedOnly'])$(id).oninput=()=>{reviewLimit=20;renderReviews()}
 function renderScan(reset=false){
  renderNames()
  const item=selectedRef(),view=$('scanView').selectedIndex,cut=num('cut')/100
@@ -1639,6 +1696,7 @@ function renderScan(reset=false){
  const id=view+':'+key
  if(previousRef!==item||id!==currentView||reset===true){
   if(previousRef!==item)$('truth').value=item?.answer?.join(', ')||''
+  $('voteNotice').textContent='';reviewLimit=20
   chosen.clear();previousRef=item;currentView=id
  }
  $('cutValue').textContent=cut.toFixed(2)
@@ -1652,6 +1710,7 @@ function renderScan(reset=false){
  shown=[...totals.values()].filter(x=>x.tag.includes(canon(val('tagFilter')))).sort((a,b)=>b.count-a.count||b.sum-a.sum)
  previewTags()
  draftSuggestions(sets,item,view)
+ renderReviews()
  if($('promptPanel').open)showOpinion()
  $('scanInfo').textContent=(view===2?sets.length+' of '+groupRefs().length+' full images · frequency':(item?.name||'No reference')+' · '+(view===1?val('region')+' crop':'full image'))+' · '+(sets.length?shown.length+' visible · '+chosen.size+' selected':'No analysis for this view')
  if(view===0&&item?.visualFeatures)$('scanInfo').textContent+=' · Full image + detail · '+Math.round(item.visualFeatures.dark*100)+'% dark pixels'
@@ -1688,16 +1747,34 @@ async function analyzeItem(r,crop,identify=false){
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
   const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
+  if(!crop&&pair.uploadDigest)uploadReviews.set(r,{digest:pair.uploadDigest,votes:pair.feedback||{},busy:false})
   saved[key]=pair.raw||pair
   ;(r.characterScores??={})[key]=pair.characters||{}
   if(!crop){corrections.set(r,pair.scores||saved[key]);r.localMatches=pair.learned||[];r.visualFeatures=pair.visualFeatures}
   scans.set(r,saved)
  }finally{URL.revokeObjectURL(url)}
 }
+function generateSignature(){
+ return JSON.stringify([workspaceID,...['scene','style','lighting','framing','frame','light'].map(val)])
+}
+function transferScan(ref,signature){
+ if(!signature||!$('autoGenerateTags').checked)return
+ if(ref!==selectedRef()||$('scanView').selectedIndex!==0||signature!==generateSignature()){
+  $('scanMsg').textContent+=' · Generate unchanged because your selection or settings changed.'
+  return
+ }
+ const text=Object.fromEntries(Object.entries(imagePrompts().text).filter(([,v])=>v.trim()))
+ if(!Object.keys(text).length){$('scanMsg').textContent+=' · No tags to send.';return}
+ if(text.framing)text.frame='Custom'
+ if(text.lighting)text.light='Custom'
+ apply(text)
+ $('scanMsg').textContent+=' · Sent to Generate. Undo settings to revert.'
+}
 async function scan(view){
  if(scanning)return
  const jobs=view===2?refs.filter(r=>r.file):[selectedRef()]
  if(!jobs.length||!jobs[0]?.file)throw Error('Add original images first.')
+ const signature=view===0&&$('autoGenerateTags').checked?generateSignature():null
  scanning=true;cancelScan=false;$('stopScan').disabled=false
  $('scanView').selectedIndex=view;renderScan(true)
  let done=0
@@ -1710,6 +1787,7 @@ async function scan(view){
   $('scanMsg').textContent=(cancelScan?'Stopped · ':'Complete · ')+done+' of '+jobs.length+' checked'
  }catch(e){$('scanMsg').textContent=e.message}
  finally{scanning=false;$('stopScan').disabled=true;renderScan()}
+ if(done===1&&!cancelScan)transferScan(jobs[0],signature)
 }
 for(const [i,k] of ['scanOne','scanCrop','scanSet'].entries())bind(k,()=>scan(i))
 bind('stopScan',()=>{cancelScan=true})

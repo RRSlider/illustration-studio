@@ -271,6 +271,10 @@ def database():
             "CREATE TRIGGER IF NOT EXISTS tally_lessons AFTER INSERT ON lessons "
             "BEGIN UPDATE lesson_total SET n=n+1 WHERE id=1; END"
         )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS upload_feedback("
+            "digest TEXT, tag TEXT, vote INTEGER CHECK(vote IN (-1,1)), PRIMARY KEY(digest,tag))"
+        )
         db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
@@ -318,6 +322,48 @@ def adjusted(db, raw, pid=0, digest=""):
         t: shift(p, totals.get(t, 0))
         for t, p in raw.items()
     }
+
+
+# Only accept reviews of actual full-image predictions from this session.
+# Keep the image bytes out of the feedback database.
+_uploads = {}
+_upload_lock = threading.Lock()
+
+
+def upload_scores(db, pixels, raw):
+    digest = hashlib.sha256(base64.b64decode(pixels, validate=True)).hexdigest()
+    with _upload_lock:
+        _uploads.pop(digest, None)
+        _uploads[digest] = frozenset(raw)
+        if len(_uploads) > 256:
+            del _uploads[next(iter(_uploads))]
+    scores = adjusted(db, raw)
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    # Separate bounded log-odds adjustment for local scans only. A tie is neutral.
+    for tag, net, n in db.execute("SELECT tag,sum(vote),count(*) FROM upload_feedback GROUP BY tag"):
+        if tag in scores and tag not in paused:
+            scores[tag] = shift(scores[tag], .6 * net / (4 + n))
+    votes = dict(db.execute("SELECT tag,vote FROM upload_feedback WHERE digest=?", (digest,)))
+    return dict(scores=scores, uploadDigest=digest, feedback=votes)
+
+
+def review_upload(d):
+    digest, tag, vote = d.get("digest"), d.get("tag"), d.get("vote")
+    if (not isinstance(digest, str) or not isinstance(tag, str)
+            or type(vote) is not int or vote not in (-1, 0, 1)):
+        raise ValueError("Choose Correct, Incorrect or Undo.")
+    with _upload_lock:
+        if tag not in _uploads.get(digest, ()):
+            raise ValueError("Analyze this full image again before reviewing tags.")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if vote:
+            db.execute("INSERT OR REPLACE INTO upload_feedback VALUES(?,?,?)", (digest, tag, vote))
+        else:
+            db.execute("DELETE FROM upload_feedback WHERE digest=? AND tag=?", (digest, tag))
+        n = db.execute("SELECT count(*) FROM upload_feedback WHERE tag=?", (tag,)).fetchone()[0]
+        paused = bool(db.execute("SELECT 1 FROM paused_tags WHERE tag=?", (tag,)).fetchone())
+        return dict(count=n, paused=paused)
 
 
 def check(pid, digest, raw, tags, learn):

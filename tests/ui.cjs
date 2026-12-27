@@ -463,6 +463,34 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  el('characterTags').value=''
  go('secondOpinions.delete(selectedRef());showOpinion();renderScan()')
  console.log('Image2Prompt suggestions, grouping, duplicate suppression and name review passed')
+ {
+  const prior=go('snapshot()'),prevFetch=w.fetch
+  w.fetch=async(url,opts)=>{const d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({count:d.vote?1:0})}}
+  el('tagReview').open=true
+  go('uploadReviews.set(selectedRef(),{digest:"sample",votes:{}});renderReviews()')
+  for(const [label,vote] of [['Correct',1],['Incorrect',-1],['Undo',0]]){
+   await el('voteList').querySelector('[aria-label="'+label+' blue_hair"]').onclick()
+   assert.equal(requests.filter(r=>r.action==='reviewUpload').at(-1).vote,vote)
+   assert.equal(go('uploadReviews.get(selectedRef()).votes.blue_hair||0'),vote)
+  }
+  el('tagReview').open=false;w.fetch=prevFetch
+  assert(!el('autoGenerateTags').checked)
+  el('tagSubject').value='test_scene';el('tagLighting').value='sunlight';el('tagStyle').value=''
+  go('transferScan(selectedRef(),generateSignature())')
+  assert.equal(el('scene').value,prior.scene)
+  el('autoGenerateTags').checked=true
+  go('transferScan(selectedRef(),"outdated")')
+  assert.equal(el('scene').value,prior.scene)
+  go('transferScan(selectedRef(),generateSignature())')
+  assert.equal(el('scene').value,'test_scene')
+  assert.equal(el('lighting').value,'sunlight')
+  assert.equal(el('style').value,prior.style)
+  assert.equal(el('negative').value,prior.negative)
+  el('undo').click()
+  assert.equal(el('scene').value,prior.scene)
+  el('autoGenerateTags').checked=false;go('previewTags(true)')
+  console.log('Upload review, automatic transfer, change guards, empty fields and undo passed')
+ }
  assert(!el('truth').disabled)
  el('truth').value=JSON.stringify({tag_string_general:'blue_hair',tag_string_meta:'watercolor_(medium) traditional_media highres'})
  el('compareTruth').click()
@@ -662,7 +690,20 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(current(),tabs[1])
  assert(!go('active || batchWorking || scanning'))
  assert(!tabRequests.some(op=>['run','pause','stop','batchStart','batchPause','batchResume','batchClear'].includes(op)))
+ el('autoGenerateTags').checked=true
+ const prevNegative=el('negative').value
+ el('cut').value=35;el('tagFilter').value=''
+ await go('scan(0)')
+ assert.equal(el('scene').value,'sky')
+ assert.equal(el('negative').value,prevNegative)
+ assert.equal(current(),tabs[1])
+ assert(el('scanMsg').textContent.includes('Sent to Generate'))
+ el('scene').value='keep during batch'
+ await go('scan(2)')
+ assert.equal(el('scene').value,'keep during batch')
+ el('autoGenerateTags').checked=false
  w.fetch=tabFetch
+ console.log('Auto-import runs only on single full-image scans and preserves tab focus')
  console.log('Tab navigation, retained drafts, delayed scan, render and background batch polling passed')
  // Exercise the actual desktop project serializer without touching a user library.
  const persistence=fs.readFileSync('projects.js','utf8').split('async function showLibrary')[0]
@@ -677,16 +718,18 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   }
   const untouched=writes.length
   switchWorkspace('lora')
+  $('autoGenerateTags').checked=true
   $('trigger').value='changed_for_test'
   await persistProject()
   switchWorkspace('generate')
   await persistProject()
   const saved=writes.at(-1)
+  $('autoGenerateTags').checked=false
   localRequest=async route=>route.startsWith('read/')?saved:route.startsWith('get/')?new Blob(['fixture']):1
   await readProject('b'.repeat(32),1)
-  return [untouched,writes.length,currentSpace,val('trigger')]
+  return [untouched,writes.length,currentSpace,val('trigger'),$('autoGenerateTags').checked]
  })()`)
- assert.deepEqual(Array.from(report),[0,1,'lora','changed_for_test'])
+ assert.deepEqual(Array.from(report),[0,1,'lora','changed_for_test',true])
  console.log('Tab-only switches preserve project revisions and saved edits restore their tab')
  await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

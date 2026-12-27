@@ -396,6 +396,9 @@ def action(d):
         import gallery_sources
 
         return gallery_sources.action(d)
+    if a == "reviewUpload":
+        import postcheck
+        return postcheck.review_upload(d)
     if a in ("analyze", "postCheck", "calibrated", "forgetPost"):
         import tagger
 
@@ -425,7 +428,7 @@ def action(d):
                     return dict(
                         raw=raw,
                         visualFeatures=prediction.get("visualFeatures") if identify else None,
-                        scores=postcheck.adjusted(db, raw),
+                        **postcheck.upload_scores(db, d["pixels"], raw),
                         learned=postcheck.rank_profiles(
                             postcheck.descriptor(prediction["profile"]), profiles
                         ) if profiles else [],
