@@ -1,0 +1,154 @@
+# Illustration Studio
+
+A desktop workspace for reference images, local tagging, ComfyUI generation, side-by-side comparisons and manga layouts. Prepare and validate a LoRA dataset here, then train with a separate GPU environment. Overnight optimization compares prompt and sampling changes. It leaves model weights untouched.
+
+**Experimental preview · v0.1.0-preview.1**
+
+[Download the desktop ZIP](https://github.com/RRSlider/illustration-studio/releases/download/v0.1.0-preview.1/Illustration-Studio-Desktop.zip) · [Release notes](https://github.com/RRSlider/illustration-studio/releases/tag/v0.1.0-preview.1)
+
+The desktop window has been tested on Linux. Windows x64 dependencies resolved for Python 3.12. Windows installation and launch still need a native test. GPU training and live dual-LoRA rendering remain unverified.
+
+![Illustration Studio on first launch](docs/workspace.png)
+
+## Desktop setup
+
+Extract the whole archive. Use 64-bit Python 3.12 with pip and venv. Setup needs internet to install Qt and the local detection tools. See [detector details](#optimize-overnight) for the model sources.
+
+| System | Run once in the extracted folder | Then open |
+| --- | --- | --- |
+| Windows x64 | Double-click **Install Desktop Windows.bat** | **Illustration Studio** in Start |
+| Linux x64 | Run `sh install-desktop-linux.sh` | **Illustration Studio** in Applications |
+
+For image tagging, run **Setup Tagger.bat** on Windows or `sh setup-tagger-linux.sh` on Linux once. Start with **References → Add images** and **Tools → Image tagger**. For generation, start ComfyUI on this machine on port 8188, install a compatible checkpoint and click **Refresh models**. Use **Quick tour** to walk through a task.
+
+## Desktop projects and recovery
+
+Open **Projects** or press Ctrl+O. Name the project and choose **Save now**. Ctrl+S saves without opening the library. Editing starts local autosave. Look for the saved time, especially after a large import. **Save a copy** switches to an independent project. To open a different saved project while editing, use Projects and choose Open. Studio keeps your current work in its window.
+
+- The workspace includes reference originals, crop boxes, analysis, captions, training settings, prompts, model names, results, favorites, notes, the active manga chapter and its panel images. New desktop results go to the requesting project. The render queue, tag calibration and optimization history are shared locally. The project remembers the selected experiment by ID. Model weights, remote gallery page caches, API keys and running jobs are excluded.
+- Studio checks for changes about 1.3 seconds after interaction and again every 12 seconds for background edits. Closing normally requests one last save. After a crash, use **Recover** on the last complete revision. **Open or interrupted** may mean another window is still using the project. Close it first. **Previous as copy** opens the preceding revision separately. A stale window cannot replace a newer revision. Use Save a copy if edits conflict.
+- Work since the last successful save can be lost. Large collections require extra local disk space. Each image and the separate project metadata record have a 64 MiB limit each. If saving fails, leave the window open, fix the issue and retry. No render or training run is restarted by recovery.
+- The local library is under `~/.local/share/illustration-studio/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
+
+## Train separately and mix at generation time
+
+1. In **Tools → Prepare LoRA**, choose **Art style**. Assign examples with diverse characters and settings that share the rendering style. Caption what varies and reserve some unseen examples as holdouts. Give the style its own trigger and export the style training ZIP.
+2. Switch **Training target** to **Character**. The same library now has an independent set of assignments and captions. Choose one identity in different poses, expressions, outfits and, where possible, different art styles. Use a separate trigger. Export the character training ZIP.
+3. Extract the ZIPs to different directories. Follow **Run LoRA training on a GPU machine** once per export. Use the same compatible base checkpoint for both. Each export launches an independent sd-scripts run. The distinction comes from your training images, captions and triggers. If the character always appears in one visual style, the character LoRA may also learn that style.
+4. Find the trained files under each project's runs directory. Copy the chosen studio_style and studio_character weights into ComfyUI/models/loras. Give them distinctive filenames before adding more pairs. Click **Refresh models**, then **Tools → LoRA mixer**. Select either file or both. Existing single-LoRA presets use the style slot.
+5. Enter trigger words in the mixer. Leave them out of the main prompt so toggling a slot can remove the corresponding trigger. Studio applies the style first, then the character, to the same checkpoint. Each has its own model strength and CLIP strength. The bundled training launcher trains the U-Net only, so its files have no text-encoder changes to scale. Other LoRAs can include CLIP weights.
+6. Use **Set up four-way comparison → Review batch** for four same-seed images. Compare the checkpoint alone, style, character and combined results. Use the separate strength sweeps to vary one model weight while keeping the other fixed. Return to **Single image** for ordinary use. Save a preset to reuse a mix.
+
+The desktop project and style archive retain both training setups. The weights stay in ComfyUI. Keep holdouts out of both training sets for a fair evaluation of the combined result. Studio checks filenames and duplicate selections. Verify checkpoint compatibility yourself.
+
+## Reuse prompts
+
+Choose **Tools → Save prompts** for a JSON file with subject, framing, lighting, style, negative text and style variants. **Tools → Open prompts** loads those fields. Framing and lighting become Custom. Model, sampler, dimensions and seed stay unchanged. Use Undo settings to revert. Presets include generation settings too.
+
+1. Add an image in References and select it. Open **Tools → Image tagger** and choose **Analyze reference**.
+2. Expand **Prompts from this image**. Choose tags individually or use all visible predictions. Review and edit the four positive fields. Changing the selection refreshes the draft.
+3. **Save image prompts** saves just the four positive fields. **Use in editor** applies them immediately. Both preserve the editor's negative prompt when loaded. Empty positive fields replace existing text.
+4. Optional character and series names can be entered manually or loaded via **Import Image2Prompt JSON** from [damoncao's structured output](https://huggingface.co/damoncao/Anime_Image2Prompt). Studio reads general_tags, character_tags and copyright_tags arrays locally. Enable **Include these names** to use them. No additional model is installed.
+
+In Danbooru mode, filter Suggestions by General, Characters, or Series & franchises. The offline list supplies names and spelling. Likeness depends on the generation checkpoint and any compatible LoRA. The built-in image analyzer predicts general tags only.
+
+## Optional browser launchers
+
+These scripts open the web interface in your browser. Skip them if you installed the desktop app.
+
+| Task | Windows | Linux, from the extracted folder |
+| --- | --- | --- |
+| Install optional tagger once | Setup Tagger.bat | `sh setup-tagger-linux.sh` |
+| Open the tagger | Start Tagger Windows.bat | `sh start-tagger-linux.sh` |
+| Open the full workspace | Start Windows.bat | `sh start-linux.sh` |
+
+Use only one launcher at a time. Both open the same local app. Leave the terminal running and use Ctrl+C to stop it. If a browser does not open, use the private local URL printed in the terminal. Studio checks for local ComfyUI, which is only required for generation. See [the full guide](START%20HERE.md) for workflows, prompt autocomplete and reference scoring.
+
+## Try your own art
+
+1. Add a PNG, JPEG or WebP in Reference desk. Open Danbooru image analyzer and choose Analyze reference. You can also mark an eye or face and analyze the crop separately.
+2. Start with High scores, then use Standard to see less certain details. Read tags as suggestions. Click the ones to keep and copy them or append them to a prompt field. Lighting and setting have their own groups.
+3. To evaluate unseen images, prepare complete general tag lists before seeing predictions. In Blind check paste each list after scanning the corresponding image. Use underscores within tags. The local label report groups predictions by score and shows the fraction in your lists. Local answers stay in memory and never teach the model.
+
+## Check a Danbooru link
+
+Select Test only for evaluation or Check and learn for a new example. **Pasting starts the request immediately.** Only public HTTPS danbooru.donmai.us/posts/ links with an accessible original JPEG, PNG or WebP are supported. The original must be a still image within 25 MB and 40 megapixels. No login cookies are used. Respect access limits and image rights.
+
+The tagger receives pixels only. Studio compares its output to general tags, separately listing unsupported labels. The report uses original scores and corrections learned before the current check. Duplicate post IDs and byte-identical files are excluded from their own scores and counted once. Forget this post reverses its saved lesson. Recompressed copies and near-duplicates may still overlap.
+
+Learning is experimental. A labeled candidate contributes 1 minus its raw score. An unlisted candidate contributes minus 0.35 times the score because labels can be incomplete. Per tag, the sum divided by (4 + 0.2 × number of observations) shifts the log odds, bounded to ±0.8. These are heuristic choices. Predictions below 0.05 are unavailable. Corrections cannot introduce new vocabulary, update model weights or train a LoRA. New full-image scans use the current profile. Cached scans keep the corrections from scan time. Remove and re-add a reference to rescan. Crop scores stay raw.
+
+Use separate examples for learning and testing. A high score is not a calibrated probability. Compare precision, recall and F1 across new images with a fixed cutoff before deciding whether corrections help. Post labels reflect individual contributors and may omit visible features.
+
+## Data and dependencies
+
+- Local images are analyzed through a loopback server. No image is sent to a remote inference service. A pasted link contacts Danbooru and its CDN. Setup contacts Python package hosting and Hugging Face.
+- The optional setup installs Pillow, NumPy and ONNX Runtime in a private environment. It fetches a pinned 379 MB [WD ViT v3 model and label list](https://huggingface.co/SmilingWolf/wd-vit-tagger-v3/tree/7f6b584d0bd3f55c4531f14ba3d4761b2bccdc0f) and checks SHA-256 digests. The upstream model is marked Apache-2.0. The autocomplete vocabulary comes from [TagComplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete), see [its notice](Tag-license.txt). The model supports 8,106 general labels. Autocomplete has 30,782 general, 40,931 character and 9,478 series tags. Some tags include mature language.
+- The model cache is under `~/.cache/illustration-studio/wd-vit-v3`. Local corrections are in `~/.local/share/illustration-studio/wd-vit-v3.sqlite` under your home folder. Each lesson stores post ID, image fingerprint and per-tag corrections. To reset all lessons, close the app and move that database to a backup location. Do not share the database, private local URL, or exports with personal filenames.
+- Generation needs a separately installed ComfyUI and compatible checkpoint. Studio ships no checkpoints or personal references.
+
+## Developer checks
+
+Run `python -m unittest discover -s tests -v` in this directory. For UI tests use Node 22 or newer, `npm install --ignore-scripts --no-save jsdom@26.1.0`, then `node tests/ui.cjs`. Tests use temporary databases and simulated inputs. No models or external posts are required. The [GitHub Actions template](ci/checks.yml.example) targets Windows and Linux. It is inactive in this preview. Test the actual model setup on each platform before a stable release.
+
+## Handhelds and LoRA projects
+
+Choose **Handheld** for a single-column workspace and larger controls. Studio enables this layout automatically for short screens with a coarse pointer. Use the same Windows or Linux scripts on a handheld. The optional CPU tagger reuses its model for consecutive images and releases memory after 30 idle seconds or before a render in the same server.
+
+**Reference desk → Prepare a LoRA project** packages images you assign explicitly. Select a source, review its caption, then use **Train & next** or **Hold out & next**. Trigger words are optional. Set the target checkpoint family, rank, alpha, precision, size, batch, steps, save frequency and learning rate. The defaults are examples. The target export button downloads a private ZIP containing original files and metadata. In the browser, save captions with the style project. Keep the export separate from any public source code. Split large projects before the 4 GiB ZIP limit.
+
+Extract that project and run `python train_project.py` to check the file layout, caption presence and byte-identical duplicates. The check does not decode the artwork or verify its quality. Review the images yourself. The holdout folder is excluded from training.
+
+On the GPU machine, install [sd-scripts](https://github.com/kohya-ss/sd-scripts/tree/88ff6b5391e89822d0463df8769591273d0d28b1) in its own environment. Follow README.txt in the export. The included single-GPU launcher targets SDXL and SD 1.5 U-Net LoRA training, gradient checkpointing, SDPA and latent caching. The project supplies no checkpoint, trainer or GPU runtime. The preflight checks the trainer path, checkpoint extension, Accelerate, PyTorch device availability and requested BF16 support. It cannot ensure the checkpoint architecture or memory fit. Training is opt-in via `--start`. Actual training has not yet been verified on GPU hardware.
+
+Copy a trained .safetensors LoRA into the appropriate ComfyUI models/loras directory. Refresh models, open LoRA mixer and VAE, and select the LoRA with its compatible checkpoint. Compare held-out examples at several weights with the same seed and prompt.
+
+## Style projects
+
+Name the active style in Reference desk. Use **Save style project** to keep a private .studio.zip with source titles, image files including metadata, marked regions, tag scores, labels, assignments and captions. Save a separate preset for generation settings. **New project** opens an empty reference workspace in another window or tab. Browser tabs share the server queue, generated gallery and local tag calibration. To resume an existing project, choose **Open style project** in an empty workspace. Add more entries to that same project and save again. Opening or adding a source never trains model weights.
+
+Under Gallery links and API key, paste one gallery link per line and choose Add to active project. The Studio reads [E-Hentai gallery metadata](https://ehwiki.org/wiki/API) and scans public gallery listings for page links. **Browse online** shows the indexed count for each gallery. Pick a page, choose **Preview page**, then **Use as reference**. Previous and Next also load previews. Only selected images are added. Stop import keeps already indexed pages. Re-add the link to refresh the list after reopening a project. Page links and previews are session-only. If a listing changes, access is restricted, or an image host is unreachable, use **Attach local images** under that entry. No account cookies are used. For [nhentai](https://nhentai.net/api/v2/docs), enter an account API key in the masked field or set NHENTAI_API_KEY locally before launch. The field goes to the loopback server for gallery lookup. Studio sends it to nhentai.net for metadata only, leaves it out of exports and clears it when you leave the page. Clear key removes the field value. Unset any environment key separately. No API key belongs in a shared file or bug report. Metadata-only mode avoids page requests. Sampled pages are fetched from the image server and measured locally. Repeating an import skips pages already linked by ID. Full authenticated import awaits live verification.
+
+The artist filter restricts reference statistics and aggregate tag frequencies to linked images, without changing the underlying project. A gallery's labels never become per-image answers. Use authorized artwork and review each training selection. Imported files and metadata are private. Do not publish private archives with the application.
+
+## Manga Studio
+
+![Chapter layout and panel controls](docs/manga.png)
+
+Use **Manga Studio** in the header, **Start Manga Windows.bat** or `sh start-manga-linux.sh`. A chapter stays separate from style ZIPs. Save both if needed. The chapter archive includes original artwork, lettering, page controls, character descriptions and model names. Use the same style project, generation preset and compatible checkpoint or trained LoRA to continue on another machine. Visual reference scores do not condition generation.
+
+Choose story pages, 4-koma or a splash. Genre controls the suggested shot sequence and initial layout. Switching layouts preserves unused panels in the editable archive. The book's reading direction orders panels and spreads. Put one character per line under Cast and continuity, using a name, a vertical bar and a description. Select characters on each panel. Add action, import artwork or review a ComfyUI job. A prompt and seed cannot guarantee character identity. Use a finished result or local image if a job was interrupted. Page rendering runs sequentially, and only starts after confirmation.
+
+Choose a text layer, type its content and drag it into position on the page. Save chapter keeps editable artwork and text. Spread preview shows page one alone followed by pairs. On desktop, Save proof PDF in Spread preview creates a review copy. Export pages produces numbered PNGs with guides hidden. The A5 and B5 options are trim-size proofs. The inset guide represents 5 mm. No bleed, spine, imposition, CMYK conversion or physical size metadata is supplied. Check actual print requirements before submission.
+
+### Build a prompt from two images
+
+Open **Start here** and choose **Combine two images**. Add two references, assign the first as scene and the second as character, then build the draft. The optional local tagger uses the confidence cutoff from the analyzer. Review the four fields before applying. Style and negative prompt stay unchanged. **Undo settings** reverts the last edit. Drafts describe traits in words. They do not guarantee a particular identity or pose.
+
+Studio checks the first 8 MiB of a scene PNG for uncompressed parameters or a simple ComfyUI KSampler positive text node. Supported text is shown separately for comparison. Other formats and unsupported workflows rely on inferred tags. Embedded text is never run or applied automatically.
+
+### Overnight captions
+
+Choose **Start here → Prepare captions overnight**. Keep the local server running and the machine awake. The queue processes only unassigned original files with blank captions. Pause after an image and save a style project to resume across sessions. Indexed pages are excluded until added as references. The queue never assigns training roles or starts GPU work.
+
+## Optimize overnight
+
+Open **Optimize** after choosing your checkpoint, canvas, seed and prompts. Select a reference source. For a quick start the Studio analyzes up to 12 evenly spaced original images in the active comparison set. For more control draw a Face and a single Eye box on each reference and choose marked regions. Previously saved experiment targets are available across launches. Locally installed private measurement profiles are excluded from the distribution.
+
+The desktop installers download pinned [DeepGHS face](https://huggingface.co/deepghs/anime_face_detection) and [eye](https://huggingface.co/deepghs/anime_eye_detection) detectors. Review their respective MIT and OpenRAIL terms. Detection is local. The largest detected face is used. Profiles, small faces, heavily stylized expressions and occlusion can cause false detections or missed eyes. The score measures contrast, color, light and dark areas and edge detail. It is a heuristic, not a style match percentage.
+
+Review the prompt and budget. Each round renders the leader and a single variation on two seeds. Choices add or remove one of the proposed phrases or move CFG within 1.51 of its starting value. At most three additions are combined. Both results need two detected eyes for automatic promotion. The candidate must exceed the mean gain threshold without losing more than that margin on either seed. No improvement is guaranteed. Results and settings persist, and model weights stay unchanged.
+
+**Swipe review** supports the arrow keys and touch. Right keeps, left passes, Down skips, Backspace undoes. A pass vetoes candidate promotion when swipe influence is enabled. Other votes on the same recipe supply a smaller preference signal. Only experiment votes affect optimization. Review the last round before resuming to revise its decision. Earlier rounds remain in the history. **Load leader into editor** loads its prompt and CFG for a regular generation.
+
+Pause and Stop work between renders. A job already in progress can finish beyond the cutoff. Resume uses the original editor settings and a fresh time and batch budget, including any partially completed batch. The optimizer never restarts automatically after an interrupted session. Check the ComfyUI queue before resuming. Keep power connected and automatic sleep disabled if your platform ignores the wake request. Linux checks battery, available memory and recognized thermal sensors. Windows checks battery. Both check free space on the history drive. The Studio must remain open.
+
+Prompts, settings, scores and votes are stored locally under ~/.local/share/illustration-studio/optimization. Keep the original ComfyUI output files for swipe review across launches. Moving them or switching ComfyUI backends can break old image links. No credentials, reference images or studies are included in the distributed application.
+
+**Reference desk** opens the thumbnail picker from the selected filename. Search by number, name or linked gallery title. Twelve previews load at a time. Measurements without original files have no previews.
+
+For the training walkthrough use **Start here → Launch GPU training**. Export the project and run the checks on the target machine. GPU training requires a separate compatible sd-scripts installation.
+
+## License
+
+Illustration Studio code is released under the [MIT License](LICENSE). The bundled TagComplete vocabulary retains its [upstream notice](Tag-license.txt). External models, dependencies, training tools and artwork remain subject to their respective terms.

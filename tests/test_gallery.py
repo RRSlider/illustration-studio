@@ -1,0 +1,82 @@
+from pathlib import Path
+import unittest, sys
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gallery_sources as g
+
+
+class GalleryTests(unittest.TestCase):
+    def test_api_scope(self):
+        entry = dict(
+            id=12,
+            title={"english": "Test"},
+            tags=[dict(type="artist", name="demo")],
+            num_pages=1,
+            pages=[dict(number=1, path="/galleries/12/1.jpg", width=100, height=100)],
+        )
+        with patch.object(g, "fetch", side_effect=[entry, b"example"]) as call:
+            item = g.action(
+                dict(
+                    action="gallerySource",
+                    url="https://nhentai.net/g/12/",
+                    apiKey="test-only",
+                )
+            )
+            self.assertEqual(call.call_args.kwargs, {"key": "test-only"})
+            self.assertNotIn("test-only", str(item))
+            g.action(dict(action="galleryPage", handle=item["pages"][0]["handle"]))
+            self.assertEqual(call.call_args.kwargs, {"image": True})
+            self.assertEqual(
+                call.call_args.args[0], "https://i1.nhentai.net/galleries/12/1.jpg"
+            )
+
+    def test_metadata(self):
+        with patch.object(
+            g,
+            "fetch",
+            return_value={"gmetadata": [dict(gid=22, title="Example", filecount="4")]},
+        ) as call:
+            r = g.lookup("https://e-hentai.org/g/22/abcdef1234/", "test-only")
+            self.assertNotIn("test-only", str(call.call_args))
+            self.assertEqual(r["pages"], [])
+            self.assertEqual(r["count"], 4)
+
+    def test_input(self):
+        with patch.object(g, "fetch") as read:
+            for bad in [
+                "https://example.com/g/22/",
+                "https://nhentai.net.evil.example/g/22/",
+                "http://nhentai.net/g/22/",
+            ]:
+                with self.assertRaises(ValueError):
+                    g.lookup(bad, "test-only")
+            read.assert_not_called()
+
+    def test_public_pages(self):
+        url = "https://e-hentai.org/g/22/abcdef1234/"
+        listing = '<a href="https://e-hentai.org/s/abcdef1234/22-21">a</a><a href="https://e-hentai.org/s/abcdef1234/23-22">b</a>'
+        image = '<img id="img" src="https://a.b.hath.network:8990/h/path/21.jpg">'
+        with patch.dict(g.indexes, {}, clear=True), patch.object(
+            g, "fetch", side_effect=[listing, image, b"\xff\xd8\xfftest"]
+        ) as read:
+            a = dict(action="galleryIndex", url=url, index=1)
+            self.assertEqual(g.action(a)["numbers"], [21])
+            self.assertEqual(g.action(a)["numbers"], [21])
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(read.call_args.args[0], url + "?p=1")
+            self.assertEqual(
+                g.action(dict(action="galleryPreview", url=url, number=21))[
+                    "extension"
+                ],
+                "jpg",
+            )
+            self.assertEqual(read.call_count, 3)
+        for x in (
+            "http://ehgt.org/h/test",
+            "https://127.0.0.1/h/test",
+            "https://x.hath.network.bad/h/test",
+            "https://ehgt.org@evil.test/h/path",
+        ):
+            with self.assertRaises(ValueError):
+                g.image_url(x)

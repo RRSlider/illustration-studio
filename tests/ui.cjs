@@ -1,0 +1,308 @@
+const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('node:assert')
+const html=fs.readFileSync('index.html','utf8')
+let errors=[],requests=[],fake={items:[],busy:false,msg:'Ready'}
+const dom=new JSDOM(html,{url:'http://127.0.0.1:3000/test/',runScripts:'dangerously',beforeParse(w){
+ w.addEventListener('error',e=>errors.push(e.error))
+ w.HTMLCanvasElement.prototype.getContext=()=>({clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+ w.HTMLDialogElement.prototype.close=function(){this.open=false}
+ w.HTMLImageElement.prototype.decode=async()=>{}
+ w.fetch=async(url,opts)=>{let d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='options'?{model:['Sample'],lora:['LoRA','Portrait'],vae:['vae'],sampler:['euler_ancestral'],scheduler:['normal']}:fake}}
+}})
+const w=dom.window,el=k=>w.document.getElementById(k),go=code=>w.eval(code),tick=()=>new Promise(r=>setTimeout(r,60))
+w.HTMLElement.prototype.scrollIntoView=()=>{}
+;(async()=>{
+ await tick();assert.deepEqual(errors,[]);assert.equal(el('run').disabled,false);assert.equal(go('plans().length'),1)
+ const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
+ assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
+ for(const button of w.document.querySelectorAll('[data-jump]')){
+   el('refPane').open=false
+   el('tools').open=true
+   button.click()
+   assert((button.dataset.jump==='mixer'||el('refPane').open) && !el('tools').open)
+   const section=el(button.dataset.jump)
+   assert(section.open && section.querySelector('summary')===w.document.activeElement)
+   section.open=false
+ }
+ el('tools').open=true
+ w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}))
+ assert(!el('tools').open)
+ console.log(ids.length,'unique IDs and Tools navigation passed')
+
+ for(const d of w.document.querySelectorAll('details')){
+   assert(d.querySelector(':scope > summary')?.textContent.trim())
+   const initial=d.open
+   d.querySelector('summary').click()
+   assert.equal(d.open,!initial)
+   d.open=initial
+ }
+ for(const control of w.document.querySelectorAll('input:not([type=file]):not([type=hidden]),select,textarea')){
+   assert(control.labels.length || control.getAttribute('aria-label'),control.id+' needs a label')
+ }
+ for(const [id,style] of [['theme','light'],['wide','wide'],['touchMode','handheld']]){
+   el(id).click();assert(w.document.body.classList.contains(style))
+   el(id).click();assert(!w.document.body.classList.contains(style))
+ }
+ for(const id of ['frame','light','mode']){
+   const field=el(id),initial=field.selectedIndex
+   for(const option of field.options){
+     field.selectedIndex=option.index;field.onchange()
+     assert(!/undefined/.test(el('framing').value+el('lighting').value))
+   }
+   field.selectedIndex=initial;field.onchange()
+ }
+ go('apply(defaults,false)')
+ console.log('Disclosure menus, control labels, display settings and prompt selectors passed')
+ el('promptMode').value='Danbooru tags'
+ for(const [scope,word,label,expected] of [['4','miku','Character','hatsune_miku'],['3','touh','Series','touhou'],['0','blue_ey','General','blue_eyes']]){
+   el('tagScope').value=scope
+   el('scene').value='solo, '+word
+   el('scene').dispatchEvent(new w.Event('input',{bubbles:true}))
+   const choices=[...el('tagMenu').children]
+   assert(choices.length && choices.every(c=>c.textContent.endsWith(label)))
+   const item=choices.find(c=>c.textContent.startsWith(expected+' ·'))
+   assert(item);item.click();assert.equal(el('scene').value,'solo, '+expected+', ')
+ }
+ go('apply(defaults,false)')
+ console.log('Character, series and general autocomplete passed')
+ const promptBefore=go('snapshot()')
+ el('galleryKey').value='SECRET_TEST'
+ const savedPrompts=go('promptDocument()')
+ assert(!JSON.stringify(savedPrompts).includes('SECRET_TEST'))
+ el('scene').value='temporary';el('seed').value='313'
+ go('importPrompts('+JSON.stringify(savedPrompts)+')')
+ assert.equal(el('scene').value,promptBefore.scene);assert.equal(el('seed').value,'313')
+ assert.equal(el('model').value,promptBefore.model)
+ assert.throws(()=>go("importPrompts({format:'studio-prompts-1',text:{}})"))
+ go("importImageTags({general_tags:['sky, portrait, sunset, lineart, sky'],character_tags:['Test Pilot'],copyright_tags:['Test Series']})")
+ const generated=go('imagePrompts()')
+ assert.equal(generated.text.scene,'sky')
+ assert.equal(generated.text.lighting,'sunset')
+ assert.equal(generated.text.style,'lineart')
+ assert.equal(generated.text.framing,'portrait')
+ assert(!JSON.stringify(generated).includes('SECRET_TEST'))
+ el('includeNames').checked=true
+ assert(go('imagePrompts().text.scene').includes('test_pilot'))
+ el('useDraftTags').click()
+ assert.equal(el('negative').value,promptBefore.negative);assert.equal(el('seed').value,'313')
+ el('undo').click();assert.equal(el('scene').value,promptBefore.scene)
+ el('galleryKey').value=''
+ go('apply(defaults,false)')
+ console.log('Prompt files, tag grouping, optional names and undo passed')
+ go("apply({lora:'LoRA',characterLora:'Portrait',styleTrigger:'style_x',characterTrigger:'person_y',strength:.6,characterStrength:.95})")
+ el('compareMix').click()
+ const comparison=go('check()')
+ assert.equal(comparison.length,4)
+ assert.equal(new Set(comparison.map(x=>x.seed)).size,1)
+ comparison.forEach((p,i)=>{
+   assert.equal(!!p.lora,!!(i&1));assert.equal(!!p.characterLora,!!(i&2))
+   assert.equal(p.positive.includes('style_x'),!!(i&1))
+   assert.equal(p.positive.includes('person_y'),!!(i&2))
+ })
+ assert.equal(comparison[3].characterStrength,.95)
+ assert.equal(comparison[3].strength,.6)
+ el('mode').value='Character LoRA sweep';el('mode').onchange()
+ assert.deepEqual(Array.from(go('check()'),p=>p.characterStrength),[.5,.75,1])
+ assert(go('check().every(p=>p.strength===.6)'))
+ el('characterLora').value='LoRA';assert.throws(()=>go('check()'))
+ go("apply({lora:'LoRA'})")
+ assert.equal(el('characterLora').value,'');assert.equal(el('styleTrigger').value,'')
+ go('apply(defaults,false)')
+ const savedNet=w.fetch
+ w.fetch=async()=>{throw Error('Offline')}
+ await el('refresh').onclick()
+ assert(el('run').disabled && el('connection').textContent.includes('offline'))
+ w.fetch=savedNet
+ await el('refresh').onclick()
+ assert(!el('run').disabled)
+ const optFixture={names:[['lab','Study']],study:{id:'lab',name:'Study',base:go('base()'),lines:['lashes'],round:0,pending:[],best:{cfg:5,tags:[]},profile:{count:9},weights:[55,35,10],items:[{id:'123',file:'a.png',settings:{label:'Leader'},points:40,eyes:[30,40],face:35,faceBox:[.2,.1,.55,.49]},{id:'124',file:'b.png',settings:{label:'Test'}}],log:[]},votes:{}}
+ const reviewRequests=[]
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('opt'))return savedNet(url,opts)
+  reviewRequests.push(d)
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>optFixture}
+ }
+ await el('optOpen').onclick()
+ assert(el('lab').open)
+ assert(el('leader').textContent.includes('9 references'))
+ await el('rateLab').onclick()
+ assert(el('cards').open)
+ await el('keepCard').onclick()
+ assert.equal(reviewRequests.at(-1).vote,1)
+ el('zoomCard').click()
+ assert(el('cardImage').style.transform.includes('scale'))
+ await el('undoCard').onclick()
+ assert.equal(reviewRequests.at(-1).vote,0)
+ el('deck').setPointerCapture=()=>{}
+ el('deck').onpointerdown({isPrimary:true,clientX:120,pointerId:2})
+ el('deck').onpointerup({isPrimary:true,clientX:25})
+ await tick()
+ assert.equal(reviewRequests.at(-1).vote,-1)
+ el('cards').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight'}))
+ await tick()
+ assert.equal(reviewRequests.at(-1).vote,1)
+ assert.equal(el('cardCount').textContent,'Review complete')
+ el('cards').close();el('lab').close()
+ el('trainPy').value='/a b/python';el('trainRoot').value='/art';el('trainCode').value='/scripts';el('trainModel').value='/a.safetensors'
+ el('buildCommand').click()
+ assert.equal(el('dryCommand').value,"'/a b/python' '/art/train_project.py' --sd-scripts '/scripts' --checkpoint '/a.safetensors'")
+ assert.equal(el('goCommand').value,el('dryCommand').value+' --start')
+ w.fetch=savedNet
+ console.log('Swipe, keyboard, undo, zoom, training guide passed')
+
+ const before=go('JSON.stringify(snapshot())')
+ const reqCount=requests.length
+ for(let i=0;i<el('tourTopic').options.length;i++){
+  el('tourOpen').click();el('tourTopic').selectedIndex=i;el('tourTopic').onchange()
+  for(let j=0;j<6&&!el('tourPanel').hidden;j++){assert(w.document.querySelector('.tourTarget'));el('tourNext').click()}
+  assert(el('tourPanel').hidden)
+ }
+ assert.equal(go('JSON.stringify(snapshot())'),before)
+ assert(!requests.slice(reqCount).some(x=>!['state','options'].includes(x.action)))
+ w.Blob=Blob;w.TextEncoder=TextEncoder
+ el('touchMode').click();assert(w.document.body.classList.contains('handheld'))
+ el('touchMode').click();assert(!w.document.body.classList.contains('handheld'))
+ w.exampleFiles=[1,2,3].map(x=>Object.assign(new Blob([new Uint8Array([x,0,1,2])]),{name:"private-"+x+".png"}))
+ go('refs=window.exampleFiles.map(file=>({file,name:file.name,boxes:{},f:{}}));projectItems.set(refs[0],{role:"train",caption:"blue eyes"});projectItems.set(refs[1],{role:"holdout",caption:"green eyes"})')
+ el('trigger').value='my_style'
+ const project=await go('buildProject()')
+ const packed=Buffer.from(await project.arrayBuffer())
+ assert(packed.includes(Buffer.from('holdout/00002.png')));assert(packed.includes(Buffer.from('train/00001.txt')))
+ assert(packed.includes(Buffer.from('my_style, blue eyes')));assert(!packed.includes(Buffer.from('private-')))
+ assert(!packed.includes(Buffer.from('00003.png')))
+ go("selectTraining('character')")
+ assert.equal(el('trigger').value,'')
+ await assert.rejects(go('buildProject()'))
+ el('trigger').value='person_y';el('train_rank').value=24
+ go('projectItems.set(refs[2],{role:"train",caption:"green coat"})')
+ const second=Buffer.from(await (await go('buildProject()')).arrayBuffer())
+ assert(second.includes(Buffer.from('person_y, green coat')))
+ assert(!second.includes(Buffer.from('my_style, blue eyes')))
+ assert(!second.includes(Buffer.from('holdout/00002.png')))
+ assert(second.includes(Buffer.from('"target": "character"')))
+ if(process.env.STUDIO_TEST_CHARACTER)fs.writeFileSync(process.env.STUDIO_TEST_CHARACTER,second)
+ go("selectTraining('style')")
+ assert.equal(el('trigger').value,'my_style');assert.equal(el('train_rank').value,'16')
+ assert.equal(go('projectItems.get(refs[1]).role'),'holdout')
+ assert(!go('projectItems.has(refs[2])'))
+ console.log('Independent training sets, four-way comparison and sweeps passed')
+ if(process.env.STUDIO_TEST_EXPORT)fs.writeFileSync(process.env.STUDIO_TEST_EXPORT,packed)
+ w.URL.createObjectURL=()=> "blob:test";w.URL.revokeObjectURL=()=>{}
+ go('refs=[];sourceMap.clear();refreshRefs()')
+ w.File=File;w.TextDecoder=TextDecoder
+ const net=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!['gallerySource','galleryPage'].includes(d.action))return net(url,opts)
+  const id=d.action==='gallerySource'?Number(new URL(d.url).pathname.split('/')[2]):0
+  if(id)assert.equal(d.apiKey,'fake-key-private')
+  else assert(!('apiKey' in d))
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>id?{site:'nhentai',id,title:'Fixture',count:8,tags:['artist:'+(id===3?'new':'first')],pages:Array.from({length:8},(_,i)=>({number:i+1,handle:String(i+1)}))}:{extension:'jpg',content:'YWJj'}}
+ }
+ el('projectTitle').value='Fixture collection'
+ el('galleryKey').value='fake-key-private'
+ el('sourceLinks').value='https://nhentai.net/g/1/\nhttps://nhentai.net/g/2/'
+ await el('joinSource').onclick()
+ assert.equal(go('refs.length'),8,el('sourceMsg').textContent)
+ assert.equal(go('sourceMap.size'),2)
+ assert.equal(go('refs[3].pageIdentity'),'nhentai-1-8')
+ assert.equal(el('projectTitle').value,'Fixture collection')
+ go('projectItems.set(refs[0],{role:"train",caption:"caption sample"})')
+ w.archive=await go('styleZip()')
+ const bytes=Buffer.from(await w.archive.arrayBuffer())
+ assert(!bytes.includes(Buffer.from('fake-key-private')))
+ assert(!go('JSON.stringify(snapshot())').includes('fake-key-private'))
+ await assert.rejects(go('openStyle(window.archive)'),/empty|separate/)
+ go('refs=[];sourceMap.clear();refreshRefs()')
+ await go('openStyle(window.archive)')
+ await el('joinSource').onclick()
+ assert.equal(go('refs.length'),8)
+ assert.equal(go('projectItems.get(refs[0]).caption'),'caption sample')
+ el('sourceLinks').value='https://nhentai.net/g/3/'
+ await el('joinSource').onclick()
+ assert.equal(go('refs.length'),12)
+ assert.equal(go('sourceMap.size'),3)
+ assert.equal(el('projectTitle').value,'Fixture collection')
+ el('artistFilter').value='new';el('artistFilter').onchange()
+ assert.equal(go('groupRefs().length'),4);assert.equal(go('profiles[0].count'),4)
+ el('artistFilter').value='';el('artistFilter').onchange()
+ assert.equal(go('profiles[0].count'),12)
+ el('forgetKey').click()
+ assert.equal(el('galleryKey').value,'')
+ const actions=[]
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body); actions.push(d.action)
+  assert(!d.apiKey)
+  const response={gallerySource:{site:'E-Hentai',id:55,title:'Test',count:21,pages:[],tags:[]},galleryIndex:{numbers:d.index?[21]:Array.from({length:20},(_,i)=>i+1)},galleryPreview:{extension:'jpg',content:'YWJj'}}
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>response[d.action]}
+ }
+ el('sourceLinks').value='https://e-hentai.org/g/55/abcdef1234/'
+ await el('joinSource').onclick()
+ assert.deepEqual(actions,['gallerySource','galleryIndex','galleryIndex'])
+ el('onlineGallery').value='E-Hentai-55';el('onlineGallery').onchange()
+ assert.equal(el('onlinePage').options.length,21)
+ el('onlinePage').value='21';await el('onlineShow').onclick()
+ assert.equal(el('onlineUse').disabled,false,el('onlineNotice').textContent)
+ await el('onlineUse').onclick();await el('onlineUse').onclick()
+ assert.equal(go('refs.length'),13,el('onlineNotice').textContent)
+ assert.equal(go('refs[12].pageIdentity'),'E-Hentai-55-21')
+ assert.equal(el('reference').selectedIndex,12)
+ el('reference').selectedIndex=0;el('assignScene').click()
+ el('reference').selectedIndex=1;el('assignPerson').click()
+ go('scans.set(refs[0],{full:{purple_eyes:.99,blush:.9,beach:.9,sunset:.7,upper_body:.8}});scans.set(refs[1],{full:{black_hair:.91,brown_eyes:.82,indoors:.96}})')
+ const previous=el('scene').value
+ await el('makeDraft').onclick()
+ assert.equal(el('editMix').hidden,false,el('mixStatus').textContent)
+ assert.equal(el('mixPerson').value,'black_hair, brown_eyes')
+ assert.equal(el('mixScene').value,'blush, beach')
+ assert.equal(el('mixFrame').value,'upper_body')
+ assert.equal(el('mixLight').value,'sunset')
+ assert.equal(el('scene').value,previous)
+ el('applyMix').click()
+ assert.equal(el('scene').value,'black_hair, brown_eyes, blush, beach')
+ el('undo').click();assert.equal(el('scene').value,previous)
+ el('resetMix').click()
+ go('for(const r of refs)if(!scans.has(r))scans.set(r,{full:{blue_eyes:.9}})')
+ await el('startPrep').onclick()
+ assert.equal(go('projectItems.get(refs[0]).caption'),'caption sample')
+ assert.equal(go('projectItems.get(refs[0]).role'),'train')
+ assert.equal(go('projectItems.get(refs[12]).role'),'skip')
+ assert.equal(go('projectItems.get(refs[12]).caption'),'blue eyes')
+ await el('startPrep').onclick()
+ assert(el('prepInfo').textContent.includes('No images without captions'))
+ console.log('Overnight captions, preservation, role and resume passed')
+ el('reference').selectedIndex=12
+ el('pickVisual').click()
+ assert.equal(el('tiles').children.length,1)
+ el('backPage').click()
+ assert.equal(el('tiles').children.length,12)
+ el('filterImages').value='E-Hentai-55';el('filterImages').oninput()
+ assert.equal(el('tiles').children.length,1)
+ el('tiles').firstChild.click()
+ assert.equal(el('reference').selectedIndex,12)
+ console.log('Thumbnail pagination, search and selection passed')
+ console.log('Two-image roles, draft review, apply and undo passed')
+ console.log('Gallery scan, selection, preview and duplicate checks passed')
+ w.fetch=net
+ go('refs=[];sourceMap.clear();refreshRefs()')
+ go('refs=[{name:"example",file:{},f:{},boxes:{}}];refreshRefs();scans.set(refs[0],{full:{purple_eyes:.7,blue_hair:.95,smile:.25}});renderScan()')
+ assert(!el('truth').disabled)
+ el('truth').value=JSON.stringify({tag_string_general:'blue_hair smile unsupported_label'})
+ el('compareTruth').click();assert(el('comparison').textContent.includes('F1 50.0%'))
+ el('cut').value=20;el('cut').dispatchEvent(new w.Event('input'));assert(el('comparison').textContent.includes('F1 80.0%'))
+ el('selectShown').click();el('applyChosen').click();assert(el('scene').value.includes('purple_eyes'))
+ go('refs.push({name:"example2",file:{},f:{},boxes:{}});scans.set(refs[1],{full:{purple_eyes:.9}});$("scanView").selectedIndex=2;renderScan()')
+ assert(el('predictions').textContent.includes('purple_eyes · 2/2'))
+ assert(el('truth').disabled)
+ assert(el('reliability').textContent.includes('labeled image'))
+ el('highOnly').click();assert.equal(el('cut').value,'85')
+ el('normalCut').click();assert.equal(el('cut').value,'35')
+ w.fetch=async(url,opts)=>{const d=JSON.parse(opts.body);requests.push(d);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({truth:['sky'],post:1,raw:{sky:.34},scores:{sky:.38},count:0})}}
+ const paste=new w.Event('paste',{cancelable:true});paste.clipboardData={getData:()=> 'https://danbooru.donmai.us/posts/1'}
+ el('postMode').selectedIndex=1;el('postUrl').dispatchEvent(paste);await tick()
+ assert.equal(requests.at(-1).action,'postCheck');assert.equal(requests.at(-1).learn,false)
+ assert(el('postReport').textContent.includes('Changed decisions (1)'))
+ assert(el('postStatus').textContent.includes('Test only'))
+ await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())
