@@ -473,7 +473,11 @@ def prompt_inference(data):
         output = model.generate(**inputs, do_sample=False, max_new_tokens=384,
             eos_token_id=config["assistant_end_token_id"], pad_token_id=processor.tokenizer.pad_token_id)
         generated = output[0, inputs["input_ids"].shape[-1]:]
-        return prompt_payload(processor.decode(generated, skip_special_tokens=True).strip())
+        text = processor.decode(generated, skip_special_tokens=True).strip()
+        try:
+            return prompt_payload(text)
+        except ValueError:
+            raise SystemExit(42) from None
 
 
 def prompt_runtime():
@@ -586,6 +590,8 @@ def prompt_action(st, request):
         if proc.returncode:
             if setup:
                 raise ValueError("Setup failed or stopped. Check space and network, then retry.")
+            if proc.returncode == 42:
+                raise ValueError("Image2Prompt returned incomplete or invalid tags. Draft unchanged. Try the standard tagger or another reference.")
             raise ValueError("Image2Prompt stopped. Check available memory and runtime compatibility.")
         return dict(ready=prompt_ready()) if setup else prompt_payload(output)
     finally:

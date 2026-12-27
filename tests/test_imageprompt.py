@@ -15,6 +15,8 @@ class OpinionTests(unittest.TestCase):
 
     def test_payload(self):
         self.assertEqual(tagger.prompt_payload(json.dumps(self.data))["general_tags"], ["sunlight", "blue_hair"])
+        with self.assertRaises(ValueError):
+            tagger.prompt_payload('{"general_tags":["unfinished')
         for v in ({}, [], dict(self.data, general_tags=[]), dict(self.data, character_tags=[None])):
             with self.assertRaises(ValueError):
                 tagger.prompt_payload(json.dumps(v))
@@ -45,6 +47,9 @@ class OpinionTests(unittest.TestCase):
         result = tagger.prompt_action(self.st, self.request)
         self.assertEqual(result["copyright_tags"], ["example"])
         self.assertEqual(popen.call_args.kwargs["env"]["HF_HUB_OFFLINE"], "1")
+        proc.returncode = 42
+        with self.assertRaisesRegex(ValueError, "Draft unchanged"):
+            tagger.prompt_action(self.st, self.request)
         proc.returncode = 1
         with self.assertRaises(ValueError):
             tagger.prompt_action(self.st, self.request)
