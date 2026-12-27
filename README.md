@@ -32,17 +32,17 @@ In the desktop app, press **Ctrl+1** through **Ctrl+6** to jump to a tab or **Ct
 
 ## Learning Dashboard
 
-Open **Tools → Learning Dashboard**. Choose **Open batch learning** and run a Danbooru search with **Check and learn**. About one in five new images is reserved for evaluation. **Test only** compares scores on eligible images without changing corrections. Single-post checks update the saved lesson count. The chart uses completed Danbooru batch passes only.
+Open **Tools → Learning Dashboard**. Choose **Open batch learning** and run a Danbooru search with **Check and learn**. About one in five new images is reserved for evaluation. **Test only** saves no Danbooru lessons. Its independent checks can activate or roll back gallery adjustments. Single-post checks update the saved lesson count. The chart uses completed Danbooru batch passes only.
 
 - Compare original and adjusted F1 within the same pass at the 35% cutoff. A higher score means better agreement with the supplied labels. Different artists and incomplete labels can change the results. Tag rankings count correct decisions gained or lost during the latest pass.
 - At the end of a learning pass, Studio retests the final corrections on the held-out images. With at least 20 examples and 8 changed decisions for a tag, at least 90% wrong pauses that correction. New scans use the original score for that tag. A later qualifying pass with at least 90% right restores it. Open **Automatic rollback** for the decision log. Reanalyze previously scanned references to see new scores.
-- The local database keeps the last 60 comparisons and active pauses across queue clears. Scores near the cutoff and matching labels for rollback are temporary until the pass completes or the queue is cleared. No images are added to the dashboard. Lifetime lessons start with the saved count at upgrade and include future saves even if you later forget a post. Earlier archives have no per-tag history.
+- The local database keeps the last 60 comparisons and active pauses across queue clears. The Danbooru rollback buffer clears at the end of a pass. A separate gallery audit keeps up to 500 recent test or held-out fingerprints with tag scores and label flags on this device. No images are added to the dashboard. Lifetime lessons start with the saved count at upgrade and include future saves even if you later forget a post. Earlier archives have no per-tag history.
 
 ## Gallery watchlist
 
 In **Tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.
 
-Choose **Match all gallery pages**, **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. This feature does not save training lessons.
+Choose **Match all gallery pages**, **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. Watchlist page matches follow the gallery learning setting below.
 
 Checks resume on launch. On Linux, optionally run `sh enable-title-watch-linux.sh` after installing Dev for title checks while signed in with Studio closed. The user timer polls for due watches every five minutes. Stop it with `systemctl --user disable --now illustration-dev-titles.timer`. Pause individual watches inside the app.
 
@@ -54,7 +54,19 @@ E-Hentai batch scans also match the pages they analyze. Gallery links added to a
 
 Each mapped gallery tag needs independent pixel evidence. Supported visual namespaces and aliases map to the local tagger vocabulary. Artist, character, language and unsupported labels stay separate. Scores use saved Danbooru corrections at scan time. A score of 65% suggests a match and 35% begins the review range. The model cannot attribute a tag to a particular person. A missing score means the model did not report it above the 5% floor.
 
-Search comma-separated terms to require every tag on a page. In All pages, a text search selects suggested or confirmed matches. Use Needs review to find uncertain tags. Confirm, reject, swipe or reset a page decision. The override survives rescanning identical content. Reviews do not update global lessons. Export filtered pages to JSON for full scores, decisions and unsupported labels.
+Search comma-separated terms to require every tag on a page. In All pages, a text search selects suggested or confirmed matches. Use Needs review to find uncertain tags. Confirm, reject, swipe or reset a page decision. The override survives rescanning identical content. Reviews stay local to each page unless you enable gallery learning. Export filtered pages to JSON for full scores, decisions and unsupported labels.
+
+### Learn from galleries
+
+Open **Tagger → Page matches → Learn from galleries**. The choice applies across projects, including previously matched pages and new watchlist matches.
+
+- **Off** is the default. It removes all gallery adjustments while keeping page decisions.
+- **Reviewed only** applies small adjustments for your confirmations and rejections. Reset removes the decision. Removing a gallery also removes its contribution.
+- **Reviewed + automatic** also considers supported gallery labels with at least 95% raw model score on three distinct images. Each automatic vote has one tenth of a review's weight, capped at 1.5 votes per tag. Repeated copies count once. Explicit decisions on an image take priority.
+
+Use **Learning → Test only** or **Check and learn** on new Danbooru batches. Automatic votes wait for 20 independent checks including five scores for the tag. Manual reviews can affect scores before these checks. Studio excludes identical gallery training fingerprints and Danbooru lessons from the audit. It compares the same images with and without each gallery adjustment. More mistakes at 35% or higher mean squared error with at least five scores disables the adjustment. New evidence can restore it. Review the status here or in the Learning Dashboard. Danbooru labels can be incomplete, so the audit cannot guarantee improvements on other artwork.
+
+Updated scores appear on future full-image scans and newly analyzed pages. Saved matches show their last scan. The Danbooru benchmark stays separate. No model weights are changed.
 
 The local page library retains titles, gallery links, image fingerprints and match records across batch clears. Remove a gallery from Page matches to forget it. Only the last 48 thumbnails are cached in memory. Load preview retrieves the remote page again and checks its fingerprint.
 
@@ -150,6 +162,10 @@ Choose **Tools → Save prompts** for a JSON file with subject, framing, lightin
 4. Optional character and series names can be entered manually or loaded via **Import Image2Prompt JSON** from [damoncao's structured output](https://huggingface.co/damoncao/Anime_Image2Prompt). Studio reads general_tags, character_tags and copyright_tags arrays locally. Enable **Include these names** to use them. Importing a JSON file requires no additional model.
 
 **Teach from this image** is available after **Analyze reference**. Search for a scored tag, including predictions below the display cutoff. Mark **Correct** or **Incorrect**. Use **Reviewed only** to find previous decisions and **Undo** to remove one. Reanalyze after reopening a project to retrieve reviews. Studio stores a fingerprint of the normalized preview, tag and vote in the local learning database. Repeating a vote on that preview replaces the original. Unreviewed tags remain neutral.
+
+**Add missing tag** accepts one label at a time. Start typing for local Danbooru autocomplete or enter your own tag. **+ Draft** adds it to the current prompt. Confirmations and rejections save a small visual description made from predicted tags, colors and their approximate positions. Undoing the last vote for an image deletes that description. Existing reviews from earlier versions need a fresh review to create a visual example.
+
+With learned corrections on, analyze another full image and expand **Teach from this image**. Similar examples can suggest missing labels, including custom ones. Confirm or reject them to refine the memory. Similarity is a comparison with reviewed examples, not a calibrated probability. The tagger can confuse similar compositions and colors. Suggestions require review and never enter Generate automatically.
 
 Votes gently adjust scores for that tag across projects on future full-image Tagger scans with **Apply learned corrections** enabled. The adjustment is bounded and respects paused tags. A vote may leave a tag on the same side of the cutoff. Reviews leave the current draft, Danbooru benchmark, model weights and LoRAs unchanged.
 

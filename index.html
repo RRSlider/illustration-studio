@@ -393,6 +393,9 @@ body[data-space=references] #refPane{grid-column:2}
 <small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
 <details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
 <p>Mark only tags you know. One vote per image and tag, saved locally across projects. Search includes scores below the cutoff. Future full-image scans use these votes with learned corrections on. This leaves the current draft and model weights unchanged.</p>
+<div class="row"><input id="missingTag" type="text" list="missingChoices" maxlength="100" autocomplete="off" placeholder="Type a missing tag" aria-label="Missing tag"><datalist id="missingChoices"></datalist><button id="learnMissing">Add missing tag</button></div>
+<small>Choose a Danbooru suggestion or enter your own label. Studio remembers a visual example locally. Use + Draft to include it in this prompt.</small>
+<div id="memoryHints"></div>
 <div class="row"><input id="voteFilter" type="search" aria-label="Find a predicted tag" placeholder="Find any scored tag"><label><input type="checkbox" id="votedOnly"> Reviewed only</label></div>
 <small id="voteNotice" role="status"></small><div id="voteList"></div></details>
 <details id="promptPanel">
@@ -434,6 +437,11 @@ body[data-space=references] #refPane{grid-column:2}
 <button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
 <details class="box" id="pageMatches">
 <summary>Page matches · E-Hentai <span id="pageBadge"></span></summary>
+<details><summary>Learn from galleries <span id="galleryBadge"></span></summary>
+<label>Use saved and future page matches across projects<select id="galleryMode" disabled><option value="off">Off · keep page reviews only</option><option value="review">Reviewed only</option><option value="auto">Reviewed + automatic</option></select></label>
+<p>Confirm or reject individual matches below. Automatic mode also considers gallery tags scored at least 95% on three distinct images. Automatic matches have less weight. Turning learning off removes these adjustments and keeps your reviews.</p>
+<small>Use Danbooru Test only or Check and learn batches for independent checks. Automatic adjustments wait for 20 test images and five relevant scores per tag. Harmful changes are rolled back automatically. Reanalyze references to see updated scores.</small>
+<p id="galleryReport" role="status"></p></details>
 <p>Studio checks each gallery tag against predictions for each image. A score of 65% or more suggests a match. Scores from 35% to under 65% need review. These scores are estimates and cannot identify which person a tag belongs to.</p>
 <div class="row"><label style="flex:1">Gallery link<input id="matchLink" type="url" placeholder="https://e-hentai.org/g/…/"></label><button class="primary" id="matchStart">Scan all pages</button><button id="fromWatch">Pick from watchlist</button></div>
 <p id="pageStatus" role="status"></p>
@@ -444,7 +452,7 @@ body[data-space=references] #refPane{grid-column:2}
 <label>Show<select id="matchFilter"><option value="positive">Matches and confirmed</option><option value="review">Needs review</option><option value="all" selected>All pages</option><option value="match">Suggested matches</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="weak">Weak or no signal</option></select></label>
 <label>Minimum score (%)<input id="matchCut" type="number" min="0" max="100" value="0"></label>
 </div>
-<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Corrections stay on this page and never become automatic training labels.</small>
+<small>Search requires all comma-separated tags in the selected filter. Choose Matches and confirmed for supported results. Swipe a tag right to confirm or left to reject. Reviews affect future scores only when gallery learning is enabled.</small>
 <div class="row"><button id="matchPrev">Previous</button><span id="matchCount"></span><button id="matchNext">Next</button><button id="matchRefresh">Refresh</button><button id="matchExport">Export filtered pages</button></div>
 <p id="matchNote" role="status"></p>
 <div id="matchGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px"></div>
@@ -531,6 +539,7 @@ body[data-space=references] #refPane{grid-column:2}
 <details class="box" id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<p id="galleryHealth"></p>
 <details id="gapPanel">
 <summary>Find learning gaps · automatic Test &amp; Learn</summary>
 <p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates priorities. Visual metadata includes watercolor and traditional media. File and moderation tags are excluded.</p>
@@ -573,7 +582,7 @@ body[data-space=references] #refPane{grid-column:2}
 </details>
 <details><summary id="learnGuard">Automatic rollback · On</summary>
 <p>After each Check and learn pass, Studio tests the final corrections on at least 20 held-out images. If a tag changes at least 8 decisions and 90% or more of those changes are wrong, new scans use its original score. A later pass can restore it using the same rule for correct changes.</p>
-<small>Lessons stay saved. Reanalyze existing images to refresh their scores. Test only records results without changing corrections. Danbooru labels can be incomplete.</small>
+<small>Lessons stay saved. Reanalyze existing images to refresh their scores. Test only adds no lessons. Independent checks can activate or roll back gallery adjustments. Danbooru labels can be incomplete.</small>
 <div id="learnPaused"></div><div id="learnLog"></div>
 </details>
 <div class="row"><button id="learnScan">Open batch learning</button><small id="learnNotice"></small></div>
@@ -608,7 +617,7 @@ body[data-space=references] #refPane{grid-column:2}
 <small>Use the key from your account options. Enter it here, never in a link. Credentials are needed again to resume.</small></details>
 <details><summary>Supported links and privacy</summary>
 <p>Danbooru artist profiles, searches or posts. Rule34.xxx lists or posts with your own API key. Public E-Hentai gallery links use accessible preview pages. One page means up to 20 search results or one gallery index. A single post runs once.</p>
-<p>Only Danbooru can teach corrections. Rule34.xxx scores use exact tag overlaps. E-Hentai gallery tags are checked against independent page scores. Predictions are drafts. Review captions before use.</p>
+<p>Danbooru batches teach corrections. Enable gallery learning separately in Tagger → Page matches. Rule34.xxx scores use exact tag overlaps. E-Hentai gallery tags are checked against independent page scores. Predictions are drafts. Review captions before use.</p>
 <p>One queue is shared across Dev projects. This PC keeps queue settings, source identifiers, predictions and counts until cleared. Images are processed in memory. Clearing the queue keeps learned corrections. Closing Dev pauses the scan. Reopen and resume to continue.</p></details>
 <div class="row"><button id="batchGo" class="primary">Start scan</button><button id="batchPause" hidden>Pause after current</button><button id="batchResume" hidden>Resume</button><button id="batchExport" hidden>Save predictions</button><button id="batchClear" hidden>Clear queue</button></div>
 <p id="batchStatus" role="status">Ready</p>
@@ -1639,10 +1648,55 @@ function renderNames(){
 $('nameCut').oninput=renderNames
 const uploadReviews=new WeakMap()
 let reviewLimit=20
+$('missingTag').oninput=()=>{
+ const list=$('missingChoices'),q=canon(val('missingTag'))
+ list.replaceChildren()
+ if(q.length<2)return
+ for(const t of candidates(q)){
+  if(t.startsWith(q)&&list.children.length<12)list.append(new Option(t,t))
+  if(list.children.length>=12)break
+ }
+}
+$('missingTag').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('learnMissing').click()}}
+bind('learnMissing',async()=>{
+ const tag=canon(val('missingTag')),ref=selectedRef()
+ if(!tag){$('voteNotice').textContent='Type a missing tag first.';return}
+ await saveReview(ref,tag,1,true)
+})
+async function saveReview(ref,tag,vote,missing=false){
+ const review=uploadReviews.get(ref)
+ if(!review||review.busy||selectedRef()!==ref||$('scanView').selectedIndex!==0)return
+ review.busy=true;renderReviews()
+ try{
+  const result=await api('reviewUpload',{digest:review.digest,tag,vote,missing})
+  for(const r of refs){
+   const record=uploadReviews.get(r)
+   if(record?.digest!==review.digest)continue
+   if(vote)record.votes[tag]=vote
+   else delete record.votes[tag]
+  }
+  if(selectedRef()!==ref)return
+  if(missing&&vote===1){
+   $('missingTag').value='';$('voteFilter').value=tag;$('votedOnly').checked=true
+  }
+  $('voteNotice').textContent=tag+' · '+(vote===1?'Saved as correct':vote===-1?'Saved as incorrect':'Vote removed')+' · '+result.count+' reviewed images for this tag. '+(result.paused?'Score correction paused.':'Analyze again to refresh suggestions.')
+ }catch(e){if(selectedRef()===ref)$('voteNotice').textContent=e.message}
+ finally{review.busy=false;renderReviews()}
+}
+function addReviewedTag(tag){
+ const field=draftGroup[groupTag(tag)]||'tagSubject'
+ if(!val(field).split(',').map(canon).includes(tag))$(field).value=[val(field).trim(),spelling(tag)].filter(Boolean).join(', ')
+ $(field).dispatchEvent(new Event('input',{bubbles:true}))
+ $('saveTags').disabled=$('useDraftTags').disabled=false
+ $('imageDraft').open=true;$('voteNotice').textContent='Added '+tag+' to the draft.'
+}
 function renderReviews(){
  const ref=selectedRef(),review=uploadReviews.get(ref),box=$('voteList')
  box.replaceChildren()
- $('voteCount').textContent=review?'· '+Object.keys(review.votes).length+' reviewed':''
+ const hints=$('memoryHints');hints.replaceChildren()
+ $('learnMissing').disabled=!review||review.busy||$('scanView').selectedIndex!==0
+ const nearby=$('useLearning').checked?(review?.memory||[]).filter(r=>!Object.hasOwn(review.votes,r.tag)):[]
+ $('voteCount').textContent=review?'· '+Object.keys(review.votes).length+' reviewed'+(nearby.length?' · '+nearby.length+' suggestions':''):''
  if(!$('tagReview').open)return
  if(!review||$('scanView').selectedIndex!==0){
   box.textContent='Choose Analyze reference to review a full image.'
@@ -1650,33 +1704,37 @@ function renderReviews(){
  }
  const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref).full
  const filter=canon(val('voteFilter'))
- const rows=Object.entries(scores).filter(([tag])=>tag.includes(filter)&&(!$('votedOnly').checked||review.votes[tag]))
- rows.sort((a,b)=>b[1]-a[1])
+ const examples=nearby
+ if(examples.length){
+  const h=document.createElement('h4');h.textContent='Similar examples · review before using';hints.append(h)
+  for(const m of examples){
+   const row=document.createElement('div');row.className='row'
+   const label=document.createElement('span');label.textContent=m.tag+' · '+m.examples+' similar · '+Math.round(m.similarity*100)+'% similarity'
+   row.append(label)
+   for(const [title,value] of [['Confirm',1],['Reject',-1]]){
+    const b=document.createElement('button');b.textContent=title;b.disabled=review.busy
+    b.onclick=()=>saveReview(ref,m.tag,value,true);row.append(b)
+   }
+   hints.append(row)
+  }
+ }
+ const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes)])]
+  .filter(tag=>tag.includes(filter)&&(!$('votedOnly').checked||Object.hasOwn(review.votes,tag)))
+  .map(tag=>[tag,scores[tag]]).sort((a,b)=>(b[1]??2)-(a[1]??2))
  if(!rows.length)box.textContent='No matching predictions.'
  for(const [tag,p] of rows.slice(0,reviewLimit)){
   const row=document.createElement('div'),label=document.createElement('span')
   row.className='row';label.style.flex='1';label.style.overflowWrap='anywhere'
-  label.textContent=tag+' · '+p.toFixed(2);row.append(label)
+  label.textContent=tag+' · '+(p==null?'Added manually':p.toFixed(2));row.append(label)
+  if(review.votes[tag]===1){
+   const add=document.createElement('button');add.textContent='+ Draft';add.onclick=()=>addReviewedTag(tag);row.append(add)
+  }
   for(const [title,vote] of [['Correct',1],['Incorrect',-1],['Undo',0]]){
    const b=document.createElement('button')
    b.textContent=title;b.setAttribute('aria-label',title+' '+tag)
    if(vote)b.setAttribute('aria-pressed',String(review.votes[tag]===vote))
    b.disabled=review.busy||vote===(review.votes[tag]||0)
-   b.onclick=async()=>{
-    if(review.busy||selectedRef()!==ref||uploadReviews.get(ref)!==review)return
-    review.busy=true;renderReviews()
-    try{
-     const result=await api('reviewUpload',{digest:review.digest,tag,vote})
-     for(const r of refs){
-      const record=uploadReviews.get(r)
-      if(record?.digest!==review.digest)continue
-      if(vote)record.votes[tag]=vote
-      else delete record.votes[tag]
-     }
-     if(selectedRef()===ref)$('voteNotice').textContent=tag+' · '+(vote?title+' saved':'Vote removed')+' · '+result.count+' reviewed images for this tag. '+(result.paused?'Corrections paused by Learning.':'Analyze again to refresh scores.')
-    }catch(e){if(selectedRef()===ref)$('voteNotice').textContent=e.message}
-    finally{review.busy=false;renderReviews()}
-   }
+   b.onclick=()=>saveReview(ref,tag,vote)
    row.append(b)
   }
   box.append(row)
@@ -1697,6 +1755,7 @@ function renderScan(reset=false){
  if(previousRef!==item||id!==currentView||reset===true){
   if(previousRef!==item)$('truth').value=item?.answer?.join(', ')||''
   $('voteNotice').textContent='';reviewLimit=20
+  $('voteFilter').value=$('missingTag').value='';$('votedOnly').checked=false
   chosen.clear();previousRef=item;currentView=id
  }
  $('cutValue').textContent=cut.toFixed(2)
@@ -1747,7 +1806,7 @@ async function analyzeItem(r,crop,identify=false){
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
   const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
-  if(!crop&&pair.uploadDigest)uploadReviews.set(r,{digest:pair.uploadDigest,votes:pair.feedback||{},busy:false})
+  if(!crop&&pair.uploadDigest)uploadReviews.set(r,{digest:pair.uploadDigest,votes:pair.feedback||{},memory:pair.memory||[],busy:false})
   saved[key]=pair.raw||pair
   ;(r.characterScores??={})[key]=pair.characters||{}
   if(!crop){corrections.set(r,pair.scores||saved[key]);r.localMatches=pair.learned||[];r.visualFeatures=pair.visualFeatures}
@@ -2103,7 +2162,13 @@ async function prepareCharacter(){
 }
 $('profilePrepare').onclick=()=>prepareCharacter().catch(e=>$('profileProgress').textContent=e.message)
 
+function gallerySummary(g){
+ if(!g||g.mode==='off')return 'Gallery learning is off. Configure it in Tagger → Page matches.'
+ const list=o=>Object.keys(o).join(', ')||'none'
+ return (g.mode==='auto'?'Reviewed + automatic':'Reviewed only')+' · '+g.reviewed+' reviews · '+g.automatic+' automatic candidates · '+g.checks+' independent checks. Active tags — '+list(g.shifts)+'. Waiting — '+(g.pending.join(', ')||'none')+'. Rolled back — '+list(g.blocked)+'.'
+}
 function renderLearning(d){
+ $('galleryHealth').textContent=gallerySummary(d.galleryLearning)
  renderProfiles(d.profiles||[])
  const latest=d.runs[0], pct=v=>v==null?'—':v.toFixed(1)+'%'
  const metrics=([hit,pred,truth])=>[pred?100*hit/pred:null,truth?100*hit/truth:null,pred+truth?200*hit/(pred+truth):null]
@@ -2380,6 +2445,23 @@ async function loadMatches(){
  $('matchNext').disabled=matchOffset+8>=data.total
  $('matchExport').disabled=!data.total
 }
+let gallerySaving=false
+function showGalleryLearning(g){
+ if(!g)return
+ $('galleryMode').value=g.mode
+ $('galleryBadge').textContent=g.mode==='off'?'· Off':g.mode==='auto'?'· Reviewed + automatic':'· Reviewed only'
+ $('galleryReport').textContent=$('galleryHealth').textContent=gallerySummary(g)
+ $('galleryMode').disabled=false
+}
+$('galleryMode').onchange=async()=>{
+ const mode=val('galleryMode')
+ gallerySaving=true;$('galleryMode').disabled=true
+ try{showGalleryLearning(await api('pageLearning',{mode}))}
+ catch(e){
+  $('matchNote').textContent=e.message
+  await matchState(true).catch(()=>{})
+ }finally{gallerySaving=false;$('galleryMode').disabled=false;matchStamp=''}
+}
 async function matchState(force=false){
  const d=await api('pageState')
  if(!d?.jobs)return
@@ -2387,6 +2469,7 @@ async function matchState(force=false){
  const stamp=JSON.stringify(d)
  if(!force&&stamp===matchStamp)return
  matchStamp=stamp
+ if(!gallerySaving||force)showGalleryLearning(d.learning)
  const n=d.galleries.reduce((a,g)=>a+g.count,0)
  $('pageBadge').textContent=n?'· '+n+' pages':''
  $('pageStatus').textContent=d.status||(n?'Matches saved locally.':'Paste a gallery link or choose a title from the watchlist.')

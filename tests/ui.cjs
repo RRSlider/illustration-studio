@@ -90,6 +90,14 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  await tick()
  assert(el('matchGrid').textContent.includes('Confirmed'))
  assert(requests.some(d=>d.action==='pageVote'&&d.page===1&&d.vote==='yes'))
+ go("showGalleryLearning({mode:'auto',reviewed:2,automatic:8,checks:34,shifts:{sky:.11},pending:['rain'],blocked:{sunlight:{losses:3}}})")
+ assert.equal(el('galleryMode').value,'auto')
+ assert(el('galleryReport').textContent.includes('Rolled back — sunlight'))
+ assert(el('galleryReport').textContent.includes('Waiting — rain'))
+ w.fetch=async(url,opts)=>{requests.push(JSON.parse(opts.body));return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({mode:'off'})}}
+ el('galleryMode').value='off';await el('galleryMode').onchange()
+ assert(requests.some(d=>d.action==='pageLearning'&&d.mode==='off'))
+ assert(el('galleryReport').textContent.includes('is off'))
  w.fetch=matchFetch
  console.log('Page evidence and local review passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
@@ -473,6 +481,21 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
    assert.equal(requests.filter(r=>r.action==='reviewUpload').at(-1).vote,vote)
    assert.equal(go('uploadReviews.get(selectedRef()).votes.blue_hair||0'),vote)
   }
+  el('missingTag').value='blue_e';el('missingTag').oninput()
+  assert([...el('missingChoices').children].some(o=>o.value==='blue_eyes'))
+  el('missingTag').value='morning haze'
+  await el('learnMissing').onclick()
+  assert(requests.some(d=>d.action==='reviewUpload'&&d.missing&&d.tag==='morning_haze'&&d.vote===1))
+  assert(el('voteList').textContent.includes('Added manually'))
+  el('voteList').querySelector('button').click()
+  assert(el('tagSubject').value.includes('morning_haze'))
+  await el('voteList').querySelector('[aria-label="Undo morning_haze"]').onclick()
+  assert(!go('uploadReviews.get(selectedRef()).votes.morning_haze'))
+  go("uploadReviews.get(selectedRef()).memory=[{tag:'cloudy_day',examples:2,similarity:.88}];renderReviews()")
+  assert(el('memoryHints').textContent.includes('88% similarity'))
+  await el('memoryHints').querySelector('button').onclick()
+  assert.equal(go('uploadReviews.get(selectedRef()).votes.cloudy_day'),1)
+  console.log('Missing tags, autocomplete, manual draft, visual memory review and undo passed')
   el('tagReview').open=false;w.fetch=prevFetch
   assert(!el('autoGenerateTags').checked)
   el('tagSubject').value='test_scene';el('tagLighting').value='sunlight';el('tagStyle').value=''

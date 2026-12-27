@@ -360,7 +360,7 @@ def action(d):
     if a in ("batchArchive","batchArchives","characterForget"):
         import batch
         return batch.action(sys.modules[__name__],d)
-    if a in ("pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
+    if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
         import batch
         return batch.page_action(d)
     if a in ("watchMode","watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):

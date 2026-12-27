@@ -275,6 +275,11 @@ def database():
             "CREATE TABLE IF NOT EXISTS upload_feedback("
             "digest TEXT, tag TEXT, vote INTEGER CHECK(vote IN (-1,1)), PRIMARY KEY(digest,tag))"
         )
+        db.execute("CREATE TABLE IF NOT EXISTS visual_examples(digest TEXT PRIMARY KEY, features TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS gallery_settings(id INTEGER PRIMARY KEY, mode TEXT, report TEXT)")
+        db.execute("""CREATE TABLE IF NOT EXISTS gallery_signals(
+            gid INTEGER, page INTEGER, digest TEXT, tag TEXT, vote INTEGER, PRIMARY KEY(gid,page,tag))""")
+        db.execute("CREATE TABLE IF NOT EXISTS gallery_checks(digest TEXT PRIMARY KEY, sample TEXT)")
         db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
@@ -330,21 +335,75 @@ _uploads = {}
 _upload_lock = threading.Lock()
 
 
+def gallery_status(db):
+    row = db.execute("SELECT mode,report FROM gallery_settings WHERE id=1").fetchone()
+    if not row:
+        return dict(mode="off", shifts={}, blocked={}, pending=[], reviewed=0, automatic=0, checks=0)
+    return dict(mode=row[0], **json.loads(row[1]))
+
+
+def gallery_scores(db, scores):
+    for tag, offset in gallery_status(db)["shifts"].items():
+        if tag in scores:
+            scores[tag] = shift(scores[tag], offset)
+    return scores
+
+
+def visual_key(data, raw):
+    # Sample a coarse color histogram and spatial color grid from the same
+    # padded preview the model received. Never persist the pixels themselves.
+    colors, grid = {}, {}
+    if len(data) == 448 * 448 * 4:
+        for y in range(4, 448, 8):
+            for x in range(4, 448, 8):
+                i = (y * 448 + x) * 4
+                r, g, b = data[i:i+3]
+                if min(r,g,b) > 248:
+                    continue
+                key = str((r//64)*16 + (g//64)*4 + b//64)
+                colors[key] = colors.get(key, 0) + 1
+                cell = f"{y//112}-{x//112}-{key}"
+                grid[cell] = grid.get(cell, 0) + 1
+    return descriptor(dict(tags=raw, color=colors, detail=grid))
+
+
+def memory_suggestions(db, digest, features, raw, votes):
+    best = {}
+    for other, encoded in db.execute("SELECT digest,features FROM visual_examples WHERE digest!=?", (digest,)):
+        score = similarity(features, json.loads(encoded))
+        if score >= .55:
+            best[other] = score
+    hits = {}
+    for other, tag, vote in db.execute("SELECT digest,tag,vote FROM upload_feedback"):
+        if other not in best or tag in votes or raw.get(tag, 0) >= .35:
+            continue
+        row = hits.setdefault(tag, [0, 0, 0])
+        i = 0 if vote > 0 else 1
+        row[i] = max(row[i], best[other])
+        row[2] += int(vote > 0)
+    result = [dict(tag=t, similarity=p, examples=n) for t,(p,q,n) in hits.items()
+              if p >= .62 and p > q + .04]
+    return sorted(result, key=lambda r: -r["similarity"])[:8]
+
+
 def upload_scores(db, pixels, raw):
-    digest = hashlib.sha256(base64.b64decode(pixels, validate=True)).hexdigest()
+    data = base64.b64decode(pixels, validate=True)
+    digest = hashlib.sha256(data).hexdigest()
+    features = visual_key(data, raw)
     with _upload_lock:
         _uploads.pop(digest, None)
-        _uploads[digest] = frozenset(raw)
+        _uploads[digest] = (frozenset(raw), features)
         if len(_uploads) > 256:
             del _uploads[next(iter(_uploads))]
-    scores = adjusted(db, raw)
+    scores = gallery_scores(db, adjusted(db, raw))
     paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
     # Separate bounded log-odds adjustment for local scans only. A tie is neutral.
     for tag, net, n in db.execute("SELECT tag,sum(vote),count(*) FROM upload_feedback GROUP BY tag"):
         if tag in scores and tag not in paused:
             scores[tag] = shift(scores[tag], .6 * net / (4 + n))
     votes = dict(db.execute("SELECT tag,vote FROM upload_feedback WHERE digest=?", (digest,)))
-    return dict(scores=scores, uploadDigest=digest, feedback=votes)
+    memory = memory_suggestions(db, digest, features, scores, votes)
+    return dict(scores=scores, uploadDigest=digest, feedback=votes, memory=memory)
 
 
 def review_upload(d):
@@ -353,14 +412,24 @@ def review_upload(d):
             or type(vote) is not int or vote not in (-1, 0, 1)):
         raise ValueError("Choose Correct, Incorrect or Undo.")
     with _upload_lock:
-        if tag not in _uploads.get(digest, ()):
+        entry = _uploads.get(digest)
+        if not entry:
             raise ValueError("Analyze this full image again before reviewing tags.")
+        predicted, features = entry
+    if tag not in predicted and not re.fullmatch(r"[a-z0-9][a-z0-9_().'!+-]{0,99}", tag):
+        raise ValueError("Use one tag with letters, numbers or underscores.")
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
+        if tag not in predicted and d.get("missing") is not True and not db.execute(
+                "SELECT 1 FROM upload_feedback WHERE digest=? AND tag=?", (digest, tag)).fetchone():
+            raise ValueError("Use Add missing tag for a new label.")
         if vote:
+            db.execute("INSERT OR REPLACE INTO visual_examples VALUES(?,?)", (digest, json.dumps(features)))
             db.execute("INSERT OR REPLACE INTO upload_feedback VALUES(?,?,?)", (digest, tag, vote))
         else:
             db.execute("DELETE FROM upload_feedback WHERE digest=? AND tag=?", (digest, tag))
+            db.execute("DELETE FROM visual_examples WHERE digest=? AND NOT EXISTS "
+                       "(SELECT 1 FROM upload_feedback WHERE digest=?)", (digest, digest))
         n = db.execute("SELECT count(*) FROM upload_feedback WHERE tag=?", (tag,)).fetchone()[0]
         paused = bool(db.execute("SELECT 1 FROM paused_tags WHERE tag=?", (tag,)).fetchone())
         return dict(count=n, paused=paused)

@@ -109,6 +109,7 @@ def finish_evaluation(db, state):
         events = review_tags(db, stamp) if state["mode"] == "learn" else []
         record(db, dict(ev, stamp=stamp, mode=state["mode"], events=events))
     db.execute("DELETE FROM learning_samples")
+    audit_gallery(db)
 
 
 def dashboard():
@@ -131,6 +132,7 @@ def dashboard():
             return sorted(pairs, key=lambda row: (-abs(row[1] - row[2]), row[0]))[:5]
 
         return dict(
+            galleryLearning=postcheck.gallery_status(db),
             profiles=postcheck.profile_list(db),
             saved=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
             lifetime=db.execute("SELECT n FROM lesson_total").fetchone()[0],
@@ -510,6 +512,12 @@ def process(s, src, pid, auth):
     if site == "eh":
         row["galleryMatches"] = evidence
     with DB() as db:
+        if site == "dan" and labels and (held or s["mode"] == "test") and not character:
+            # Retain a bounded, independent replay set. Never use gallery labels as truth.
+            checks = {t: (p, t in truth) for t, p in raw.items() if .05 <= p <= 1}
+            db.execute("INSERT OR REPLACE INTO gallery_checks VALUES(?,?)", (digest, json.dumps(checks)))
+            db.execute("DELETE FROM gallery_checks WHERE rowid IN "
+                       "(SELECT rowid FROM gallery_checks ORDER BY rowid DESC LIMIT -1 OFFSET 500)")
         if character:
             caption = ", ".join(t for t in tags if t in labels) or "solo"
             row.update(character=s["character"], look=s["look"], caption=caption)
@@ -854,13 +862,107 @@ def page_info(src):
     return src
 
 
+def gallery_signal(db, gid, pid, digest, result, votes, mode):
+    db.execute("DELETE FROM gallery_signals WHERE gid=? AND page=?", (gid, pid))
+    if mode == "off":
+        return
+    by_tag = {}
+    for m in result["matches"]:
+        decision = votes.get(m["label"])
+        tag = m["tag"]
+        if decision in ("yes", "no"):
+            by_tag.setdefault(tag, set()).add(1 if decision == "yes" else -1)
+        elif mode == "auto" and (m.get("raw") or 0) >= .95:
+            # Only the unadjusted model can qualify a gallery label.
+            by_tag.setdefault(tag, set()).add(0)
+    for tag, values in by_tag.items():
+        explicit = values - {0}
+        if len(explicit) > 1:
+            continue
+        db.execute("INSERT INTO gallery_signals VALUES(?,?,?,?,?)",
+                   (gid, pid, digest, tag, next(iter(explicit), 0)))
+
+
+def audit_gallery(db, mode=None):
+    if mode is None:
+        mode = postcheck.gallery_status(db)["mode"]
+        if mode == "off":
+            return
+    stats = {}
+    # One image gets at most one vote per tag, even across mirror galleries.
+    for tag, low, high in db.execute(
+            "SELECT tag,min(vote),max(vote) FROM gallery_signals GROUP BY digest,tag"):
+        if low < 0 < high:
+            continue
+        row = stats.setdefault(tag, [0, 0, 0])
+        if low or high:
+            row[0] += low or high
+            row[1] += 1
+        else:
+            row[2] += 1
+    report = dict(shifts={}, blocked={}, pending=[], reviewed=sum(r[1] for r in stats.values()),
+                  automatic=sum(r[2] for r in stats.values()), checks=0)
+    samples = {}
+    if mode != "off":
+        for encoded, in db.execute(
+                "SELECT sample FROM gallery_checks WHERE digest NOT IN (SELECT digest FROM lessons) "
+                "AND digest NOT IN (SELECT digest FROM gallery_signals)"):
+            report["checks"] += 1
+            for tag, pair in json.loads(encoded).items():
+                if tag in stats:
+                    samples.setdefault(tag, []).append(pair)
+    base = postcheck.offsets(db) if stats else {}
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    for tag, (net, manual, auto) in stats.items():
+        pairs = samples.get(tag, [])
+        eligible = auto >= 3 and report["checks"] >= 20 and len(pairs) >= 5
+        if auto and not eligible:
+            report["pending"].append(tag)
+        # Cap the influence of correlated, unreviewed examples.
+        weak = min(1.5, auto * .10) if eligible and (not manual or net > 0) else 0
+        delta = .55 * (net + weak) / (4 + manual + weak)
+        if not delta or tag in paused:
+            continue
+        wins = losses = 0
+        error = 0
+        for p, label in pairs:
+            old = postcheck.shift(p, base.get(tag, 0))
+            new = postcheck.shift(old, delta)
+            error += (new-label)**2 - (old-label)**2
+            if (old >= .35) != (new >= .35):
+                if (new >= .35) == label:
+                    wins += 1
+                else:
+                    losses += 1
+        if losses > wins or (len(pairs) >= 5 and error > 0):
+            report["blocked"][tag] = dict(wins=wins, losses=losses, samples=len(pairs))
+        else:
+            report["shifts"][tag] = delta
+    db.execute("INSERT OR REPLACE INTO gallery_settings VALUES(1,?,?)", (mode, json.dumps(report)))
+
+
+def refresh_signal(db, gid, pid):
+    mode = postcheck.gallery_status(db)["mode"]
+    if mode == "off":
+        return
+    digest, result, votes = db.execute(
+        "SELECT digest,result,votes FROM page_library WHERE gid=? AND page=?", (gid,pid)).fetchone()
+    def signals():
+        return set(db.execute("SELECT digest,tag,vote FROM gallery_signals WHERE gid=? AND page=?", (gid, pid)))
+    previous = signals()
+    gallery_signal(db, gid, pid, digest, json.loads(result), json.loads(votes), mode)
+    if signals() != previous:
+        audit_gallery(db, mode)
+
+
 def page_record(src, pid, digest, prediction):
     raw = prediction["raw"]
     known = vocabulary() if (tagger.root / "selected_tags.csv").exists() else set(raw)
     key = (src["gid"], pid)
     with DB() as db:
         page_schema(db)
-        adjusted = postcheck.adjusted(db, raw, digest=digest)
+        db.execute("BEGIN IMMEDIATE")
+        adjusted = postcheck.gallery_scores(db, postcheck.adjusted(db, raw, digest=digest))
         matches = []
         unsupported = []
         for label in src["labels"]:
@@ -890,6 +992,7 @@ def page_record(src, pid, digest, prediction):
             votes=CASE WHEN digest=excluded.digest THEN votes ELSE '{}' END,digest=excluded.digest""",
             (*key, src["url"], src["title"], digest, json.dumps(result)),
         )
+        refresh_signal(db, *key)
     with page_lock:
         if prediction.get("preview"):
             THUMBS[key] = prediction["preview"]
@@ -1028,6 +1131,18 @@ def page_action(d):
     gid, pid = d.get("gid", 0), d.get("page", 0)
     with DB() as db:
         page_schema(db)
+        if op == "pageLearning":
+            mode = d.get("mode")
+            if mode not in ("off", "review", "auto"):
+                raise ValueError("Choose a gallery learning mode.")
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM gallery_signals")
+            if mode != "off":
+                for g, p, digest, result, votes in db.execute(
+                        "SELECT gid,page,digest,result,votes FROM page_library"):
+                    gallery_signal(db, g, p, digest, json.loads(result), json.loads(votes), mode)
+            audit_gallery(db, mode)
+            return postcheck.gallery_status(db)
         if op == "pageEnqueue":
             enqueue_pages(db, d["link"])
         if op == "pageJob":
@@ -1050,6 +1165,8 @@ def page_action(d):
                     raise ValueError("Pause and wait for the current page to finish.")
                 db.execute("DELETE FROM page_jobs WHERE gid=?", (gid,))
                 db.execute("DELETE FROM page_library WHERE gid=?", (gid,))
+                db.execute("DELETE FROM gallery_signals WHERE gid=?", (gid,))
+                audit_gallery(db)
                 with page_lock:
                     for k in list(THUMBS):
                         if k[0] == gid:
@@ -1078,6 +1195,7 @@ def page_action(d):
                 "UPDATE page_library SET votes=? WHERE gid=? AND page=?",
                 (json.dumps(votes), gid, pid),
             )
+            refresh_signal(db, gid, pid)
             return True
         if op == "pagePreview":
             row = db.execute(
@@ -1159,4 +1277,4 @@ def page_action(d):
                 "SELECT gid,max(title),count(*) FROM page_library GROUP BY gid ORDER BY gid DESC"
             )
         ]
-        return dict(jobs=jobs, galleries=galleries, status=page_status)
+        return dict(jobs=jobs, galleries=galleries, status=page_status, learning=postcheck.gallery_status(db))
