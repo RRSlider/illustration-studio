@@ -718,7 +718,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  console.log('Character lookup, archive preference, local recognition and LoRA dataset import passed')
  // All workspaces share live controls. Simulate responses arriving off-tab.
  const tabs=[...w.document.querySelectorAll('#workspaceTabs button')]
- assert.deepEqual(tabs.map(t=>t.textContent),['Generate','References','Tagger','Learning','LoRA','Manga'])
+ assert.deepEqual(tabs.map(t=>t.textContent),['Generate','References','Tagger','Learning','LoRA','Manga','Review'])
  const current=()=>w.document.querySelector('[role=tab][aria-selected=true]')
  const selectTab=i=>{
   tabs[i].click()
@@ -759,7 +759,9 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  releaseScan();await scanTask
  assert.equal(current(),tabs[5]);assert.equal(go('scans.get(selectedRef()).full.sky'),.93)
  selectTab(3)
+ while(go('batchBusy||polling'))await tick()
  await go('batchAction("batchState")')
+ while(go('polling'))await tick()
  await go('poll()')
  go('tabActivity()')
  assert(tabs[3].hasAttribute('data-working')&&tabs[0].hasAttribute('data-working'))
@@ -771,8 +773,8 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(go('active && batchWorking'))
  finishJobs=true
  tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft'}))
- assert.equal(current(),tabs[5])
- tabs[5].dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home'}))
+ assert.equal(current(),tabs[6])
+ tabs[6].dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home'}))
  assert.equal(current(),tabs[0])
  go('stepWorkspace(1)')
  assert.equal(current(),tabs[1])

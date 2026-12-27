@@ -193,7 +193,7 @@ class Window(QMainWindow):
             )
         view.addAction("Toggle full screen", self.full, QKeySequence("F11"))
         tabs = self.menuBar().addMenu("&Tabs")
-        for i, label in enumerate(("Generate", "References", "Tagger", "Learning", "LoRA", "Manga"), 1):
+        for i, label in enumerate(("Generate", "References", "Tagger", "Learning", "LoRA", "Manga", "Review"), 1):
             action = tabs.addAction(label)
             action.setShortcut(QKeySequence(f"Ctrl+{i}"))
             action.triggered.connect(
@@ -290,7 +290,7 @@ class Window(QMainWindow):
                 "window.desktopProof=true;document.getElementById('mgPrint').textContent='Save proof PDF'"
             )
         self.statusBar().showMessage(
-            "Studio ready   •   Ctrl+1–6 switch tabs   •   Ctrl+Tab next tab   •   Ctrl+N new workspace"
+            "Studio ready   •   Ctrl+1–7 switch tabs   •   Ctrl+Tab next tab   •   Ctrl+N new workspace"
             if ok
             else "Studio could not load"
         )

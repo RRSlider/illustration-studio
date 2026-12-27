@@ -77,7 +77,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 #learnGraph i{background:currentColor;height:8px;border-radius:4px}
 #learnGraph b{text-align:right}
 /* One tab strip above the live workspace. Hidden panels stay mounted. */
-#workspaceTabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:5px 0 0;background:var(--bg);border-bottom:1px solid var(--line)}
+#workspaceTabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(var(--tabs,7),minmax(0,1fr));gap:4px;padding:5px 0 0;background:var(--bg);border-bottom:1px solid var(--line)}
 #workspaceTabs button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:transparent;border:1px solid transparent;border-bottom:none;border-radius:11px 11px 0 0;color:var(--sub);font-size:15px;font-weight:600}
 #workspaceTabs svg{width:18px;height:18px;flex:none}
 #workspaceTabs button:hover{background:var(--field);color:var(--text)}
@@ -140,6 +140,24 @@ body[data-space=references] #refPane{grid-column:2}
 #qualityOutput td,#qualityOutput th{padding:9px 7px;text-align:right;border-bottom:1px solid var(--line)}
 #qualityOutput td:first-child,#qualityOutput th:first-child{text-align:left;min-width:135px}
 #qualityOutput h3{color:var(--accent)}#qualityProgress{width:100%}
+#workspaceTabs [hidden]{display:none}
+.density,.density select{margin:0;width:auto}
+.studioGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px;margin:12px 0}
+.studioGrid article,.softCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;overflow-wrap:anywhere}
+.studioGrid strong{display:block;color:var(--tabInk);margin-bottom:6px}
+.studioGrid p{margin:6px 0 12px}
+#spaceReview img{max-height:28vh;object-fit:contain}
+body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk:not([open])>p{display:none}
+@media(max-width:990px){#workspaceTabs svg{display:none}#workspaceTabs button{font-size:13px;padding-inline:2px}}
+@media(max-width:740px){#workspaceTabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-height:680px),(max-width:900px){
+ header{margin:0 0 3px;padding:0;gap:5px}header .brand svg{display:none}header h1{font-size:16px}
+ #workspaceTabs{padding-top:0}#workspaceTabs button{height:36px}
+ #workspaceTabs+.bar{padding:4px 8px;margin-bottom:4px;top:37px}
+ #projectStrip,#helpDesk{margin:3px 0;padding:0}
+ #spaceGenerate section{padding:12px}
+}
+@media(max-width:560px){#workspaceTabs{display:flex;overflow:auto}#workspaceTabs button{flex:0 0 auto;padding:0 10px}}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -151,7 +169,7 @@ body[data-space=references] #refPane{grid-column:2}
 </dialog>
 <header><div class="brand"><svg aria-hidden="true" width="42" height="42" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="a" x2=".8" y2="1"><stop stop-color="#27505a"/><stop offset="1" stop-color="#111924"/></linearGradient></defs><rect width="128" height="128" rx="29" fill="url(#a)"/><path d="M19 105 32 56l39-21 22 22-21 39-53 9" fill="#a3ebcd"/><path d="m19 105 33-34" stroke="#19303a" stroke-width="6"/><circle cx="54" cy="70" r="9" fill="#19303a"/><path d="m77 29 11-11q6-6 12 0l11 11q6 6 0 12l-11 11z" fill="#fbd394"/><path d="M34 12q2 19 19 20-17 1-19 19-2-18-19-19 17-1 19-20" fill="#fff"/></svg>
 <h1>Illustration Studio Dev</h1></div>
-<div class="row"><button hidden id="openLibrary">Projects</button><button id="optOpen">Optimize</button><button id="openCards">Swipe review</button><details id="tools"><summary>Tools</summary><div class="row">
+<div class="row"><button hidden id="openLibrary">Projects</button><label class="density"><select id="density" aria-label="Workspace detail"><option>Simple</option><option selected>Advanced</option><option>Expert</option></select></label><details id="tools"><summary>Tools</summary><div class="row">
 <div class="jumpLinks"><small>Workspace</small>
 <button data-jump="sources">Gallery links</button>
 <button data-jump="remix">Two-image prompt</button>
@@ -159,7 +177,7 @@ body[data-space=references] #refPane{grid-column:2}
 <button data-jump="learningPanel">Learning Dashboard</button>
 <button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
 <button data-jump="qualityLab">LoRA Quality Lab</button><button data-jump="gpuGuide">GPU training guide</button>
-</div><small>Display</small><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
+</div><small>Display</small><label><input id="hideManga" type="checkbox"> Hide Manga tab</label><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
 <nav id="workspaceTabs" role="tablist" aria-label="Studio workspace">
 <button role="tab" id="generateTab" data-space="generate" aria-controls="spaceGenerate" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z M19 2v4m-2-2h4"/></svg>Generate</button>
 <button role="tab" id="refOpen" data-space="references" aria-controls="spaceReferences" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 8h.5"/></svg>References</button>
@@ -167,6 +185,7 @@ body[data-space=references] #refPane{grid-column:2}
 <button role="tab" id="learningTab" data-space="learning" aria-controls="spaceLearning" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 4v16h17 M8 15l4-5 3 2 6-8"/></svg>Learning</button>
 <button role="tab" id="loraTab" data-space="lora" aria-controls="spaceLora" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h4m4 0h10M11 5h4v4h-4zM7 15h4v4H7z"/></svg>LoRA</button>
 <button role="tab" id="mangaSwitch" data-space="manga" aria-controls="mangaDesk" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 3h16v18H4z M4 11h16 M13 3v8 M10 11v10"/></svg>Manga</button>
+<button role="tab" id="reviewTab" data-space="review" aria-controls="spaceReview" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12l5 5L20 6"/></svg>Review</button>
 </nav>
 <div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
 <aside id="tourPanel" hidden aria-label="Quick tour">
@@ -177,7 +196,7 @@ body[data-space=references] #refPane{grid-column:2}
 <div id="error" role="alert"></div></div>
 <div id="projectStrip" hidden><button id="projectBadge"></button><small id="saveInfo" role="status"></small><button id="quickSave">Save now</button></div>
 <details id="helpDesk"><summary>Start here · What would you like to do?</summary>
-<p>The tabs share one project. A dot means work is running. Switching tabs keeps it going. In the desktop app, Ctrl+Tab cycles through tabs and Ctrl+1 to Ctrl+6 selects one directly.</p>
+<p>The tabs share one project. A dot means work is running. Switching tabs keeps it going. In the desktop app, Ctrl+Tab cycles through tabs and Ctrl+1 to Ctrl+7 selects one directly.</p>
 <p>Pick a walkthrough. Each step highlights a control. Show me returns to it. Close the tour with Escape.</p>
 <div class="row" id="goTours"></div>
 <h3>What does Studio remember?</h3>
@@ -262,16 +281,22 @@ body[data-space=references] #refPane{grid-column:2}
 </div>
 <dialog id="mgSpread" aria-label="Spread preview"><div class="row"><button id="mgSpreadPrev">Previous</button><b id="mgSpreadLabel"></b><button id="mgSpreadNext">Next</button><button id="mgPrint">Print chapter</button><button id="mgClose">Close</button></div><div id="mgProofPages"></div></dialog>
 </div><div id="mgPrintPages"></div>
+<section id="spaceReview" role="tabpanel" aria-labelledby="reviewTab" hidden>
+<h2>Review and improve</h2><p id="reviewSummary"></p>
+<div class="studioGrid">
+<article><strong>Compare</strong><p>Inspect the same face or eye region across results.</p><button id="reviewCompare">Compare faces</button></article>
+<article><strong>Choose favorites</strong><p>Swipe right to keep or left to pass. Add a reason to guide future experiments.</p><button id="openCards">Swipe review</button></article>
+<article><strong>Refine prompts</strong><p>Compare changes with matching seeds while keeping the model fixed.</p><button id="optOpen">Generation optimizer</button></article>
+<article><strong>Evaluate weights</strong><p>Compare LoRA checkpoints against artwork held out from training.</p><button data-jump="qualityLab">Open Quality Lab</button></article>
+</div><div id="reviewThumbs" class="studioGrid"></div></section>
 <main id="spaceGenerate" role="tabpanel" aria-labelledby="generateTab"><div>
 <section><h2>Design the shot</h2>
+<label>Subject, outfit and setting<textarea id="scene" rows="4"></textarea></label>
 <label>Checkpoint<select id="model"></select></label>
-<div class="row"><button id="refresh">Refresh models</button><button id="reset">Reset settings</button><button id="undo">Undo settings</button></div>
-<p id="connection">Start ComfyUI on this computer, then refresh.</p>
 <div class="grid"><label>Prompt mode<select id="promptMode"><option>Free text</option><option>Danbooru tags</option></select></label><label style="align-self:center"><input type="checkbox" id="suggestLight"> Suggest lighting</label></div>
 <div id="tagOptions" hidden><div class="row"><label>Insert tags with<select id="tagFormat"><option>Underscores</option><option>Spaces</option></select></label><label>Suggestions<select id="tagScope"><option value="all">All tags</option><option value="0">General</option><option value="4">Characters</option><option value="3">Series &amp; franchises</option></select></label><button id="normalizeTags">Format known tags</button></div>
 <small>81,191 offline tags · Search either name. A character tag guides the model. Likeness depends on the checkpoint and LoRA. Type two letters after a comma or on a new line. Use ↑ ↓ and Enter, Tab for the first match, or Esc to dismiss. Formatting affects all prompt fields and preserves custom phrases.</small></div>
 <div hidden id="tagMenu" role="listbox" aria-label="Danbooru suggestions"></div>
-<label>Subject, outfit and setting<textarea id="scene" rows="4"></textarea></label>
 <div class="grid"><label>Framing<select id="frame"><option>Head and shoulders</option><option>Waist up</option><option>Full body</option><option>Wide scene</option><option>Character-led landscape</option><option>Custom</option></select></label>
 <label>Lighting<select id="light"><option>Neutral daylight</option><option>Golden hour</option><option>Cool moonlight</option><option>Soft studio</option><option>Window light</option><option>Custom</option></select></label></div>
 <label>Framing prompt<textarea id="framing" rows="2"></textarea></label>
@@ -290,6 +315,8 @@ body[data-space=references] #refPane{grid-column:2}
 <label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
 <div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
 <section><h2>Canvas</h2>
+<div class="row"><button id="refresh">Refresh models</button><button id="reset">Reset settings</button><button id="undo">Undo settings</button></div>
+<p id="connection">Start ComfyUI on this computer, then refresh.</p>
 <details id="performancePanel"><summary>Hardware &amp; performance · <span id="profileBadge">Checking…</span></summary>
 <p id="machine" role="status"></p><p id="speedTest"></p>
 <p id="proven"></p><button id="useProven" hidden>Use tested size and steps</button>
@@ -314,8 +341,8 @@ body[data-space=references] #refPane{grid-column:2}
 <div class="grid"><label>Sampler<select id="sampler"></select></label><label>Scheduler<select id="scheduler"></select></label></div>
 <div class="row"><button id="dice">Randomize seed</button><button id="again">Use last seed</button></div>
 </details><button id="jumpMixer">LoRA mixer and VAE →</button></section>
-<section><h2>Plan the run</h2>
-<label>Experiment<select id="mode"><option>Single image</option><option>Style study</option><option>Seed series</option><option>CFG sweep</option><option>Step sweep</option><option value="LoRA sweep">Style LoRA sweep</option><option>Character LoRA sweep</option><option>Compare LoRA mix</option></select></label>
+<section id="planSection"><h2>Plan the run</h2>
+<label>Experiment<select id="mode"><option>Single image</option><option value="Style study">Prompt comparison</option><option>Seed series</option><option>CFG sweep</option><option>Step sweep</option><option value="LoRA sweep">Style LoRA sweep</option><option>Character LoRA sweep</option><option>Compare LoRA mix</option></select></label>
 <div id="variants"><label>One prompt addition per line<textarea rows="7" id="styles"></textarea></label>
 <label><input type="checkbox" id="combined"> Add a final image combining all lines</label>
 <label><input type="checkbox" id="baseline"> Include an unchanged baseline first</label></div>
@@ -348,7 +375,7 @@ body[data-space=references] #refPane{grid-column:2}
 <div class="row"><button id="saveRefs">Save reference measurements</button><button id="loadRefs">Open measurements</button><input style="display:none" type="file" id="refFile" accept=".json"></div>
 <small>Measurement files include no source images or filenames. Imported statistics support scoring only. Add originals again for visual review. Avoid loading the same set twice.</small></details></div></details>
 <div id="spaceReferences" role="tabpanel" aria-labelledby="refOpen" hidden>
-<section><h2>Reference library</h2>
+<section><h2>Reference library</h2><div class="row"><button data-jump="ehFinder">Search galleries</button><button data-jump="watchPanel">Watchlist</button><button data-jump="pageMatches">Page matches</button></div>
 <div class="row"><label style="flex:1">Active style project<input id="projectTitle" maxlength="80" value="My style" autocomplete="off"></label><button id="freshProject">New project ↗</button></div>
 <div class="row"><button id="saveStyle">Save style project</button><button id="loadStyle">Open style project</button><input id="styleFile" type="file" accept=".zip" hidden style="display:none"></div>
 <small id="styleState" role="status"></small>
@@ -731,7 +758,7 @@ body[data-space=references] #refPane{grid-column:2}
 <datalist id="savedSearches"></datalist><div class="row"><button id="bookmarkSearch" disabled>Save search</button><button id="backPage">← Previous</button><small id="thumbStatus" role="status"></small><button id="nextPage">Next →</button></div>
 <div id="tiles"></div></dialog>
 <dialog id="lab" aria-label="Overnight optimization">
-<div class="row"><h2>Overnight optimization</h2><button id="exitLab">Close</button></div>
+<div class="row"><h2>Generation optimizer</h2><button id="exitLab">Close</button></div>
 <p>Each batch compares your leader against one change on two matching seeds. Choose how Studio proposes changes below. The model stays fixed. Closing this panel keeps the run going.</p>
 <div class="grid"><label>Saved experiment<select id="past"></select></label><label>Start from<select id="origin"><option value="new">Current editor · new experiment</option><option value="resume">Resume saved experiment</option></select></label></div>
 <div id="freshLab">
@@ -881,6 +908,7 @@ function checkMix(p){
 bind('compareMix',()=>{
  const p=base();checkMix(p)
  if(!p.lora||!p.characterLora)throw Error('Choose both a style and a character LoRA first.')
+ if($('extraRun'))$('extraRun').open=true
  $('mode').value='Compare LoRA mix';update();switchWorkspace('generate');$('run').focus()
 })
 let artistData=null, artistRequest=0
@@ -3923,6 +3951,33 @@ bind('mgPrint',()=>mgPagesForOutput(true));bind('mgExport',()=>mgPagesForOutput(
 // Tab navigation only changes visibility. Jobs, dialogs and project state live in this document.
 const spaceTabs=[...$('workspaceTabs').querySelectorAll('[role=tab]')]
 const spaceScroll=new Map()
+function displayMode(){
+ const mode=val('density')
+ document.body.dataset.detail=mode
+ if(!$('extraRun')){const wrap=document.createElement('details')
+  wrap.id='extraRun';wrap.innerHTML='<summary>Experiment and batch settings</summary>'
+  $('planSection').before(wrap);wrap.append($('planSection'))
+ }
+ $('extraRun').open=mode!=='Simple'||$('mode').selectedIndex!==0
+ for(const id of ['performancePanel','sampling','libraryTools','draftExtras'])$(id).open=mode==='Expert'
+ if(mode==='Simple')for(const id of ['adaptiveTraining','mixer','qualityLab','tagReview','sources'])$(id).open=false
+ if($('hideManga').checked&&currentSpace==='manga')switchWorkspace('generate')
+ $('mangaSwitch').hidden=$('hideManga').checked
+ $('workspaceTabs').style.setProperty('--tabs',$('hideManga').checked?6:7)
+}
+$('density').onchange=displayMode
+$('hideManga').onchange=displayMode
+$('reviewCompare').onclick=()=>$('openCompare').click()
+function reviewResults(){
+ const items=[...results.values()]
+ $('reviewSummary').textContent=items.length?items.length+' results in this project. Select a recent image to inspect it.':'Generate or import images to start your review.'
+ $('reviewThumbs').replaceChildren(...items.slice(-8).reverse().map(r=>{
+  const button=document.createElement('button'),im=new Image()
+  im.src=r.url;im.alt=r.file;button.append(im)
+  button.onclick=()=>{$('big').src=r.url;$('viewer').showModal()}
+  return button
+ }))
+}
 let currentSpace='generate',mangaReady=false,learningVisited=false,inheritedStyle=null
 let batchWorking=false,pageWorking=false
 function switchWorkspace(key,{focus=false,restore=false}={}){
@@ -3932,6 +3987,8 @@ function switchWorkspace(key,{focus=false,restore=false}={}){
  if(key!==currentSpace||restore){
   if(!restore)spaceScroll.set(currentSpace,window.scrollY)
   else {spaceScroll.clear();mangaReady=false;inheritedStyle=null}
+  if(key==='manga'&&tab.hidden){$('hideManga').checked=false;tab.hidden=false;$('workspaceTabs').style.setProperty('--tabs',7)}
+  if(key==='review')reviewResults()
   currentSpace=key
   document.body.dataset.space=key
   document.body.classList.toggle('manga',key==='manga')
@@ -3960,7 +4017,7 @@ function switchWorkspace(key,{focus=false,restore=false}={}){
   const top=spaceScroll.get(key)||0
   if(window.scrollY!==top)window.scrollTo(0,top)
  }
- if(focus)tab.focus({preventScroll:true})
+ if(focus){tab.focus({preventScroll:true});if($('workspaceTabs').scrollWidth>$('workspaceTabs').clientWidth)$('workspaceTabs').scrollLeft=tab.offsetLeft-24}
 }
 function showControl(node){
  const panel=node.closest('[role=tabpanel]')
@@ -3975,6 +4032,7 @@ function tabActivity(){
   tagger:pageWorking?'Matching pages':scanning&&$('pausePrep').disabled?'Analyzing images':'',
   learning:batchWorking?'Batch running':postBusy?'Checking a post':preparingCharacter?'Importing dataset':'',
   lora:qualityBusy||qualityStudy?.state==='rendering'?'Comparing checkpoints':healthBusy?'Checking dataset':scanning&&!$('pausePrep').disabled?'Preparing captions':'',
+  review:active&&opt.running?'Optimizing':'',
   manga:active&&mgJobs.size?'Rendering panels':''
  }
  for(const tab of spaceTabs){
@@ -3989,14 +4047,14 @@ function tabActivity(){
 spaceTabs.forEach((tab,i)=>{
  tab.onclick=()=>switchWorkspace(tab.dataset.space,{focus:true})
  tab.onkeydown=e=>{
-  const n=spaceTabs.length
+  const visible=spaceTabs.filter(t=>!t.hidden),n=visible.length,i=visible.indexOf(tab)
   const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key]
-  if(next!==undefined){e.preventDefault();spaceTabs[next].click()}
+  if(next!==undefined){e.preventDefault();visible[next].click()}
  }
 })
 function stepWorkspace(delta){
- const i=spaceTabs.findIndex(t=>t.dataset.space===currentSpace)
- spaceTabs[(i+spaceTabs.length+delta)%spaceTabs.length].click()
+ const available=spaceTabs.filter(t=>!t.hidden),i=available.findIndex(t=>t.dataset.space===currentSpace)
+ available[(i+available.length+delta)%available.length].click()
 }
 document.body.dataset.space=currentSpace
 if(window.matchMedia?.('(max-width:900px)').matches)$('refPane').open=false
@@ -4908,7 +4966,7 @@ const tours=[
  [
  ['model','Connect ComfyUI','Start ComfyUI, refresh models and pick a checkpoint. The tagger works separately.'],
  ['seed','Control the comparison','Keep the checkpoint, seed, size and sampling fixed. Change one detail at a time.'],
- ['mode','Plan a style study','Choose Style study, enter one prompt addition per line and include a baseline. Review batch shows the planned jobs before you start.'],
+ ['mode','Plan a style study','Choose Prompt comparison, enter one prompt addition per line and include a baseline. Review batch shows the planned jobs before you start.'],
  ['region','Compare matching regions','Add references, select a result and draw similar boxes on both images. Use the same scale for the eyes.'],
  ['facesFirst','Review both eyes','Emphasize faces gives extra weight to face and eye measurements. Check visible pupils, catchlights and lash shape yourself before choosing.']
  ]
