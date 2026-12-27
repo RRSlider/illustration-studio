@@ -285,3 +285,29 @@ class Lab(unittest.TestCase):
         drop = dict(confidence={"solo": .1, "purple_eyes": .95})
         self.assertGreater(o.preservation_cost(s, s["items"][0], drop), 0)
         self.assertEqual(o.preservation_cost(s, drop, s["items"][0]), 0)
+
+    def test_project_memory_is_scoped_and_survives_older_experiments(self):
+        s = self.s
+        s.update(project="mine", projectMemory=True, message="Complete")
+        with o.database() as db:
+            o.save(db, s)
+            def make(code, owner, shared):
+                source = dict(s, id=code, project=owner, projectMemory=shared, lines=["blush"])
+                source["items"] = [dict(file=code, project=owner, recipe=dict(tags=[0]),
+                                        features=measured(.4), frame=50, points=50, eyes=[50], face=50)]
+                source["items"] += [dict(file=str(i), project=owner) for i in range(40)]
+                o.save(db, source)
+            make("old", "mine", True)
+            make("private", "mine", False)
+            make("elsewhere", "other", True)
+            make("another", "mine", True)
+            liked = {k:["Eyes"] for k in ("old", "private", "elsewhere")}
+            focus, keep, count = o.review_memory(db, s, {"another":["Face"]}, liked, True)
+            self.assertEqual((focus, keep, count), ({"Face":1}, {"Eyes":["old"]}, 2))
+            self.assertEqual(s["anchors"]["old"]["recipe"]["tags"], [1])
+            s["preserve"] = keep
+            self.assertGreater(o.preservation_cost(s, dict(features=measured(.4)),
+                                                   dict(features=measured(.8))), 0)
+            self.assertEqual(o.review_memory(db, s, {}, {}), ({}, {}, 0))
+            s["projectMemory"] = False
+            self.assertEqual(o.review_memory(db, s, {}, liked), ({}, {}, 0))

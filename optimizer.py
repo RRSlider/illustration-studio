@@ -85,6 +85,40 @@ def keep_examples(s, saved):
     return examples
 
 
+def review_memory(db, s, passes, keeps, freeze=False):
+    """Resolve explicit feedback by immutable desktop project id, never title."""
+    owner = s.get("project")
+    if not owner or not s.get("projectMemory"):
+        return feedback(s, passes), keep_examples(s, keeps), 0
+    if not s["influence"] or not (passes or keeps):
+        return {}, {}, 0
+
+    focus, examples, seen = {}, {}, set()
+    for code, data in db.execute("SELECT id,data FROM studies"):
+        source = s if code == s["id"] else json.loads(data)
+        if source.get("projectMemory") is False or source.get("project") not in (None, owner):
+            continue
+        for row in source["items"]:
+            name = row["file"]
+            if row.get("project") != owner or name in seen:
+                continue
+            if name not in passes and name not in keeps:
+                continue
+            seen.add(name)
+            for reason in passes.get(name, []):
+                focus[reason] = min(3, focus.get(reason, 0) + 1)
+            for reason in keeps.get(name, []):
+                examples.setdefault(reason, []).append(name)
+            if freeze and name in keeps:
+                # Recipe indices belong to the source. Only match identical accents.
+                anchor = {k: row[k] for k in ("face", "frame", "eyes", "points", "reference",
+                          "confidence", "faceBox", "features") if k in row}
+                lines = [source["lines"][i] for i in row["recipe"]["tags"]]
+                anchor["recipe"] = dict(tags=[i for i, line in enumerate(s["lines"]) if line in lines])
+                s.setdefault("anchors", {})[name] = anchor
+    return focus, examples, len(seen)
+
+
 def likeness(s, reason, target, row):
     # Compare only the requested property of a kept result.
     def similar(a, b):
@@ -142,10 +176,15 @@ def preservation_cost(s, leader, candidate):
     # A tie costs nothing. Never reward moving further from a liked example.
     losses = []
     for reason, indices in s.get("preserve", {}).items():
+        differences = []
         for i in indices:
-            example = s["items"][i]
-            losses.append(max(0, likeness(s, reason, example, leader)
-                              - likeness(s, reason, example, candidate)))
+            example = s["anchors"][i] if isinstance(i, str) else s["items"][i]
+            differences.append(likeness(s, reason, example, leader)
+                               - likeness(s, reason, example, candidate))
+        if isinstance(indices[0], str):
+            losses.append(max(0, mean(differences)))
+        else:
+            losses.extend(max(0, v) for v in differences)
     return min(1, sum(losses)) * s["influence"]
 
 
@@ -561,9 +600,8 @@ def run(st, s, batches, hours, lease=None):
                             ratings = votes(db)
                             saved = reasons(db)
                             liked = reasons(db, keep=True)
-                        revise(s, ratings)
-                        s["focus"] = feedback(s, saved)
-                        s["preserve"] = keep_examples(s, liked)
+                            revise(s, ratings)
+                            s["focus"], s["preserve"], _ = review_memory(db, s, saved, liked, True)
                         if not adaptive:
                             s["next"] = choice(s, ratings)
                     if adaptive and i == 2:
@@ -674,10 +712,14 @@ def action(st, d):
                 s["leaderPrompt"] = render_prompt(s, s["best"])
             saved = reasons(db)
             liked = reasons(db, keep=True)
+            focus, preserve, count = review_memory(db, s, saved, liked) if s else ({}, {}, 0)
+            if s:
+                s.pop("anchors", None)
             return dict(
                 reasons={**saved, **liked},
-                nextPreserve=list(keep_examples(s, liked)) if s else [],
-                nextFocus=feedback(s, saved) if s else {},
+                nextPreserve=list(preserve),
+                nextFocus=focus,
+                memoryCount=count,
                 names=names,
                 study=s,
                 votes=votes(db),
@@ -730,6 +772,8 @@ def action(st, d):
     with database() as db:
         if a == "optResume":
             s = load(db, key)
+            if s.get("project") and s["project"] != d.get("project"):
+                raise ValueError("Open the original project to resume this experiment.")
         else:
             lines = list(
                 dict.fromkeys(x.strip() for x in d["lines"].splitlines() if x.strip())
@@ -760,6 +804,8 @@ def action(st, d):
             s = dict(
                 id=secrets.token_hex(10),
                 name=d["name"].strip()[:80] or "Study",
+                project=d.get("project"),
+                projectMemory=bool(d.get("project") and d.get("projectMemory")),
                 base=d["base"],
                 editorPrompt=d.get("editorPrompt"),
                 profile=ref,
