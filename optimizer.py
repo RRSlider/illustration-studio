@@ -95,6 +95,132 @@ def grade(ref, r, weights):
     )
 
 
+def canonical(text):
+    return "_".join(text.lower().split())
+
+
+def prompt_tags(text):
+    # Only plain comma-separated general tags. Leave nested syntax alone.
+    import re
+
+    depth = 0
+    for i, part in enumerate(text.split(",")):
+        if not depth and re.fullmatch(r"[\w -]+", part):
+            yield i, canonical(part)
+        depth = max(0, depth + sum(part.count(c) for c in "([{")
+                    - sum(part.count(c) for c in ")]}"))
+
+
+def adaptive_settings(settings, p):
+    import csv, tagger, postcheck
+
+    if not all((tagger.root / n).is_file() for n in tagger.files):
+        raise ValueError("Run Setup Tagger before using adaptive prompts.")
+    with (tagger.root / "selected_tags.csv").open(encoding="utf-8") as f:
+        vocab = {r["name"] for r in csv.DictReader(f) if r["category"] == "0"}
+
+    def tags(field):
+        return {canonical(x) for x in settings[field].split(",") if x.strip()}
+
+    priority, locked, unwanted = map(tags, ("priority", "locked", "unwanted"))
+    for k in ("styleTrigger", "characterTrigger"):
+        locked.update(canonical(x) for x in p.get(k, "").split(",") if x.strip())
+    wanted, avoid = [
+        {t for _, t in prompt_tags(p[k]) if t in vocab}
+        for k in ("positive", "negative")
+    ]
+    missing = (priority - wanted) | (unwanted - vocab)
+    if missing:
+        raise ValueError("Use supported general tags and include priorities in the positive prompt. Check "
+                         + ", ".join(sorted(missing)[:8]))
+    avoid |= unwanted
+    if wanted & avoid:
+        raise ValueError("Both wanted and unwanted: " + ", ".join(sorted(wanted & avoid)))
+    targets = wanted | avoid
+    if not targets - locked or len(targets) > 120:
+        raise ValueError("Use up to 120 general tags with at least one unlocked plain tag.")
+    strength, patience, mix = (settings[k] for k in ("strength", "patience", "mix"))
+    if (strength not in (5, 10, 15) or type(patience) is not int or not 0 <= patience <= 12
+            or type(mix) is not int or not 1 <= mix <= 99):
+        raise ValueError("Check adjustment strength, early stopping and tag weight.")
+    # Freeze learned corrections for comparable trials. Never record predictions as lessons.
+    with postcheck.database() as db:
+        offsets = postcheck.offsets(db)
+        for t, in db.execute("SELECT tag FROM paused_tags"):
+            offsets.pop(t, None)
+    return dict(wanted=sorted(wanted), avoid=sorted(avoid), locked=sorted(locked),
+                priority=sorted(priority), strength=strength, patience=patience, mix=mix,
+                offsets={t: offsets[t] for t in targets if t in offsets})
+
+
+def render_prompt(s, recipe):
+    edits = recipe.get("edits", {})
+    result = {}
+    for field, group in (("positive", "wanted"), ("negative", "avoid")):
+        original = s["base"][field]
+        parts = original.split(",")
+        remaining = set(s["adaptive"][group]) & edits.keys()
+        for i, tag in prompt_tags(original):
+            if tag in remaining:
+                parts[i] = parts[i].replace(parts[i].strip(), f"({parts[i].strip()}:{edits[tag]/100:.2f})")
+                remaining.remove(tag)
+        text = ",".join(parts)
+        for tag in sorted(remaining):
+            text += (", " if text.strip() else "") + f"({tag}:{edits[tag]/100:.2f})"
+        if len(text) > 8000:
+            raise ValueError("Adjusted prompt exceeds 8000 characters.")
+        result[field] = text
+    return result
+
+
+def tag_weight(a, tag):
+    return 3 if tag in a["priority"] else 1
+
+
+def evaluate(a, result, raw):
+    import postcheck
+
+    scores = {t: postcheck.shift(raw.get(t, 0), a["offsets"].get(t, 0))
+              for t in a["wanted"] + a["avoid"]}
+    total = sum(tag_weight(a, t) for t in scores)
+    match = sum(tag_weight(a, t) * (v if t in a["wanted"] else 1 - v)
+                for t, v in scores.items())
+    ref = result["points"]
+    agreement = round(100 * match / total, 2)
+    result.update(confidence=scores, reference=ref, agreement=agreement,
+                  points=round(ref + (agreement - ref) * a["mix"] / 100, 2))
+
+
+def propose(s):
+    a = s["adaptive"]
+    edits = s["best"].get("edits", {})
+    candidates = []
+    for t in a["wanted"] + a["avoid"]:
+        if t in a["locked"] or edits.get(t, 100) >= 150:
+            continue
+        values = [r["confidence"][t] for r in s["pending"]]
+        # Both seeds must show the problem before changing either prompt.
+        negative = t in a["avoid"]
+        if (negative and min(values) < .35) or (not negative and max(values) >= .35):
+            continue
+        delta = a["strength"]
+        new = dict(edits)
+        new[t] = min(150, edits.get(t, 100) + delta)
+        recipe = dict(s["best"], edits=new)
+        attempts = sum(entry["candidate"] == recipe for entry in s["log"])
+        severity = mean(values) if negative else 1 - mean(values)
+        candidates.append((attempts, -tag_weight(a, t) * severity, t, recipe))
+    if candidates:
+        return min(candidates)[-1]
+
+
+def plateau(s):
+    n = s["adaptive"]["patience"]
+    return n and len(s["log"]) >= n and all(
+        r["decision"] != "Promoted candidate" for r in s["log"][-n:]
+    )
+
+
 def plan(s, recipe, seed):
     p = dict(s["base"], seed=seed)
     extras = [s["lines"][i] for i in recipe["tags"]]
@@ -106,6 +232,8 @@ def plan(s, recipe, seed):
         + " · "
         + ("Candidate" if recipe != s["best"] else "Leader"),
     )
+    if s.get("adaptive"):
+        p.update(render_prompt(s, recipe))
     return p
 
 
@@ -163,9 +291,14 @@ def decide(s, ratings):
     ):
         s["best"] = s["next"]
         reason = "Promoted candidate"
-    s["log"].append(
-        dict(candidate=s["next"], leaderScore=aa, candidateScore=bb, decision=reason)
-    )
+    entry = dict(candidate=s["next"], leaderScore=aa, candidateScore=bb, decision=reason)
+    if s.get("adaptive"):
+        edits = s["next"]["edits"]
+        before = a[0]["recipe"].get("edits", {})
+        tag = next(t for t in edits if edits[t] != before.get(t))
+        entry.update(tag=tag, negative=tag in s["adaptive"]["avoid"],
+                     old=before.get(tag), weight=edits[tag], start=len(s["items"]) - 4)
+    s["log"].append(entry)
     s["round"] += 1
     s["pending"] = []
     s["next"] = None
@@ -222,6 +355,11 @@ def awake():
     finally:
         if proc:
             proc.stdin.close()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=2)
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
 
@@ -266,14 +404,26 @@ def run(st, s, batches, hours, lease=None):
                     message = "Stopped" if st.state["stop"] else "Time limit reached"
                     break
                 guard()
-                if s["next"] is None:
-                    with database() as db:
-                        ratings = votes(db)
-                        revise(s, ratings)
-                        s["next"] = choice(s, ratings)
+                adaptive = s.get("adaptive")
                 i = len(s["pending"])
-                seed = (s["base"]["seed"] + 2 * s["round"] + i // 2) % (2**53)
-                recipe = s["next"] if i % 2 else s["best"]
+                if s["next"] is None:
+                    if not i:
+                        with database() as db:
+                            ratings = votes(db)
+                        revise(s, ratings)
+                        if not adaptive:
+                            s["next"] = choice(s, ratings)
+                    if adaptive and i == 2:
+                        s["next"] = propose(s)
+                        if not s["next"]:
+                            message = "No repeated, adjustable tag misses on both seeds"
+                            s["pending"] = []
+                            s["skip"] = s.get("skip", 0) + 2
+                            break
+                pair = i % 2 if adaptive else i // 2
+                seed = (s["base"]["seed"] + s.get("skip", 0) + 2 * s["round"] + pair) % (2**53)
+                challenger = i >= 2 if adaptive else i % 2
+                recipe = s["next"] if challenger else s["best"]
                 p = plan(s, recipe, seed)
                 p["label"] += f" · {i+1}/4"
                 with st.lock:
@@ -304,12 +454,28 @@ def run(st, s, batches, hours, lease=None):
                     binary=True,
                 )
                 result = grade(s["profile"], detector.measure(data), s["weights"])
+                if adaptive:
+                    import tagger
+
+                    with st.lock:
+                        st.state["msg"] = "Checking generated tags"
+                    with st.inference:
+                        prediction = tagger.analyze_bytes(data, file=True)
+                    evaluate(adaptive, result, prediction["raw"])
                 r = dict(**item, **result, recipe=recipe)
                 s["items"].append(r)
                 s["pending"].append(r)
                 with database() as db:
                     if len(s["pending"]) == 4:
+                        if adaptive:
+                            # Reuse the two baselines, then archive in matched seed order.
+                            rows = s["pending"]
+                            rows[1], rows[2] = rows[2], rows[1]
+                            s["items"][-4:] = rows
                         decide(s, votes(db))
+                        if adaptive and plateau(s):
+                            message = "Early stop · no gains for %d batches" % adaptive["patience"]
+                            break
                     save(db, s)
     except Exception as exc:
         message = "Stopped · " + str(exc)
@@ -333,6 +499,9 @@ def action(st, d):
     global running
     a = d["action"]
     key = d.get("key")
+    if a == "optPreview":
+        settings = adaptive_settings(d["adaptive"], d["base"])
+        return {k: settings[k] for k in ("wanted", "avoid", "locked", "priority")}
     if a == "optMeasure":
         if st.state["busy"]:
             raise ValueError("Wait for the active render.")
@@ -346,6 +515,8 @@ def action(st, d):
             s = load(db, key or (names[0][0] if names else None)) if names else None
             if s and s["message"] == "Running" and running != s["id"]:
                 s["message"] = "Interrupted · resume when ready"
+            if s and s.get("adaptive"):
+                s["leaderPrompt"] = render_prompt(s, s["best"])
             return dict(
                 names=names,
                 study=s,
@@ -384,6 +555,8 @@ def action(st, d):
             lines = list(
                 dict.fromkeys(x.strip() for x in d["lines"].splitlines() if x.strip())
             )
+            if d.get("adaptive"):
+                lines = []
             if len(lines) > 32 or any(len(x) > 350 for x in lines):
                 raise ValueError("Use up to 32 variations of 350 characters each.")
             weights = d["weights"]
@@ -409,6 +582,7 @@ def action(st, d):
                 id=secrets.token_hex(10),
                 name=d["name"].strip()[:80] or "Study",
                 base=d["base"],
+                editorPrompt=d.get("editorPrompt"),
                 profile=ref,
                 lines=lines,
                 weights=weights,
@@ -422,7 +596,11 @@ def action(st, d):
                 log=[],
                 items=[],
             )
-            choice(s)
+            if d.get("adaptive"):
+                s["adaptive"] = adaptive_settings(d["adaptive"], s["base"])
+                s["step"] = 0
+            else:
+                choice(s)
     queue = st.api("queue")
     if queue["queue_running"] or queue["queue_pending"]:
         raise ValueError("ComfyUI is busy. Wait until its current queue finishes.")
@@ -472,6 +650,8 @@ def archived(name):
 def revise(s, ratings):
     # Only the most recent completed round may be reconsidered between batches.
     if not s["round"] or s["pending"] or s.get("next") is not None:
+        return
+    if s.get("adaptive") and s["log"][-1]["start"] != len(s["items"]) - 4:
         return
     s["pending"] = s["items"][-4:]
     s["best"] = s["pending"][0]["recipe"]

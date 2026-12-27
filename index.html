@@ -610,23 +610,36 @@ body[data-space=references] #refPane{grid-column:2}
 <div id="tiles"></div></dialog>
 <dialog id="lab" aria-label="Overnight optimization">
 <div class="row"><h2>Overnight optimization</h2><button id="exitLab">Close</button></div>
-<p>Each batch compares your leader against one change on two matching seeds. Only the candidate’s prompt accents or CFG change. The subject and model stay fixed. Closing this panel keeps the run going.</p>
+<p>Each batch compares your leader against one change on two matching seeds. Choose how Studio proposes changes below. The model stays fixed. Closing this panel keeps the run going.</p>
 <div class="grid"><label>Saved experiment<select id="past"></select></label><label>Start from<select id="origin"><option value="new">Current editor · new experiment</option><option value="resume">Resume saved experiment</option></select></label></div>
 <div id="freshLab">
 <label>Experiment name<input id="studyName" value="Face study" maxlength="80"></label>
 <label>Reference measurements<select id="targetLab"><option value="refs">Analyze up to 12 evenly spaced project images</option><option value="marked">Use marked face and eye regions</option><option value="saved">Reuse saved experiment target</option></select></label>
 <p id="refHelp"></p>
-<details><summary>Adjust what changes and how images are judged</summary>
+<label>Optimization method<select id="optMethod"><option value="classic">Prompt variations and CFG</option><option value="adaptive">Adaptive Prompt Optimization · local tagger</option></select></label>
+<div id="adaptiveBox" hidden>
+<p>Use plain comma-separated general tags. Studio checks two seeds, then tests one repeated miss on the same seeds. Existing negative tags also count. LoRA triggers and weighted phrases stay unchanged.</p>
+<label>Priority tags · already in your prompt, scored triple<input id="apPriority" placeholder="purple_eyes, smile"></label>
+<label>Locked tags · score without editing<input id="apLocked" placeholder="solo, full_body"></label>
+<label>Unwanted tags · add to negatives if detected twice<input id="apAvoid" placeholder="glasses"></label>
+<div class="grid">
+<label>Adjustment strength<select id="apStrength"><option value="5">Conservative · +0.05</option><option value="10" selected>Balanced · +0.10</option><option value="15">Aggressive · +0.15</option></select></label>
+<label>No-gain limit · 0 disables<input id="apPatience" type="number" min="0" max="12" value="3" required></label>
+<label>Tag weight %<input id="apMix" type="number" min="1" max="99" value="35" required></label></div>
+<small>The remaining weight goes to reference similarity. Defaults favor eyes (55), face (35) and frame (10). The no-gain limit counts consecutive batches without improvement. Tag confidence is an estimate. Only tags known to the local tagger can be scored. Predictions never become training labels.</small>
+</div>
+<details><summary>Scoring weights and experiment settings</summary>
+<div id="classicBox">
 <label>Try one addition per line · up to three can be combined<textarea id="choices" rows="5">fine tapered upper lashes, delicate lower lash line
 dark pupils, subtle off-center catchlights, shaded upper irises
 soft cheek gradients, fine diagonal blush hatching
 clean facial contours, subtle nose shadow
 layered hair with broken highlight bands</textarea></label>
+<label>CFG change · 0 disables<input id="cfgDelta" type="number" min="0" max="1" step=".1" value=".3"></label></div>
 <div class="grid">
 <label>Eyes weight<input id="owEye" type="number" min="0" max="100" value="55"></label>
 <label>Face weight<input id="owFace" type="number" min="0" max="100" value="35"></label>
 <label>Frame weight<input id="owFrame" type="number" min="0" max="100" value="10"></label>
-<label>CFG change · 0 disables<input id="cfgDelta" type="number" min="0" max="1" step=".1" value=".3"></label>
 <label>Minimum gain<input id="gain" type="number" min="0" max="10" step=".1" value="1"></label>
 <label>Swipe points<input id="influence" type="number" min="0" max="25" value="8"></label>
 </div></details></div>
@@ -634,7 +647,12 @@ layered hair with broken highlight bands</textarea></label>
 <p id="labBudget"></p>
 <div class="row"><button id="beginLab" class="primary">Review overnight plan</button><button id="haltLab">Stop after image</button><button id="rateLab">Swipe experiment</button></div>
 <p id="labMessage" role="status"></p>
-<div id="labHistory"><h3>Current leader</h3><p id="leader"></p><p id="trend"></p><button id="copyLeader">Load leader into editor</button><ol id="labLog"></ol></div>
+<div id="labHistory"><h3>Current leader</h3><p id="leader"></p><p id="trend"></p><button id="copyLeader">Load leader into editor</button> <button id="restoreLab">Restore original prompt</button>
+<details id="apReview" hidden><summary>Before and after · scores and prompts</summary>
+<p id="apSummary"></p><label>Compare matching seeds<select id="apPair"></select></label>
+<div id="apImages" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow-wrap:anywhere"></div>
+<p id="apScores" style="white-space:pre-line;overflow-wrap:anywhere"></p></details>
+<ol id="labLog"></ol></div>
 <details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. A pass blocks promotion. Keep adds points. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
 </dialog>
 <dialog id="cards" aria-label="Swipe review"><div class="row"><h2>Swipe review</h2><button id="exitCards">Close</button></div>
@@ -3877,7 +3895,7 @@ tours.push([
  ['projectExport','Transfer to the trainer','Save training project prepares a separate GPU job. It does not train weights on this computer.']
 ])
 $('tourTopic').add(new Option('Optimize overnight'))
-tours.push([['pickVisual','Select a target','Add several clear references or use a saved measurement profile.'],['optOpen','Choose Optimize','Keep the subject and framing fixed. Review proposed changes and set time and batch limits. Choose Review overnight plan to confirm.'],['openCards','Review the results','Swipe right to keep and left to pass. Use Optimize and Swipe experiment to return to previous rounds.']])
+tours.push([['pickVisual','Select a target','Add several clear references or use a saved measurement profile.'],['optOpen','Choose Optimize','Choose Adaptive Prompt Optimization for tag feedback or try variations and CFG. Set time and batch limits. Choose Review overnight plan to confirm.'],['openCards','Review the results','Swipe right to keep and left to pass. Use Optimize and Swipe experiment to return to previous rounds.']])
 $('tourTopic').add(new Option('Launch GPU training'))
 tours.push([['projectExport','Export your reviewed dataset','Save a private training project, then extract the ZIP on the GPU machine.'],['trainPy','Identify the environment','Enter the Python executable in the training environment and all three paths on that machine.'],['buildCommand','Check before training','Prepare commands, run the dry check, then use the second command to train.']])
 $('tourTopic').add(new Option('Mix character and style LoRAs'))
@@ -3931,23 +3949,76 @@ let opt={},deck=[],pos=0,changes=[],pointer=null,zoomed=false,checking=false
 function referenceInfo(){
  $('refHelp').textContent={refs:groupRefs().filter(r=>r.file).length+' original images available. Add files in References first.',marked:'Use only images with both regions marked. Include a separate box around one eye.',saved:'Reuse the selected experiment’s original measurements.',local:'Use measurements saved on this device. No source files are included.'}[val('targetLab')]
 }
+function adaptiveMode(){return val('optMethod')==='adaptive'}
 function budget(){
+ $('adaptiveBox').hidden=!adaptiveMode()
+ $('classicBox').hidden=adaptiveMode()
  $('freshLab').hidden=val('origin')==='resume'
  const n=4*num('rounds')-(val('origin')==='resume'?(opt.study?.pending.length||0):0)
  $('labBudget').textContent='Up to '+n+' images. A render already started can finish after the cutoff. Plug in and leave the app open.'
  referenceInfo()
 }
+function showPair(){
+ const s=opt.study,a=s.adaptive,at=Number(val('apPair'))
+ const box=$('apImages')
+ box.replaceChildren()
+ $('apScores').textContent=''
+ if(!a||!s.items.length)return
+ const matched=s.log.some(r=>r.start===at||r.start+2===at)
+ const pair=s.items.slice(at,at+(matched?2:1))
+ for(const [j,r] of pair.entries()){
+  const col=document.createElement('div'),im=document.createElement('img'),caption=document.createElement('p')
+  im.alt=matched?(j?'Candidate':'Leader'):r.settings.label
+  im.style.cssText='width:100%;max-height:310px;object-fit:contain'
+  im.src='archive/'+r.id+'.png'
+  im.onerror=()=>im.alt='Original output unavailable'
+  caption.textContent=im.alt+' · '+r.points+' points · Tags '+r.agreement+' · Reference '+r.reference+' · Eyes '+(r.eyes.join(' / ')||'—')+' · Face '+r.face+' · Frame '+r.frame
+  const prompts=document.createElement('details'),heading=document.createElement('summary'),body=document.createElement('p')
+  heading.textContent='Prompt'
+  body.textContent=r.settings.positive+' | Negative · '+r.settings.negative
+  prompts.append(heading,body)
+  col.append(im,caption,prompts);box.append(col)
+ }
+ $('apScores').textContent=(matched?'Tag confidence · leader → candidate\n':'Tag confidence\n')+[...a.wanted,...a.avoid].map(t=>
+  (a.avoid.includes(t)?'Avoid ':'')+t+(a.priority.includes(t)?' ★':'')+(a.locked.includes(t)?' (locked)':'')+' · '+pair.map(r=>Math.round(r.confidence[t]*100)+'%').join(' → ')).join('\n')
+}
+$('apPair').onchange=showPair
+function adaptiveReview(s){
+ const a=s.adaptive,sel=$('apPair')
+ $('apReview').hidden=!a
+ if(!a)return
+ $('apSummary').textContent=a.mix+'% tags · '+(100-a.mix)+'% reference · '+a.wanted.length+' wanted · '+a.avoid.length+' unwanted · +'+a.strength/100+' per edit · '+(a.patience?'Stop after '+a.patience+' batches without gain':'Plateau stop off')
+ const key=s.id+'-'+s.items.length
+ if(sel.dataset.key===key)return
+ sel.dataset.key=key
+ sel.replaceChildren()
+ for(const [i,r] of [...s.log.entries()].reverse()){
+  for(const n of [r.start,r.start+2])sel.add(new Option('Batch '+(i+1)+' · '+r.tag+' · seed '+s.items[n].settings.seed,n))
+ }
+ const paired=new Set(s.log.flatMap(r=>[r.start,r.start+1,r.start+2,r.start+3]))
+ for(const [i,r] of s.items.entries())if(!paired.has(i))sel.add(new Option(r.settings.label+' · seed '+r.settings.seed,i))
+ sel.disabled=!sel.options.length
+ if($('apReview').open)showPair()
+}
+$('apReview').ontoggle=()=>{if($('apReview').open&&opt.study?.adaptive)showPair()}
 function showLab(){
  const s=opt.study
  $('labHistory').hidden=!s;$('rateLab').disabled=!s?.items.length
  $('haltLab').disabled=!opt.running;$('beginLab').disabled=!!opt.running||active||checking
  if(!s)return
- $('leader').textContent=s.name+' · '+s.profile.count+' references · '+s.items.length+' images · '+s.message+' · CFG '+s.best.cfg+' · '+(s.best.tags.map(i=>s.lines[i]).join(', ')||'Original prompt')
+ adaptiveReview(s)
+ const edits=Object.entries(s.best.edits||{}).map(([t,v])=>(s.adaptive.avoid.includes(t)?'Avoid ':'')+t+' ×'+v/100).join(', ')
+ $('leader').textContent=s.name+' · '+s.profile.count+' references · '+s.items.length+' images · '+s.message+' · CFG '+s.best.cfg+' · '+(edits||s.best.tags.map(i=>s.lines[i]).join(', ')||'Original prompt')
  $('trend').textContent='Completed batches '+s.round+' · Partial batch '+s.pending.length+'/4 · '+s.weights.join(' / ')+' eyes, face, frame · Leader score vs candidate below'
  $('labLog').replaceChildren()
  for(const [i,r] of s.log.entries()){
   let li=document.createElement('li')
   li.textContent=r.leaderScore+' vs '+r.candidateScore+' · '+r.decision+' · CFG '+r.candidate.cfg+' · '+(r.candidate.tags.map(k=>s.lines[k]).join(', ')||'Base')
+  if(r.tag){
+   const rows=s.items.slice(r.start,r.start+4)
+   const hits=rows.filter((x,j)=>j%2===0&&x.confidence[r.tag]>=.35).length
+   li.textContent='Batch '+(i+1)+' · '+r.tag+' detected '+hits+'/2 · '+(r.negative?'negative':'positive')+' ×'+r.weight/100+' · '+r.leaderScore+' vs '+r.candidateScore+' · '+r.decision
+  }
   $('labLog').append(li)
  }
 }
@@ -3965,12 +4036,18 @@ async function syncOpt(key=val('past')||linkedStudy){
 }
 bind('optOpen',async()=>{$('lab').showModal();$('labMessage').textContent='';await syncOpt()})
 $('past').onchange=()=>{linkedStudy=val('past');return syncOpt()}
-for(const k of ['origin','rounds','targetLab'])$(k).oninput=budget
+for(const k of ['origin','rounds','targetLab','optMethod'])$(k).oninput=budget
 $('exitLab').onclick=()=>$('lab').close()
 $('haltLab').onclick=()=>{if(checking){checking=false;return}if(opt.running)$('stop').click()}
 $('copyLeader').onclick=()=>{
  const s=opt.study
- apply({...s.base,cfg:s.best.cfg,scene:s.base.positive,framing:'',lighting:'',style:s.best.tags.map(i=>s.lines[i]).join(', '),mode:'Single image',frame:'Custom',light:'Custom'})
+ const winner=s.leaderPrompt
+ apply({...s.base,cfg:s.best.cfg,negative:winner?.negative??s.base.negative,scene:winner?.positive??s.base.positive,framing:'',lighting:'',style:s.best.tags.map(i=>s.lines[i]).join(', '),mode:'Single image',frame:'Custom',light:'Custom'})
+ $('lab').close();switchWorkspace('generate');window.scrollTo(0,0)
+}
+$('restoreLab').onclick=()=>{
+ const s=opt.study
+ apply(s.editorPrompt||{scene:s.base.positive,negative:s.base.negative,framing:'',lighting:'',style:'',frame:'Custom',light:'Custom'})
  $('lab').close();switchWorkspace('generate');window.scrollTo(0,0)
 }
 async function collectMeasures(target){
@@ -3996,9 +4073,18 @@ $('beginLab').onclick=async()=>{
   if(!resume)checkMix(p)
   if(!p?.positive||!p.model)throw Error('Select a saved experiment or fill in the prompt and checkpoint.')
   if(!resume&&target==='saved'&&!opt.study)throw Error('Choose a saved experiment first.')
-  for(const field of $('lab').querySelectorAll('input[type=number]'))if(!field.reportValidity())return
+  for(const field of $('lab').querySelectorAll('input[type=number]'))if(!field.closest('[hidden]')&&!field.reportValidity())return
   const payload={key:val('past'),name:val('studyName'),base:p,batches:num('rounds'),hours:num('hours'),lines:val('choices'),step:num('cfgDelta'),weights:['owEye','owFace','owFrame'].map(num),margin:num('gain'),influence:num('influence'),saved:target==='saved'?val('past'):null,local:target==='local'}
-  if(!confirm((resume?'Resume '+opt.study.name:'Start '+payload.name)+'?\n'+$('labBudget').textContent+'\n'+p.model+' · '+p.width+' × '+p.height+' · '+p.steps+' steps\n'+p.positive))return
+  if(!resume){
+   payload.editorPrompt=Object.fromEntries(['scene','framing','lighting','style','negative','frame','light','promptMode'].map(k=>[k,val(k)]))
+   if(adaptiveMode()){
+    payload.step=0;payload.lines=''
+    payload.adaptive={priority:val('apPriority'),locked:val('apLocked'),unwanted:val('apAvoid'),strength:num('apStrength'),patience:num('apPatience'),mix:num('apMix')}
+   }
+  }
+  const preview=resume?opt.study.adaptive:payload.adaptive?await api('optPreview',{adaptive:payload.adaptive,base:p}):null
+  const summary=preview?['Adaptive · local tagger + reference scoring','Scored · '+(preview.wanted.join(', ')||'—'),'Avoid · '+(preview.avoid.join(', ')||'—'),'Locked · '+(preview.locked.join(', ')||'—'),'Other phrases stay unchanged.',''].join('\n'):''
+  if(!confirm((resume?'Resume '+opt.study.name:'Start '+payload.name)+'?\n'+$('labBudget').textContent+'\n'+p.model+' · '+p.width+' × '+p.height+' · '+p.steps+' steps\n'+summary+p.positive))return
   checking=true;$('beginLab').disabled=true;$('haltLab').disabled=false
   if(!resume)payload.measurements=await collectMeasures(target)
   if(!checking)throw Error('Stopped before submitting.')

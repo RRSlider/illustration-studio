@@ -222,7 +222,29 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  await tick()
  assert.equal(reviewRequests.at(-1).vote,1)
  assert.equal(el('cardCount').textContent,'Review complete')
- el('cards').close();el('lab').close()
+ el('cards').close()
+ const oldEditor=go('snapshot()')
+ el('optMethod').value='adaptive';el('optMethod').oninput()
+ assert(!el('adaptiveBox').hidden&&el('classicBox').hidden)
+ const ab=optFixture.study
+ ab.adaptive={wanted:['purple_eyes'],avoid:['glasses'],priority:['purple_eyes'],locked:[],mix:35,strength:10,patience:3}
+ ab.editorPrompt={scene:'purple_eyes',negative:'blur',framing:'',lighting:'',style:''}
+ ab.leaderPrompt={positive:'(purple_eyes:1.10)',negative:'blur'}
+ ab.best.edits={purple_eyes:110}
+ ab.log=[{tag:'purple_eyes',start:0,weight:110,decision:'Promoted candidate',candidate:ab.best}]
+ ab.items=Array.from({length:4},(_,i)=>({id:'i'+i,settings:{seed:42+Math.floor(i/2),positive:'test',negative:''},eyes:[50,50],confidence:{glasses:0,purple_eyes:i%2?.8:.1}}))
+ go('showLab();showPair()')
+ assert.equal(el('apImages').querySelectorAll('img').length,2)
+ assert(el('apScores').textContent.includes('10% → 80%'))
+ assert(el('labLog').textContent.includes('0/2'))
+ el('copyLeader').click()
+ assert.equal(el('scene').value,'(purple_eyes:1.10)')
+ el('restoreLab').click()
+ assert.equal(el('scene').value,'purple_eyes')
+ assert.equal(el('negative').value,'blur')
+ w.restoreTestEditor=oldEditor;go('apply(window.restoreTestEditor)')
+ el('optMethod').value='classic';el('optMethod').oninput()
+ console.log('Adaptive controls, seed comparison, leader and original prompt passed')
  el('trainPy').value='/a b/python';el('trainRoot').value='/art';el('trainCode').value='/scripts';el('trainModel').value='/a.safetensors'
  el('buildCommand').click()
  assert.equal(el('dryCommand').value,"'/a b/python' '/art/train_project.py' --sd-scripts '/scripts' --checkpoint '/a.safetensors'")

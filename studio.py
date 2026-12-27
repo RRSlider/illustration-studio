@@ -385,7 +385,7 @@ def action(d):
             if a == "discardBatch":
                 projects.batch(d["project"], [])
             return projects.batch(d["project"])
-    if a in ("optState", "optVote", "optStart", "optResume", "optMeasure"):
+    if a in ("optState", "optVote", "optStart", "optResume", "optMeasure", "optPreview"):
         import optimizer
 
         return optimizer.action(sys.modules[__name__], d)
