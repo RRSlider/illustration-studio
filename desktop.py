@@ -177,6 +177,7 @@ class Window(QMainWindow):
             QKeySequence("Ctrl+S"),
         )
         menu.addSeparator()
+        menu.addAction("Install LoRA…", self.install_lora)
         menu.addAction("Close window", self.close, QKeySequence("Ctrl+W"))
         view = self.menuBar().addMenu("&View")
         for name, key, step in [
@@ -256,6 +257,42 @@ class Window(QMainWindow):
         self.web.load(QUrl(base + section))
         if not smoke:
             self.show()
+
+    def install_lora(self):
+        import json, shutil
+        selected, _ = QFileDialog.getOpenFileName(self, "Choose a trusted LoRA", "", "LoRA (*.safetensors)")
+        if not selected:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose the ComfyUI folder containing models")
+        if not folder:
+            return
+        source = Path(selected)
+        dest = Path(folder) / "models" / "loras" / source.name
+        try:
+            if not dest.parent.is_dir() or source.suffix.lower() != ".safetensors":
+                raise ValueError("Check the ComfyUI folder and LoRA filename.")
+            with source.open("rb") as reader:
+                size = int.from_bytes(reader.read(8), "little")
+                if not 1 <= size <= 16*1024*1024 or size+8 >= source.stat().st_size:
+                    raise ValueError("Unexpected safetensors header.")
+                header = json.loads(reader.read(size))
+                if not isinstance(header,dict) or not any("lora" in k.lower() for k in header):
+                    raise ValueError("Could not identify LoRA tensors.")
+                reader.seek(0)
+                with dest.open("xb") as writer:
+                    try:
+                        shutil.copyfileobj(reader, writer)
+                        writer.flush()
+                    except OSError:
+                        writer.close()
+                        dest.unlink(missing_ok=True)
+                        raise
+            self.page.runJavaScript("document.getElementById('refresh').click()")
+            QMessageBox.information(self, "LoRA installed", f"Copied to {dest}. Choose a mixer slot in LoRA.")
+        except FileExistsError:
+            QMessageBox.warning(self, "File already exists", "Choose a distinct filename. Existing weights are unchanged.")
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Could not install LoRA", str(exc))
 
     def full(self):
         self.showNormal() if self.isFullScreen() else self.showFullScreen()
