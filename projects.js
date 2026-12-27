@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -39,7 +39,7 @@ function captureProject(view=savedSpace){
  }
  const fields=Object.fromEntries(projectFieldsUI.map(k=>[k,$(k).type==='checkbox'?$(k).checked:val(k)]))
  const imageDraft={values:draftKeys.map(val),include:$('includeNames').checked,selected:[...chosen],view:val('scanView'),filter:val('tagFilter')}
- const data={version:1,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
+ const data={version:1,qualityStudy,savedQueries,modules:moduleState(),training:trainingState(),imageDraft,title:projectName(),settings:{...snapshot(),...requestedModels},fields,rows,sources:[...sourceMap],images,art,book,
   selected:[$('reference').selectedIndex,val('result'),refs.indexOf(mixA),refs.indexOf(mixB),mp,mi,ml],
   workspaceTab:view,manga:view==='manga',artist:val('artistFilter'),draft:!$('editMix').hidden,linkedStudy,assets:[...assets.keys()]}
  return {text:JSON.stringify(data),assets}
@@ -143,6 +143,12 @@ async function readProject(id,rev,copy=false){
    const b=blobs.get(asset);mgAssets.set(key,remember(b.slice(0,b.size,type),asset))
   }
   const [index,result,a,b,page,panel,layer]=data.selected
+  qualityStudy=data.qualityStudy||null
+  if(qualityStudy&&qualityStudy.state!=='complete'){
+   qualityStudy.state='incomplete'
+   qProgress('Restored study. Recover unfinished rendering in Hardware if needed, then choose Rescore.')
+  }
+  qReport(qualityStudy);qControls()
   refs=next;mixA=refs[a]||null;mixB=refs[b]||null
   book=data.book;mp=page;mi=panel;ml=layer;linkedStudy=data.linkedStudy
   $('result').value=result

@@ -152,6 +152,19 @@ Keep the GPU and tagger idle when running optional face detection. Desktop autos
 
 The desktop project and style archive retain both training setups. The weights stay in ComfyUI. Keep holdouts out of both training sets for a fair evaluation of the combined result. Studio checks filenames and duplicate selections. Verify checkpoint compatibility yourself.
 
+## LoRA Quality Lab
+
+Open **LoRA → LoRA Quality Lab** to compare saved steps from a training run. Choose the training target in **Prepare a LoRA project**. Assign several original images to **Hold out** before training. Aim for three or more distinct, sharp faces with visible eyes. Keep the training files assigned as well so Studio can check for suspiciously similar layouts.
+
+- **Render installed LoRAs** uses weights installed in ComfyUI/models/loras. Refresh, select files from one run and optionally include the base model. Select the training base in Generate. The lab uses the active target's mixer strengths and runs each candidate alone. Trigger priority is lab override, training trigger, then mixer trigger. The base control gets the same prompt text. Two prompts with two seeds and three LoRAs plus the base make 16 images. Include a novel scene to check consistency across prompts.
+- **Compare existing sample images** works without installed LoRAs. Name each checkpoint and select equally sized groups of PNG, JPEG or WebP files. Match the prompt, seed, resolution, sampler and strengths for corresponding files before importing. Name the files in matching order, for example 01.png and 02.png in each folder. Studio cannot verify how they were generated.
+
+Studio builds regional profiles from the usable holdouts. It compares contrast, saturation, color, edge density, detail, highlights, proportions and a coarse layout of light and dark areas. It measures detected eyes separately and gives the weaker eye extra influence. Default weights are 55% eyes, 35% face and 10% full frame. The largest detected face is used unless a manual region is available. Use References to correct a region and **Rescore** to reuse the samples with current weights and holdouts.
+
+Scores are heuristics on a 0–100 scale. The rank combines 80% mean and 20% lowest sample score. Missing regions score zero. A candidate needs at least 75% usable samples. Possible copies and frequent repeated layouts exclude it from the recommendation. Similar layouts can be coincidental. Studio needs two eligible candidates and at least one point of separation. Small sets and inconsistent wins produce a tentative pick. Inspect the eye crops, review the score for each prompt and check identity, anatomy and prompt adherence yourself.
+
+The desktop project keeps the latest comparison and results. **Export report** saves JSON with filenames, scores and available generation settings, including prompts. **Load pick in mixer** selects only the winning installed LoRA, leaving files untouched. Undo settings restores the prior mix. The lab never starts training or deletes checkpoints.
+
 ## Reuse prompts
 
 Choose **Tools → Save prompts** for a JSON file with subject, framing, lighting, style, negative text and style variants. **Tools → Open prompts** loads those fields. Framing and lighting become Custom. Model, sampler, dimensions and seed stay unchanged. Use Undo settings to revert. Presets include generation settings too.

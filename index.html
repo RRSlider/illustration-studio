@@ -134,6 +134,12 @@ body[data-space=references] #refPane{grid-column:2}
 @media(max-width:410px){#workspaceTabs svg{display:none}}
 @media(min-width:681px) and (max-width:805px){#workspaceTabs svg{display:none}}
 @media(max-height:520px){#workspaceTabs{position:static}.bar{position:static}}
+#qualityLab{margin:10px 0;padding:16px;overflow-wrap:anywhere}
+#qualityFiles{max-height:220px;overflow:auto;margin:8px 0}
+#qualityOutput table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#qualityOutput td,#qualityOutput th{padding:9px 7px;text-align:right;border-bottom:1px solid var(--line)}
+#qualityOutput td:first-child,#qualityOutput th:first-child{text-align:left;min-width:135px}
+#qualityOutput h3{color:var(--accent)}#qualityProgress{width:100%}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -152,7 +158,7 @@ body[data-space=references] #refPane{grid-column:2}
 <button data-jump="analyzer">Image tagger</button>
 <button data-jump="learningPanel">Learning Dashboard</button>
 <button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
-<button data-jump="gpuGuide">GPU training guide</button>
+<button data-jump="qualityLab">LoRA Quality Lab</button><button data-jump="gpuGuide">GPU training guide</button>
 </div><small>Display</small><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
 <nav id="workspaceTabs" role="tablist" aria-label="Studio workspace">
 <button role="tab" id="generateTab" data-space="generate" aria-controls="spaceGenerate" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z M19 2v4m-2-2h4"/></svg>Generate</button>
@@ -492,6 +498,32 @@ body[data-space=references] #refPane{grid-column:2}
 <p id="mixSummary" role="status"></p><button id="compareMix">Set up four-way comparison</button>
 <p><small>Compare the same seed with no LoRA, style only, character only and both. Review batch before rendering. Save preset keeps this mix.</small></p>
 <label>VAE<select id="vae"></select></label></details>
+<details class="box" id="qualityLab"><summary>LoRA Quality Lab <span id="qualityBadge"></span></summary>
+<p>Compare training checkpoints against original artwork. In Prepare a LoRA project, choose Art style or Character and mark clear original images as Hold out. Use at least three different originals with visible eyes.</p>
+<div class="row"><strong id="qualitySet"></strong><button id="qualityAssign">Assign originals</button></div>
+<label>Test method<select id="qualityMethod"><option value="render">Render installed LoRAs</option><option value="import">Compare existing sample images</option></select></label>
+<div id="qualityRender">
+<p>Copy the saved LoRA files into ComfyUI/models/loras. Use the same base model you trained with. The lab tests one LoRA at a time, with the other mixer slot disabled.</p>
+<button id="qualityRefresh">Refresh installed LoRAs</button><div id="qualityFiles"></div>
+<label><input id="qualityBase" type="checkbox" checked> Include the base model without a LoRA</label>
+<label>Test prompts · one complete prompt per line<textarea rows="3" id="qualityPrompts" placeholder="Leave blank for the current Generate prompt"></textarea></label>
+<div class="row"><button id="qualityExamples">Use two example scenes</button><button id="qualityCurrent">Use Generate prompt</button></div>
+<div class="grid"><label>Seeds per prompt<input type="number" min="1" max="8" id="qualitySeeds" value="2"></label><label>Trigger override<input id="qualityTrigger" maxlength="80" placeholder="Uses training or mixer trigger"></label></div>
+<small>Include a new setting or expression to test consistency. All candidates share prompts, trigger text, seeds, strengths and Generate settings. Up to 16 images per batch.</small>
+</div>
+<div hidden id="qualityImport">
+<p>Add one group per checkpoint. Use the same prompts and seeds in each group. Files pair by filename order, with numbers sorted naturally. Studio cannot verify external settings.</p>
+<div id="qualityGroups"></div><button id="qualityAdd">Add checkpoint group</button>
+</div>
+<details><summary>Scoring preferences</summary>
+<div class="grid"><label>Eyes weight<input id="qualityEyes" type="number" min="0" max="100" value="55"></label><label>Face weight<input id="qualityFace" type="number" min="0" max="100" value="35"></label><label>Full image weight<input id="qualityFrame" type="number" min="0" max="100" value="10"></label></div>
+<p>Each region compares edges, contrast, color, highlights, fine detail and their positions. Eye crops also compare proportions. Missing regions score zero. The lab checks the largest face unless you draw boxes in References. Similar layouts are flagged for inspection. They cannot establish memorization.</p></details>
+<p id="qualityPlan"></p>
+<div class="row"><button class="primary" id="qualityStart">Run comparison</button><button hidden id="qualityPause">Pause</button><button hidden id="qualityStop">Stop</button><button hidden id="qualityRetry">Rescore</button><button hidden id="qualitySave">Export report</button></div>
+<progress hidden id="qualityProgress"></progress>
+<p id="qualityStatus" role="status"></p><div id="qualityOutput"></div>
+<small>Scores are relative visual measurements, not accuracy percentages. Inspect results for anatomy, character identity and prompt adherence before choosing a file. Rescore uses the latest holdouts, marked regions and weights without rendering again. A new run replaces this report and keeps the images in Results.</small>
+</details>
 <details class="box" open id="training"><summary>Prepare a LoRA project</summary>
 <label>Training target<select id="trainTarget"><option value="style">Art style</option><option value="character">Character</option></select></label>
 <p id="targetAdvice"></p>
@@ -1277,6 +1309,7 @@ async function poll(){
    results.set(item.id,{...item,url,boxes:{}});mgArrival(results.get(item.id));$('result').add(new Option(item.settings.label+' · '+item.file,item.id));changed=true
   }
   if(changed){gallery();draw()}
+  qTick(s).catch(e=>qProgress(e.message))
   if($('lab').open&&!$('cards').open&&!checking&&(opt.running||s.busy||changed))syncOpt().catch(e=>$('labMessage').textContent=e.message)
  }catch(e){$('status').textContent='Disconnected · Check Studio terminal';$('run').disabled=true}
  finally{polling=false}
@@ -2749,6 +2782,7 @@ function summaryProject(){
   if(row.role==='holdout')hold++
   else{train++;if(!row.caption.trim())empty++}
  }
+ if($('qualityLab').open)qPreview()
  $('projectCount').textContent=train+' training · '+hold+' held out · '+empty+' missing captions · '+(total/1048576).toFixed(1)+' MiB'
 }
 function showProject(){
@@ -3696,7 +3730,7 @@ function tabActivity(){
   references:sourceBusy||importing&&!preparingCharacter?'Importing':indexBusy?'Indexing':'',
   tagger:pageWorking?'Matching pages':scanning&&$('pausePrep').disabled?'Analyzing images':'',
   learning:batchWorking?'Batch running':postBusy?'Checking a post':preparingCharacter?'Importing dataset':'',
-  lora:healthBusy?'Checking dataset':scanning&&!$('pausePrep').disabled?'Preparing captions':'',
+  lora:qualityBusy||qualityStudy?.state==='rendering'?'Comparing checkpoints':healthBusy?'Checking dataset':scanning&&!$('pausePrep').disabled?'Preparing captions':'',
   manga:active&&mgJobs.size?'Rendering panels':''
  }
  for(const tab of spaceTabs){
@@ -3772,7 +3806,7 @@ async function fingerprint(r){
  }finally{URL.revokeObjectURL(url)}
 }
 function similarPrint(a,b){
- if(a.hash===b.hash)return 'Identical file'
+ if(a.hash&&a.hash===b.hash)return 'Identical file'
  let count=0,error=0
  for(let i=0;i<64;i++){
   if(a.bits[i]!==b.bits[i]&&++count>6)return ''
@@ -4233,6 +4267,375 @@ $('exportRatings').onclick=()=>{
  }
  save('visual-reviews.json',{reviews:rows})
 }
+
+// A matched experiment uses the normal render queue and the project's holdouts.
+let qualityStudy=null,qualityBusy=false
+const qMean=a=>a.reduce((s,v)=>s+v,0)/a.length
+const qRound=v=>Math.round(v*10)/10
+const qOriginals=(role,target=trainingTarget)=>refs.filter(r=>r.file&&(target==='style'?styleItems:characterItems).get(r)?.role===role)
+function qPrompt(){
+ return ['scene','framing','lighting','style'].map(k=>val(k).trim().replace(/,+$/,'')).filter(Boolean).join(', ')
+}
+function qFiles(){
+ const host=$('qualityFiles'),checked=new Set([...host.querySelectorAll('input:checked')].map(e=>e.value))
+ host.replaceChildren()
+ const files=[...$('lora').options].map(o=>o.value).filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
+ if(!files.length)host.textContent='No LoRAs found. Refresh after copying files or compare existing samples.'
+ for(const name of files){
+  const l=document.createElement('label'),b=document.createElement('input')
+  b.type='checkbox';b.value=name;b.checked=checked.has(name)
+  l.append(b,' '+name);host.append(l)
+ }
+}
+function qGroup(){
+ const row=document.createElement('div'),name=document.createElement('input'),pick=document.createElement('input'),remove=document.createElement('button'),list=document.createElement('small')
+ name.placeholder='Checkpoint name or step';name.setAttribute('aria-label','Checkpoint name');name.maxLength=160
+ pick.type='file';pick.multiple=true;pick.accept='image/jpeg,image/png,image/webp';pick.setAttribute('aria-label','Matched sample files')
+ remove.textContent='Remove';remove.onclick=()=>{row.remove();qPreview()}
+ row.className='row';row.append(name,pick,remove,list);$('qualityGroups').append(row)
+ pick.onchange=()=>{list.textContent=qSorted(pick.files).map(f=>f.name).join(' · ');qPreview()}
+}
+const qSorted=files=>[...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))
+function qDesign(){
+ const weights=['qualityEyes','qualityFace','qualityFrame'].map(num)
+ if(!weights.some(Boolean)||weights.some(x=>!Number.isFinite(x)||x<0||x>100))throw Error('Use weights from 0 to 100 and at least one positive weight.')
+ const key=newKey(),target=trainingTarget
+ if(val('qualityMethod')==='import'){
+  const groups=[...$('qualityGroups').children].map(r=>({name:r.children[0].value.trim(),files:qSorted(r.children[1].files)}))
+  if(groups.length<2||groups.some(g=>!g.name)||new Set(groups.map(g=>g.name.toLowerCase())).size!==groups.length)throw Error('Name at least two different checkpoints.')
+  const n=groups[0].files.length
+  if(!n||groups.some(g=>g.files.length!==n))throw Error('Choose the same number of images for every checkpoint.')
+  return {target,key,weights,groups,n,names:groups.map(g=>g.name),source:'import'}
+ }
+ const names=[...$('qualityFiles').querySelectorAll('input:checked')].map(e=>e.value)
+ if(!names.length||names.length<2&&!$('qualityBase').checked)throw Error('Select two LoRAs, or one LoRA and the base model.')
+ if($('qualityBase').checked)names.unshift('')
+ const prompts=[...new Set((val('qualityPrompts').trim()||qPrompt()).split('\n').map(s=>s.trim()).filter(Boolean))]
+ const seeds=num('qualitySeeds'),style=target==='style',basePlan=base()
+ if(!prompts.length)throw Error('Enter a test prompt.')
+ if(!Number.isInteger(seeds)||seeds<1||seeds>8)throw Error('Choose 1–8 seeds per prompt.')
+ if(names.length*seeds*prompts.length>16)throw Error('This needs '+names.length*seeds*prompts.length+' images. Reduce checkpoints, prompts or seeds to fit 16.')
+ const trigger=val('qualityTrigger').trim()||val('trigger').trim()||(style?basePlan.styleTrigger:basePlan.characterTrigger)
+ if(!(style?basePlan.strength||basePlan.clip:basePlan.characterStrength||basePlan.characterClip))throw Error('Increase the selected LoRA strength in the mixer.')
+ const plans=[]
+ const seedStart=basePlan.seed
+ if(!Number.isSafeInteger(seedStart+seeds-1))throw Error('Choose a lower starting seed.')
+ for(const [pi,text] of prompts.entries()){
+  const positive=withTriggers({lora:true,styleTrigger:trigger},text)
+  for(let i=0;i<seeds;i++)for(const [candidate,name] of names.entries()){
+   const test=pi*seeds+i,seed=seedStart+i
+   plans.push({...basePlan,positive,seed,lora:style?name:'',characterLora:style?'':name,
+    styleTrigger:style?trigger:'',characterTrigger:style?'':trigger,
+    qualityKey:key,candidate,test,label:'Lab · '+(name||'Base')+' · P'+(pi+1)+' · '+seed})
+  }
+ }
+ return {target,key,weights,n:prompts.length*seeds,names,plans,prompts,seeds,trigger,source:'render'}
+}
+function qPreview(){
+ $('qualitySet').textContent=(trainingTarget==='style'?'Art style':'Character')+' · '+qOriginals('holdout').length+' held out · '+qOriginals('train').length+' training'
+ const render=val('qualityMethod')==='render'
+ $('qualityRender').hidden=!render;$('qualityImport').hidden=render
+ $('qualityStart').textContent=render?'Review and render':'Compare samples'
+ try{
+  const d=qDesign()
+  $('qualityPlan').textContent=d.names.length+' candidates × '+d.n+' samples = '+d.names.length*d.n+' images'+(render?' · '+d.plans[0].model+' · '+d.plans[0].width+'×'+d.plans[0].height+' · trigger '+(d.trigger||'none')+performanceEstimate(d.plans):'')
+ }catch(e){$('qualityPlan').textContent=e.message}
+}
+function qPrint(im){
+ const c=document.createElement('canvas');c.width=9;c.height=8
+ const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,9,8);ctx.drawImage(im,0,0,9,8)
+ const px=ctx.getImageData(0,0,9,8).data,y=i=>(px[i*4]*3+px[i*4+1]*6+px[i*4+2])/10
+ let bits='',grey=''
+ for(let j=0;j<72;j++)if(j%9!==8){bits+=y(j)>y(j+1)?'1':'0';grey+=Math.round(y(j)/17).toString(16)}
+ return {bits,grey}
+}
+function qVector(im,box){
+ const c=document.createElement('canvas');c.width=c.height=8
+ const ctx=c.getContext('2d'),[x,y,w,h]=box,W=im.naturalWidth,H=im.naturalHeight
+ ctx.imageSmoothingQuality='high';ctx.drawImage(im,x*W,y*H,w*W,h*H,0,0,8,8)
+ const px=ctx.getImageData(0,0,8,8).data,grid=Array(16).fill(0),rgb=[0,0,0]
+ for(let i=0;i<64;i++){
+  for(let j=0;j<3;j++)rgb[j]+=px[4*i+j]/(255*64)
+  grid[Math.floor(i/16)*4+Math.floor(i%8/2)]+=(px[4*i]*.3+px[4*i+1]*.59+px[4*i+2]*.11)/1020
+ }
+ const avg=qMean(grid)
+ return [...features(im,box),...rgb,Math.log((w*W)/(h*H)),...grid.map(v=>v-avg)]
+}
+async function qMeasure(r,weights){
+ if((weights[1]&&!r.boxes?.[1])||(weights[0]&&!r.boxes?.[2]))await autoRegions(r)
+ return withImage(r,im=>{
+  const result={print:qPrint(im)}
+  for(const k of ['eyes','face','frame'])result[k]=regionBoxes(r,k).map(b=>qVector(im,b))
+  return result
+ })
+}
+function qProfile(rows){
+ const profiles={}
+ for(const k of ['eyes','face','frame']){
+  const values=rows.flatMap(r=>r[k])
+  if(!values.length)continue
+  profiles[k]=values[0].map((_,i)=>{
+   const col=values.map(v=>v[i]),center=median(col)
+   return [center,(i===11?.22:i>=12?.085:i>=8?.07:.035)+median(col.map(v=>Math.abs(v-center)))]
+  })
+ }
+ return profiles
+}
+function qRegion(profile,vectors){
+ if(!profile||!vectors.length)return {value:0,line:0,color:0,detail:0,each:[]}
+ const rows=vectors.map(v=>{
+  const errors=profile.map(([m,s],i)=>Math.abs(v[i]-m)/s)
+  const score=cols=>100/(1+qMean(cols.map(i=>errors[i])))
+  const line=score([0,3,4,6]),color=score([1,2,8,9,10]),detail=score([5,7])
+  const layout=score(errors.slice(12).map((_,i)=>12+i))
+  return {value:.28*line+.22*color+.2*detail+.2*layout+.1*score([11]),line,color,detail}
+ })
+ const each=rows.map(r=>qRound(r.value)),combine=k=>qMean(rows.map(r=>r[k]))
+ return {each,value:(combine('value')+Math.min(...each))/2,line:combine('line'),color:combine('color'),detail:combine('detail')}
+}
+function qScore(profile,sample,weights){
+ const [eyes,face,frame]=['eyes','face','frame'].map(k=>qRegion(profile[k],sample[k]))
+ const blend=k=>qRound((eyes[k]*weights[0]+face[k]*weights[1]+frame[k]*weights[2])/weights.reduce((a,b)=>a+b))
+ return {points:blend('value'),eyes:qRound(eyes.value),face:qRound(face.value),frame:qRound(frame.value),
+  eyeScores:eyes.each,line:blend('line'),color:blend('color'),detail:blend('detail'),
+  visible:(!weights[0]||eyes.each.length>0)&&(!weights[1]||face.each.length>0)}
+}
+function qRank(study,samples){
+ const ranks=study.names.map((name,candidate)=>{
+  const rows=samples.filter(r=>r.candidate===candidate).sort((a,b)=>a.test-b.test)
+  if(rows.length!==study.n||rows.some((r,i)=>i!==r.test))throw Error('Incomplete matched results. No winner selected.')
+  const avg=k=>qRound(qMean(rows.map(r=>r[k])))
+  const coverage=rows.filter(r=>r.visible).length,copies=rows.filter(r=>r.copy).length,repeats=rows.filter(r=>r.repeat).length
+  const points=avg('points'),floor=Math.min(...rows.map(r=>r.points))
+  return {name:name||'Base model',candidate,rows,coverage,copies,repeats,points,floor,eye:avg('eyes'),face:avg('face'),frame:avg('frame'),
+   line:avg('line'),color:avg('color'),detail:avg('detail'),rank:qRound(.8*points+.2*floor),eligible:coverage>=Math.ceil(.75*rows.length)&&!copies&&repeats<rows.length/2}
+ }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.rank-a.rank)
+ const eligible=ranks.filter(r=>r.eligible)
+ const leader=eligible[0],runner=eligible[1]
+ let recommendation='No recommendation. Check missing regions, repeated layouts or possible copies, then rescore.',winner=null
+ if(leader&&runner){
+  const wins=leader.rows.filter((r,i)=>r.points>runner.rows[i].points).length
+  if(leader.rank-runner.rank<1)recommendation='Too close to call. '+leader.name+' and '+runner.name+' are within one point. Try more seeds.'
+  else{
+   winner=leader.candidate
+   const tentative=study.n<3||study.originals.length<3||wins<=study.n/2
+   recommendation=(tentative?'Tentative pick · ':'Recommended · ')+leader.name+' · '+qRound(leader.rank-runner.rank)+' points ahead of '+runner.name+' · won '+wins+' of '+study.n+' paired samples.'
+   if(!study.names[winner])recommendation+=' The tested LoRAs did not improve on the base model.'
+   if(tentative)recommendation+=' Verify on more originals and prompts.'
+  }
+ }else if(leader)recommendation='Only '+leader.name+' passed the checks. Review the others before choosing.'
+ return {ranks,winner,recommendation}
+}
+function qProgress(text,i=0,n=0){
+ $('qualityStatus').textContent=text
+ const el=$('qualityProgress');el.hidden=!n
+ if(n){el.max=n;el.value=i}
+}
+function qControls(){
+ const waiting=qualityStudy?.state==='rendering',busy=qualityBusy||waiting
+ $('qualityStart').disabled=!!busy
+ $('qualityStop').hidden=!busy
+ $('qualityPause').hidden=!waiting||qualityBusy
+ $('qualityRetry').hidden=!!busy||!qualityStudy
+ $('qualitySave').hidden=!qualityStudy?.report
+ $('qualityBadge').textContent=busy?'· Working':qualityStudy?.report?'· Report ready':''
+}
+let qCancel=false
+function qGuard(){
+ if(qCancel)throw Error('Comparison stopped. Saved images are still available.')
+}
+async function qPrepare(d){
+ const train=qOriginals('train',d.target),hold=qOriginals('holdout',d.target)
+ if(!hold.length)throw Error('Mark original artwork as Hold out for this training target first.')
+ const fingerprints=[],accepted=[],skipped=[],measurements=[]
+ for(const [i,r] of [...train,...hold].entries()){
+  qGuard()
+  qProgress('Checking originals · '+r.name,i,train.length+hold.length)
+  const fp=await fingerprint(r)
+  if(i<train.length){fingerprints.push({...fp,name:r.name,role:'training'});continue}
+  const match=fingerprints.find(x=>similarPrint(x,fp))
+  if(match){skipped.push(r.name+' resembles '+match.name);continue}
+  const sample=await qMeasure(r,d.weights)
+  if((d.weights[0]&&!sample.eyes.length)||(d.weights[1]&&!sample.face.length)){
+   skipped.push(r.name+' · missing face or eyes');continue
+  }
+  fingerprints.push({...fp,name:r.name,role:'holdout'})
+  accepted.push({name:r.name,hash:fp.hash,index:refs.indexOf(r)})
+  measurements.push(sample)
+ }
+ if(!accepted.length)throw Error('No usable holdouts. '+skipped.slice(0,3).join(' · ')+'. Draw Face and Eyes boxes in References or add other originals.')
+ d.originals=accepted;d.skipped=skipped;d.trainCount=train.length;d.fingerprints=fingerprints;d.profile=qProfile(measurements)
+}
+function qResults(d){
+ return [...results.values()].filter(r=>r.settings?.qualityKey===d.key)
+}
+function qReview(d,row){
+ const ref=d.originals.map(o=>refs.find(r=>r.fingerprint?.hash===o.hash)).find(Boolean)
+ if(!results.has(row.id)){qProgress('This sample is no longer in Results.');return}
+ if(!ref){qProgress('The original artwork is no longer in this project.');return}
+ $('openCompare').click()
+ $('compareRef').value=String(refs.indexOf(ref));$('compareMode').value='eyes'
+ const ids=d.report.ranks.filter(r=>r.candidate!==row.candidate).map(r=>r.rows[row.test].id)
+ const chosen=new Set([row.id,...ids.slice(0,3)])
+ for(const b of $('compareList').querySelectorAll('input'))b.checked=chosen.has(b.value)
+ $('compareInfo').textContent='Matched sample '+(row.test+1)+' · choose another original, region or checkpoint above.'
+ drawComparison()
+}
+function qReport(d){
+ const host=$('qualityOutput');host.replaceChildren()
+ if(!d?.report)return
+ const add=(to,tag,text)=>{const e=document.createElement(tag);e.textContent=text;to.append(e);return e}
+ add(host,'h3',d.report.recommendation)
+ const winner=d.report.ranks.find(r=>r.candidate===d.report.winner)
+ if(winner){
+  const next=d.report.ranks.find(r=>r.eligible&&r!==winner)
+  const deltas=[['Eyes','eye'],['Face','face'],['Frame','frame']].map(([name,k])=>{
+   const diff=qRound(winner[k]-next[k]);return name+' '+(diff>0?'+':'')+diff
+  })
+  add(host,'p','Compared with '+next.name+' · '+deltas.join(' · '))
+ }
+ add(host,'p',(d.target==='style'?'Style':'Character')+' · '+d.originals.length+' originals · '+d.trainCount+' training images checked · '+d.n+' samples each · eye / face / frame weights '+d.weights.join(' / '))
+ if(!d.trainCount)add(host,'small','No training files supplied. Copy checks cover holdouts only.')
+ if(d.skipped.length){
+  const box=add(host,'details','');add(box,'summary','Excluded originals · '+d.skipped.length)
+  for(const s of d.skipped)add(box,'p',s)
+ }
+ const wrap=add(host,'div','');wrap.style.overflowX='auto'
+ const table=add(wrap,'table',''),head=add(table,'tr','')
+ for(const title of ['Checkpoint','Rank score','Eyes','Face','Frame','Linework','Color','Detail','Usable'])add(head,'th',title)
+ for(const a of d.report.ranks){
+  const row=add(table,'tr','')
+  for(const v of [a.name,a.rank,a.eye,a.face,a.frame,a.line,a.color,a.detail,a.coverage+'/'+d.n])add(row,'td',String(v))
+  if(d.report.winner===a.candidate)row.style.fontWeight='bold'
+ }
+ add(host,'small','Rank score combines 80% average and 20% weakest sample. At least 75% must show the weighted regions. Possible copies are excluded, as are checkpoints where half or more of the samples repeat a previous layout.')
+ const win=d.report.winner
+ if(win!=null&&d.source==='render'&&d.names[win]){
+  add(host,'button','Load pick in mixer').onclick=()=>{
+   const style=d.target==='style',slot=style?'lora':'characterLora',p=d.plans.find(p=>p.candidate===win)
+   if(![...$(slot).options].some(o=>o.value===d.names[win])){qProgress('Refresh installed LoRAs first.');return}
+   apply({lora:style?d.names[win]:'',characterLora:style?'':d.names[win],...(style?{strength:p.strength,clip:p.clip,styleTrigger:d.trigger}:{characterStrength:p.characterStrength,characterClip:p.characterClip,characterTrigger:d.trigger})})
+   openSection('mixer');qProgress('Loaded the tested LoRA alone. Undo settings restores your previous mix.')
+  }
+ }
+ for(const a of d.report.ranks){
+  const box=add(host,'details','')
+  add(box,'summary',a.name+' · lowest '+a.floor+(a.copies?' · possible copy':'')+(a.repeats?' · '+a.repeats+' repeated layouts':'')+(a.coverage<d.n?' · missing regions':''))
+  if(d.prompts?.length>1)for(const [i,p] of d.prompts.entries()){
+   const points=a.rows.filter(r=>Math.floor(r.test/d.seeds)===i).map(r=>r.points)
+   add(box,'p','Prompt '+(i+1)+' · '+qRound(qMean(points))+' points · '+p)
+  }
+  for(const r of a.rows){
+   const line=add(box,'div','');line.className='row'
+   add(line,'span','Sample '+(r.test+1)+(r.seed!=null?' · seed '+r.seed:'')+' · '+r.file+' · '+r.points+' points · face '+r.face+' · eyes '+(r.eyeScores.join(' / ')||'missing')+(r.copy?' · resembles '+r.copy:'')+(r.repeat?' · similar to another output':''))
+   add(line,'button','Inspect eyes').onclick=()=>qReview(d,r)
+  }
+ }
+}
+function qSave(){if(desktopProjects&&typeof scheduleProject==='function')scheduleProject()}
+async function qEvaluate(study,refresh=false){
+ const d={...study},items=qResults(d)
+ if(items.length!==d.names.length*d.n)throw Error('Incomplete batch · '+items.length+' of '+d.names.length*d.n+'. No recommendation. Check Generate for errors or recover unfinished jobs.')
+ if(refresh){
+  d.weights=['qualityEyes','qualityFace','qualityFrame'].map(num)
+  if(!d.weights.some(Boolean)||d.weights.some(x=>!Number.isFinite(x)||x<0||x>100))throw Error('Check the region weights.')
+  await qPrepare(d)
+ }
+ const samples=[],seen=[]
+ for(const [i,r] of items.entries()){
+  qGuard()
+  qProgress('Measuring face and eyes · '+(i+1)+' / '+items.length,i,items.length)
+  const sample=await qMeasure(r,d.weights),p=r.settings
+  const copy=d.fingerprints.find(fp=>similarPrint(fp,sample.print))
+  const repeat=seen.some(x=>x.candidate===p.candidate&&similarPrint(x.print,sample.print))
+  seen.push({candidate:p.candidate,print:sample.print})
+  samples.push({id:r.id,file:r.file,candidate:p.candidate,test:p.test,seed:p.seed,copy:copy?.name||'',repeat,...qScore(d.profile,sample,d.weights)})
+ }
+ qGuard()
+ d.report=qRank(d,samples);d.state='complete'
+ Object.assign(study,d)
+ qReport(d);qProgress('Complete · '+samples.length+' images scored. Open a checkpoint below for matched close-ups.')
+}
+function qFailure(e){
+ if(qualityStudy?.state==='rendering'||qualityStudy?.state==='scoring')qualityStudy.state=qualityStudy.report?'complete':'incomplete'
+ qProgress(e.message||String(e))
+}
+async function qTick(s){
+ const d=qualityStudy
+ if(!d||qualityBusy||d.state!=='rendering')return
+ const count=qResults(d).length,total=d.names.length*d.n
+ qProgress('Rendering · '+count+' / '+total+' · '+s.msg,count,total)
+ $('qualityPause').textContent=s.paused?'Resume':'Pause'
+ if(s.busy)return
+ qualityBusy=true;d.state='scoring';qControls()
+ try{await qEvaluate(d)}catch(e){qFailure(e)}
+ finally{qualityBusy=false;qControls();qSave()}
+}
+async function qImport(d){
+ const pending=[]
+ try{
+  for(const [candidate,g] of d.groups.entries())for(const [test,f] of g.files.entries()){
+   qGuard()
+   if(!/\.(png|webp|jpe?g)$/i.test(f.name))throw Error('Choose PNG, JPEG or WebP images.')
+   const url=URL.createObjectURL(f),id='local-'+newKey()
+   const item={id,url,local:true,boxes:{},file:f.name,settings:{qualityKey:d.key,candidate,test,label:g.name+' · sample '+(test+1)}}
+   pending.push(item)
+   const im=await getImage(url)
+   item.f={0:features(im)};item.settings.width=im.naturalWidth;item.settings.height=im.naturalHeight
+  }
+ }catch(e){for(const r of pending)URL.revokeObjectURL(r.url);throw e}
+ for(const r of pending){
+  results.set(r.id,r);$('result').add(new Option(r.settings.label+' · '+r.file,r.id))
+ }
+ delete d.groups;gallery();draw()
+}
+async function qStart(retry=false){
+ if(qualityBusy||qualityStudy?.state==='rendering')return
+ qualityBusy=true;qCancel=false;qControls()
+ try{
+  if(active)throw Error('Wait for the current render to finish.')
+  if(retry){
+   const d=qualityStudy
+   if(!d)throw Error('Start a comparison first.')
+   d.state='scoring'
+   await qEvaluate(d,true);return
+  }
+  const d=qDesign()
+  if(d.plans){
+   if(!online||!d.plans[0].model)throw Error('Connect ComfyUI and choose a base checkpoint or use existing samples.')
+   for(const [k] of fields)if(!$(k).reportValidity())throw Error('Check '+k)
+   if(!confirm('Render '+d.plans.length+' images with '+d.plans[0].model+'?'+performanceEstimate(d.plans)+'\n'+d.names.map(n=>n||'Base model').join('\n')+'\n\n'+d.plans.filter(p=>p.candidate===0&&p.seed===d.plans[0].seed).map(p=>p.positive).join('\n')))return
+  }
+  await qPrepare(d);qGuard()
+  if(d.plans){
+   await api('run',{plans:d.plans})
+   d.state='rendering';qualityStudy=d;qReport(null);active=true
+   qProgress('Started · leave Studio open. You can use other tabs.')
+  }else{
+   await qImport(d)
+   qualityStudy=d;d.state='scoring';qReport(null)
+   await qEvaluate(d)
+  }
+ }catch(e){qFailure(e)}
+ finally{qualityBusy=false;qControls();qSave()}
+}
+$('qualityLab').ontoggle=()=>{if($('qualityLab').open){qFiles();qPreview()}}
+$('qualityLab').oninput=qPreview
+$('qualityRefresh').onclick=async()=>{try{await models();qFiles();qPreview()}catch(e){qProgress(e.message)}}
+$('qualityAdd').onclick=qGroup
+$('qualityCurrent').onclick=()=>{$('qualityPrompts').value=qPrompt();qPreview()}
+$('qualityExamples').onclick=()=>{$('qualityPrompts').value='portrait of an adult woman, looking at viewer, soft window light, detailed eyes\n'+
+ 'adult woman in a blue coat, three-quarter view, smiling, busy evening street, detailed eyes';qPreview()}
+$('qualityAssign').onclick=()=>openSection('training')
+$('qualityStart').onclick=()=>qStart()
+$('qualityRetry').onclick=()=>qStart(true)
+$('qualityStop').onclick=()=>{if(qualityStudy?.state==='rendering')$('stop').click();else qCancel=true}
+$('qualityPause').onclick=()=>$('pause').click()
+$('qualitySave').onclick=()=>{
+ const {fingerprints,profile,...report}=qualityStudy
+ save('lora-quality.json',{format:'studio-quality-1',...report})
+}
+qGroup();qGroup()
 
 apply(defaults,false);undo=null;selectTraining('style');refreshRefs();const initialModels=models().catch(e=>{if(!e.message.includes('Cannot reach ComfyUI'))note(e.message)});poll();setInterval(poll,4000)
 const tours=[

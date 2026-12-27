@@ -15,6 +15,49 @@ const w=dom.window,el=k=>w.document.getElementById(k),go=code=>w.eval(code),tick
 w.HTMLElement.prototype.scrollIntoView=()=>{}
 ;(async()=>{
  await tick();assert.deepEqual(errors,[]);assert.equal(el('run').disabled,false);assert.equal(go('plans().length'),1)
+ {
+  const state=go('snapshot()')
+  go("qFiles()")
+  for(const box of el('qualityFiles').querySelectorAll('input'))box.checked=true
+  el('qualityPrompts').value='portrait\nevening street'
+  el('qualitySeeds').value=2;el('qualityTrigger').value='my_style'
+  const study=go('qDesign()')
+  assert.equal(study.plans.length,12)
+  for(let i=0;i<12;i+=3){
+   const matched=study.plans.slice(i,i+3)
+   assert.equal(new Set(matched.map(p=>p.seed)).size,1)
+   assert.equal(new Set(matched.map(p=>p.positive)).size,1)
+   assert.equal(new Set(matched.map(p=>p.lora)).size,3)
+   assert(matched.every(p=>p.characterLora===''&&p.positive.startsWith('my_style, ')))
+  }
+  assert.notEqual(study.plans[0].seed,study.plans[3].seed)
+  assert.deepEqual(go('snapshot()'),state)
+  el('qualitySeeds').value=3
+  assert.throws(()=>go('qDesign()'),/16/)
+  el('qualitySeeds').value=2
+  go("selectTraining('character')")
+  assert(go("qDesign().plans.every(p=>!p.lora)"))
+  go("selectTraining('style')")
+  const out=go(`(()=>{
+    const v=n=>Array(28).fill(n),sample=(eyes,face,frame)=>({eyes:eyes==null?[]:[v(eyes),v(eyes)],face:[v(face)],frame:[v(frame)]})
+    const profile=qProfile([sample(.1,.1,.1)])
+    const score=s=>qScore(profile,s,[55,35,10])
+    const a=score(sample(.1,.1,.5)),b=score(sample(.5,.1,.1)),missing=score(sample(null,.1,.1))
+    const d={names:['one','two'],n:2,originals:[1,2,3]}
+    const rank=(x,y)=>qRank(d,[x,x,y,y].map((r,i)=>({...r,candidate:i>>1,test:i%2})))
+    return {a,b,missing,pick:rank(a,b).winner,tie:rank(a,a).winner,copy:rank({...a,copy:'original'},b).winner,
+     noEyes:rank(missing,b).winner,repeat:rank({...a,repeat:true},b).winner,inspection:rank(a,b).recommendation}
+  })()`)
+  assert(out.a.points>out.b.points)
+  assert.equal(out.a.eyeScores.length,2)
+  assert.equal(out.missing.eyes,0)
+  assert.equal(out.pick,0)
+  assert.equal(out.tie,null);assert.equal(out.copy,null);assert.equal(out.noEyes,null);assert.equal(out.repeat,null)
+  assert.match(out.inspection,/Tentative/)
+  assert.throws(()=>go("qRank({names:['one','two'],n:2},[])"),/Incomplete/)
+  el('qualityPrompts').value='';el('qualityTrigger').value=''
+  console.log('Quality Lab paired settings, both slots, eye priority, coverage, duplicates and ties passed')
+ }
  const original=go('JSON.stringify(snapshot())')
  go(`showPerformance({info:{device:'cpu',backend:'cpu',free:1400,total:7600},config:{mode:'Auto',threads:2,reserve:1024,temperature:85,learn:true},limits:{name:'Conservative',threads:2,reserve:1024,temperature:85},recommended:'Conservative',ms:7,samples:[{...base(),seconds:1200},{...base(),seconds:1080}]},true)`)
  assert.match(el('estimate').textContent,/19 min/)
