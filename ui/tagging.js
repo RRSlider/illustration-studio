@@ -5,8 +5,8 @@ const selectedRef=()=>refs[$('reference').selectedIndex]
 const visualMetadata=new Set(["acrylic_paint_(medium)", "anime_coloring", "ballpoint_pen_(medium)", "calligraphy_brush_(medium)", "colored_pencil_(medium)", "crosshatching", "faux_traditional_media", "graphite_(medium)", "greyscale", "halftone", "high_contrast", "ink_(medium)", "lineart", "marker_(medium)", "millipen_(medium)", "mixed_media", "monochrome", "nib_pen_(medium)", "no_lineart", "outline", "painterly", "painting_(medium)", "pastel_(medium)", "screentones", "sepia", "sketch", "traditional_media", "watercolor_(medium)", "watercolor_pencil_(medium)"])
 const visualLabels=new Set([...visualMetadata,...["candlelight", "backlighting", "sunlight", "moonlight", "sunset", "dappled_sunlight", "sidelighting", "spotlight", "light_rays", "neon_lights", "colored_shadow", "twilight", "shadow", "dusk", "night", "bokeh", "lens_flare"]])
 const frameTag=/^(portrait|close-up|extreme_close-up|upper_body|lower_body|full_body|cowboy_shot|wide_shot|very_wide_shot|from_(above|below|side|behind|outside)|profile|dutch_angle|foreshortening|looking_back|head_tilt|depth_of_field|perspective|pov|[a-z_]+_focus|over_the_shoulder|cropped|multiple_views|split_screen|fisheye|panorama|vanishing_point|three_quarter_view)$/
-const lightingTag=/^(light|lights|sunlight|sunbeam|sunset|sunrise|moonlight|night|dusk|twilight|dawn|shadow|shade|tree_shade|colored_shadow|afterglow|bokeh|lens_flare|glow|glowing|reflection|candlelight|candle|dappled_sunlight|spotlight|backlighting|sidelighting|rim_lighting|ambient_light|light_(particles|rays|trail)|(?:neon|stage|city|christmas)_lights|(?:ceiling|hanging)_light|volumetric_lighting|dark|dim_lighting)$/
-const renderingTag=/^(monochrome|multiple_monochrome|greyscale|grayscale|greyscale_with_colored_background|sepia|high_contrast|contrast|colorful|sketch|lineart|no_lineart|painterly|painting|watercolor|realistic|photorealistic|retro_artstyle|style_parody|official_style|anime_coloring|traditional_media|faux_traditional_media|pixel_art|3d|screentones|halftone|hatching_\(texture\)|linear_hatching|crosshatching|color_trace|(?:[a-z]+_)?outline|(?:ink|painting|watercolor|colored_pencil|pastel|acrylic_paint|pencil|graphite|ballpoint_pen|marker|watercolor_pencil|millipen|nib_pen)_\(medium\)|[a-z0-9_]+_\(style\))$/
+const lightingTag=/^(cloudy_day|shaded_face|light|lights|sunlight|sunbeam|sunset|sunrise|moonlight|night|dusk|twilight|dawn|shadow|shade|tree_shade|colored_shadow|afterglow|bokeh|lens_flare|glow|glowing|reflection|candlelight|candle|dappled_sunlight|spotlight|backlighting|sidelighting|rim_lighting|ambient_light|light_(particles|rays|trail)|(?:neon|stage|city|christmas)_lights|(?:ceiling|hanging)_light|volumetric_lighting|dark|dim_lighting)$/
+const renderingTag=/^(flat_color|pastel_colors|limited_palette|thick_lineart|monochrome|multiple_monochrome|greyscale|grayscale|greyscale_with_colored_background|sepia|high_contrast|contrast|colorful|sketch|lineart|no_lineart|painterly|painting|watercolor|realistic|photorealistic|retro_artstyle|style_parody|official_style|anime_coloring|traditional_media|faux_traditional_media|pixel_art|3d|screentones|halftone|hatching_\(texture\)|linear_hatching|crosshatching|color_trace|(?:[a-z]+_)?outline|(?:ink|painting|watercolor|colored_pencil|pastel|acrylic_paint|pencil|graphite|ballpoint_pen|marker|watercolor_pencil|millipen|nib_pen)_\(medium\)|[a-z0-9_]+_\(style\))$/
 function groupTag(t){
  if(frameTag.test(t))return 'Framing'
  if(lightingTag.test(t))return 'Lighting & effects'
@@ -17,32 +17,115 @@ function groupTag(t){
 }
 const draftGroup={'Framing':'tagFraming','Lighting & effects':'tagLighting','Rendering':'tagStyle'}
 function visualSuggestions(item){
- const hints=[],f=item?.f?.[0],box=item?.boxes?.[1]
- if(box?.[3]>=.45)hints.push(['tagFraming','close-up','Marked face occupies '+Math.round(box[3]*100)+'% of image height'])
- else if(box?.[3]>=.28)hints.push(['tagFraming','portrait','Marked face occupies '+Math.round(box[3]*100)+'% of image height'])
+ const hints=[],f=item?.f?.[0],box=item&&regionBoxes(item,'face')[0]
+ const face=item?.boxes?.[1]?'Marked face':'Detected face'
+ if(box?.[3]>=.45)hints.push(['tagFraming','close-up',face+' occupies '+Math.round(box[3]*100)+'% of image height'])
+ else if(box?.[3]>=.28)hints.push(['tagFraming','portrait',face+' occupies '+Math.round(box[3]*100)+'% of image height'])
  if(f?.length===8){
   if(f[6]>.5)hints.push(['tagLighting','dark','Dark pixels '+Math.round(f[6]*100)+'%'])
   if(f[0]>.29)hints.push(['tagStyle','high_contrast','Brightness deviation '+f[0].toFixed(2)])
   if(f[1]<.025&&f[2]<.04)hints.push(['tagStyle','greyscale','Very little color variation'])
  }
+ const v=item?.visualFeatures
+ if(v){
+  if(v.dark>.5)hints.push(['tagLighting','dark','Mostly dark pixels'])
+  if(v.contrast>.27)hints.push(['tagStyle','high_contrast','Brightness deviation '+v.contrast.toFixed(2)])
+  if(v.color<.025)hints.push(['tagStyle','greyscale','Very little color variation'])
+  if(v.rim<-.18&&v.dark>.12)hints.push(['tagLighting','shadow','Darker edges than center'])
+  if(v.color>.25&&f?.[2]>.12)hints.push(['tagStyle','colorful','Strong, varied colors'])
+ }
  return hints
 }
+function lookOptions(group,key,scores,item){
+ const floor=num(key+'Floor')/100
+ const ranked=Object.entries(scores).filter(([t,p])=>groupTag(t)===group&&p>=floor)
+  .sort((a,b)=>b[1]-a[1]).map(([t,p])=>[key,t,p.toFixed(2)+($('useLearning').checked&&corrections.has(item)?' calibrated':' raw')])
+ const review=$('useLearning').checked?uploadReviews.get(item):null
+ const votes=review?.votes||{}
+ const confirmed=Object.keys(votes).filter(t=>votes[t]===1&&groupTag(t)===group).map(t=>[key,t,'confirmed on this image'])
+ const similar=(review?.memory||[]).filter(m=>groupTag(m.tag)===group&&!votes[m.tag])
+  .map(m=>[key,m.tag,m.examples+' similar examples · '+Math.round(m.similarity*100)+'% similarity',m.examples>=2])
+ return [...confirmed,...ranked,...similar,...visualSuggestions(item).filter(h=>h[0]===key)]
+  .filter(([,t])=>votes[t]!==-1)
+}
+function measuredText(item,key){
+ if(tagMode())return ''
+ const v=item.visualFeatures,box=regionBoxes(item,'face')[0]
+ if(key==='tagFraming'){
+  if(box?.[3]>.04)return 'face filling about '+Math.round(box[3]*100)+'% of the image height'
+  return item.imageRatio?item.imageRatio>1.1?'horizontal composition':item.imageRatio<.9?'vertical composition':'square composition':''
+ }
+ if(!v||v.contrast<.035)return ''
+ if(key==='tagLighting'){
+  if(v.rim<-.12)return 'bright center with darker edges'
+  if(v.rim>.12)return 'brighter edges around a darker center'
+  if(v.dark<.03&&v.contrast<.2)return 'soft, low-contrast lighting'
+  if(v.dark>.28)return 'deep shadows'
+ }
+ if(key==='tagStyle'){
+  const palette=v.warmth>.075?'warm palette':v.warmth<-.075?'cool palette':''
+  const detail=v.edges>.12?'dense fine detail':v.contrast<.16?'soft tonal transitions':''
+  return [palette,detail].filter(Boolean).join(', ')
+ }
+ return ''
+}
+const estimatedFields=new Map()
+function clearEstimates(){
+ for(const [id,text] of estimatedFields)if(val(id)===text)$(id).value=''
+ estimatedFields.clear()
+ $('lookNote').textContent=''
+}
+async function fillLook(item){
+ if(!item||item!==selectedRef()||$('scanView').selectedIndex!==0||!scans.get(item)?.full)return
+ const scores=$('useLearning').checked&&corrections.has(item)?corrections.get(item):scans.get(item).full
+ if(!val('tagFraming').trim()&&!lookOptions('Framing','tagFraming',scores,item).some(o=>o[3]!==false)&&item.file){
+  try{await autoRegions(item)}catch{ /* Optional detector. Keep the tagger draft usable. */ }
+  if(item!==selectedRef()||$('scanView').selectedIndex!==0||scanning)return
+ }
+ const added=[],empty=[]
+ for(const [group,key] of Object.entries(draftGroup)){
+  if(val(key).trim())continue
+  const best=lookOptions(group,key,scores,item).find(option=>option[3]!==false)
+  const text=best?spelling(best[1]):measuredText(item,key)
+  if(!text){empty.push(group);continue}
+  $(key).value=text
+  estimatedFields.set(key,text)
+  added.push(group+' · '+text+' ('+(best?.[2]||'image measurement')+')')
+ }
+ $('lookNote').textContent=[added.length?'Review estimates · '+added.join(' · '):'',empty.length?'Insufficient evidence for '+empty.join(', ')+'. Try a lower field minimum or mark the face.':'',!added.length&&!empty.length?'All visual fields already have text.':''].filter(Boolean).join(' ')
+ if(added.length)$('saveTags').disabled=$('useDraftTags').disabled=false
+ draftSuggestions([scores],item,0)
+}
+bind('teachLook',()=>{
+ $('tagReview').open=true
+ $('visualVotes').checked=true
+ $('voteFilter').value=''
+ $('votedOnly').checked=false
+ reviewLimit=20
+ renderReviews()
+ $('tagReview').scrollIntoView({block:'start'})
+})
+bind('fillLook',()=>fillLook(selectedRef()))
+bind('useLook',()=>{
+ const text=Object.fromEntries(Object.entries(imagePrompts().text).filter(([k,v])=>k!=='scene'&&v.trim()))
+ if(!Object.keys(text).length){$('lookNote').textContent='Fill or enter at least one visual field first.';return}
+ if(text.framing)text.frame='Custom'
+ if(text.lighting)text.light='Custom'
+ apply(text);switchWorkspace('generate');$(Object.keys(text)[0]).focus()
+})
 function draftSuggestions(sets,item,view){
  const host=$('fieldSuggestions')
  host.replaceChildren()
  const single=view===0&&sets.length===1
+ $('fillLook').disabled=!single||scanning
  $('draftExtras').hidden=!single
  if(!single)return
- const visual=visualSuggestions(item)
  for(const [group,key] of Object.entries(draftGroup)){
-  const floor=num(key+'Floor')/100
-  const ranked=Object.entries(sets[0]).filter(([t,p])=>groupTag(t)===group&&p>=floor)
-    .sort((a,b)=>b[1]-a[1]).map(([t,p])=>[key,t,p.toFixed(2)+($('useLearning').checked&&corrections.has(item)?' calibrated':' raw')])
   const row=document.createElement('div'),label=document.createElement('small')
   label.textContent=group+' · '
   row.append(label)
   const used=new Set(val(key).split(',').map(canon))
-  for(const [,t,source] of [...ranked,...visual.filter(h=>h[0]===key)]){
+  for(const [,t,source] of lookOptions(group,key,sets[0],item)){
    if(used.has(t))continue
    used.add(t)
    const b=document.createElement('button')
@@ -80,9 +163,11 @@ function previewTags(force=false){
  fillTagDraft(tags)
 }
 function fillTagDraft(tags){
+ clearEstimates()
  const fields={tagSubject:[],tagFraming:[],tagLighting:[],tagStyle:[]}
  for(const t of tags){
   const field=draftGroup[groupTag(t)]||'tagSubject'
+  if(field!=='tagSubject'&&!chosen.size&&$('scanView').selectedIndex===0&&$('useLearning').checked&&uploadReviews.get(selectedRef())?.votes[t]===-1)continue
   fields[field].push(spelling(t))
  }
  for(const [k,list] of Object.entries(fields))$(k).value=list.join(', ')
@@ -265,11 +350,18 @@ async function saveReview(ref,tag,vote,missing=false){
   }
   if(selectedRef()!==ref)return
   if(missing&&vote===1){
+   if(!draftGroup[groupTag(tag)])$('visualVotes').checked=false
    $('missingTag').value='';$('voteFilter').value=tag;$('votedOnly').checked=true
   }
   $('voteNotice').textContent=tag+' · '+(vote===1?'Saved as correct':vote===-1?'Saved as incorrect':'Vote removed')+' · '+result.count+' reviewed images for this tag. '+(result.paused?'Score correction paused.':'Analyze again to refresh suggestions.')
  }catch(e){if(selectedRef()===ref)$('voteNotice').textContent=e.message}
- finally{review.busy=false;renderReviews()}
+ finally{
+  review.busy=false;renderReviews()
+  if(selectedRef()===ref&&$('scanView').selectedIndex===0){
+   const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref)?.full
+   if(scores)draftSuggestions([scores],ref,0)
+  }
+ }
 }
 function addReviewedTag(tag){
  const field=draftGroup[groupTag(tag)]||'tagSubject'
@@ -292,7 +384,8 @@ function renderReviews(){
  }
  const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref).full
  const filter=canon(val('voteFilter'))
- const examples=nearby
+ const visualOnly=$('visualVotes').checked
+ const examples=nearby.filter(m=>!visualOnly||draftGroup[groupTag(m.tag)])
  if(examples.length){
   const h=document.createElement('h4');h.textContent='Similar examples · review before using';hints.append(h)
   for(const m of examples){
@@ -306,14 +399,16 @@ function renderReviews(){
    hints.append(row)
   }
  }
- const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes)])]
+ const estimates=visualOnly?visualSuggestions(ref).map(h=>h[1]):[]
+ const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes),...estimates])]
+  .filter(tag=>!visualOnly||draftGroup[groupTag(tag)])
   .filter(tag=>tag.includes(filter)&&(!$('votedOnly').checked||Object.hasOwn(review.votes,tag)))
   .map(tag=>[tag,scores[tag]]).sort((a,b)=>(b[1]??2)-(a[1]??2))
  if(!rows.length)box.textContent='No matching predictions.'
  for(const [tag,p] of rows.slice(0,reviewLimit)){
   const row=document.createElement('div'),label=document.createElement('span')
   row.className='row';label.style.flex='1';label.style.overflowWrap='anywhere'
-  label.textContent=tag+' · '+(p==null?'Added manually':p.toFixed(2));row.append(label)
+  label.textContent=tag+' · '+(p==null?estimates.includes(tag)?'Image estimate':'Added manually':p.toFixed(2));row.append(label)
   if(review.votes[tag]===1){
    const add=document.createElement('button');add.textContent='+ Draft';add.onclick=()=>addReviewedTag(tag);row.append(add)
   }
@@ -322,7 +417,7 @@ function renderReviews(){
    b.textContent=title;b.setAttribute('aria-label',title+' '+tag)
    if(vote)b.setAttribute('aria-pressed',String(review.votes[tag]===vote))
    b.disabled=review.busy||vote===(review.votes[tag]||0)
-   b.onclick=()=>saveReview(ref,tag,vote)
+   b.onclick=()=>saveReview(ref,tag,vote,p==null&&vote!==0)
    row.append(b)
   }
   box.append(row)
@@ -333,7 +428,7 @@ function renderReviews(){
  }
 }
 $('tagReview').ontoggle=renderReviews
-for(const id of ['voteFilter','votedOnly'])$(id).oninput=()=>{reviewLimit=20;renderReviews()}
+for(const id of ['voteFilter','votedOnly','visualVotes'])$(id).oninput=()=>{reviewLimit=20;renderReviews()}
 function renderScan(reset=false){
  renderNames()
  const item=selectedRef(),view=$('scanView').selectedIndex,cut=num('cut')/100
@@ -390,6 +485,7 @@ async function analyzeItem(r,crop,identify=false){
   const ctx=c.getContext('2d'),[x,y,w,h]=box,W=w*im.naturalWidth,H=h*im.naturalHeight,k=448/Math.max(W,H)
   ctx.fillStyle='#fff';ctx.fillRect(0,0,448,448);ctx.imageSmoothingQuality='high'
   ctx.drawImage(im,x*im.naturalWidth,y*im.naturalHeight,W,H,(448-W*k)/2,(448-H*k)/2,W*k,H*k)
+  if(!crop&&W>0&&H>0)r.imageRatio=W/H
   const pixels=ctx.getImageData(0,0,448,448).data
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
@@ -421,6 +517,7 @@ async function scan(view){
  if(scanning)return
  const jobs=view===2?refs.filter(r=>r.file):[selectedRef()]
  if(!jobs.length||!jobs[0]?.file)throw Error('Add original images first.')
+ if(view===0)clearEstimates()
  const signature=view===0&&$('autoGenerateTags').checked?generateSignature():null
  scanning=true;cancelScan=false;$('stopScan').disabled=false
  $('scanView').selectedIndex=view;renderScan(true)
@@ -434,7 +531,13 @@ async function scan(view){
   $('scanMsg').textContent=(cancelScan?'Stopped · ':'Complete · ')+done+' of '+jobs.length+' checked'
  }catch(e){$('scanMsg').textContent=e.message}
  finally{scanning=false;$('stopScan').disabled=true;renderScan()}
- if(done===1&&!cancelScan)transferScan(jobs[0],signature)
+ if(done===1&&!cancelScan){
+  transferScan(jobs[0],signature)
+  if(view===0&&$('autoLook').checked&&jobs[0]===selectedRef()){
+   await fillLook(jobs[0])
+   if(jobs[0]===selectedRef()&&$('lookNote').textContent.startsWith('Review estimates'))$('scanMsg').textContent+=' · Review visual estimates in Prompts from this image.'
+  }
+ }
 }
 for(const [i,k] of ['scanOne','scanCrop','scanSet'].entries())bind(k,()=>scan(i))
 bind('stopScan',()=>{cancelScan=true})

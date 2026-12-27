@@ -171,6 +171,35 @@ body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
 #faceRows td,#faceRows th{padding:6px 3px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 #faceRows th:first-child{text-align:left;white-space:normal;min-width:7em}
 #faceRows tbody th{font-weight:normal}
+
+/* Keep native pickers and their popups legible in both workspace themes. */
+body{color-scheme:dark}
+body.light{color-scheme:light}
+select:not([multiple]):not([size]){
+ appearance:none;min-width:0;min-height:40px;line-height:1.4;cursor:pointer;
+ padding:9px 34px 9px 11px;text-overflow:ellipsis;
+ background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);
+ background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;
+ background-size:5px 5px;background-repeat:no-repeat
+}
+select option,select optgroup{background:var(--field);color:var(--text)}
+select:not(:disabled):hover,#tools>summary:hover{border-color:var(--tabInk)}
+select:disabled{cursor:default;opacity:.68}
+select option:disabled{color:var(--sub)}
+.grid:has(>label>select){grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#tools>summary{border:1px solid var(--line);border-radius:8px;background:var(--field);padding:8px 12px}
+#tools[open]>summary{border-color:var(--tabInk)}
+#tools>div{top:calc(100% + 6px);width:min(288px,90vw);padding:10px;box-shadow:0 10px 32px #0004}
+#tools>div>*,#tools .promptFiles{min-width:0;width:100%}
+#tools>div>label{margin:4px 8px}
+#tools small{color:var(--tabInk);margin-top:9px}
+.lookDraft{border-block:1px solid var(--line);margin-block:14px;padding-block:12px}
+.lookDraft small{display:block;margin-block:8px}
+#lookNote{font-size:14px;color:var(--tabInk);overflow-wrap:anywhere}
+#lookNote:empty{display:none}
+#fieldSuggestions>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#fieldSuggestions button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}
+@media(forced-colors:active){select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-right:9px}}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -477,13 +506,17 @@ body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
 <small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<label><input id="autoLook" type="checkbox" checked> Fill empty framing, lighting and rendering fields after Analyze reference</label>
+<small>Review estimates in Prompts from this image. They use the field minimums and local image measurements. Automatic transfer still uses your main cutoff.</small>
 <details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
 <p>Mark only tags you know. One vote per image and tag, saved locally across projects. Search includes scores below the cutoff. Future full-image scans use these votes with learned corrections on. This leaves the current draft and model weights unchanged.</p>
 <div class="row"><input id="missingTag" type="text" list="missingChoices" maxlength="100" autocomplete="off" placeholder="Type a missing tag" aria-label="Missing tag"><datalist id="missingChoices"></datalist><button id="learnMissing">Add missing tag</button></div>
 <small>Choose a Danbooru suggestion or enter your own label. Studio remembers a visual example locally. Use + Draft to include it in this prompt.</small>
 <div id="memoryHints"></div>
 <div class="row"><input id="voteFilter" type="search" aria-label="Find a predicted tag" placeholder="Find any scored tag"><label><input type="checkbox" id="votedOnly"> Reviewed only</label></div>
-<small id="voteNotice" role="status"></small><div id="voteList"></div></details>
+<small id="voteNotice" role="status"></small><label><input id="visualVotes" type="checkbox"> Show only framing, lighting and rendering tags</label>
+<small>Teach one tag at a time, such as upper_body, backlighting or anime_coloring. Confirm only visible traits. Votes are shared across projects.</small>
+<div id="voteList"></div></details>
 <details id="promptPanel">
 <summary>Image2Prompt · optional second opinion</summary>
 <p>Run damoncao’s model on one full reference. Analyze with the standard tagger first to compare suggestions. Download once, then analyze locally. This uses more memory than the standard tagger and can take several minutes on CPU.</p>
@@ -508,11 +541,16 @@ body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
 <small>Enter names, select local suggestions or import Image2Prompt JSON. Review character and series tags before enabling them.</small>
 <small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
 <label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
+<div class="lookDraft">
+<div class="row"><button id="fillLook" disabled>Fill empty visual fields</button><button id="teachLook">Teach visual tags</button><button id="useLook" class="primary">Use visual fields only</button></div>
+<small>Replace only nonempty framing, lighting and rendering in Generate. Your subject and negative prompt stay intact. Undo settings restores the previous values.</small>
+<p id="lookNote" role="status"></p>
 <label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
 <label>Lighting<textarea id="tagLighting" rows="2"></textarea></label>
 <label>Rendering<textarea id="tagStyle" rows="2"></textarea></label>
+</div>
 <details id="draftExtras" hidden><summary>More framing, lighting and rendering suggestions</summary>
-<p>Tap a suggestion to append it to that field. These minimum scores only affect this list. Check low scores visually. Pixel and marked face hints are separate estimates. Refresh draft or changing tags replaces edits.</p>
+<p>Tap a suggestion to append it to that field. These minimum scores apply to suggestions and filling empty fields. Check weak predictions visually. Pixel and face estimates are independent of tag scores. Refresh draft or changing tags replaces edits.</p>
 <div class="grid"><label>Framing minimum<select id="tagFramingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Lighting minimum<select id="tagLightingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Rendering minimum<select id="tagStyleFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label></div><div id="fieldSuggestions"></div></details></details>
 <label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
 <button id="applyChosen">Append selected</button>
@@ -1972,8 +2010,8 @@ const selectedRef=()=>refs[$('reference').selectedIndex]
 const visualMetadata=new Set(["acrylic_paint_(medium)", "anime_coloring", "ballpoint_pen_(medium)", "calligraphy_brush_(medium)", "colored_pencil_(medium)", "crosshatching", "faux_traditional_media", "graphite_(medium)", "greyscale", "halftone", "high_contrast", "ink_(medium)", "lineart", "marker_(medium)", "millipen_(medium)", "mixed_media", "monochrome", "nib_pen_(medium)", "no_lineart", "outline", "painterly", "painting_(medium)", "pastel_(medium)", "screentones", "sepia", "sketch", "traditional_media", "watercolor_(medium)", "watercolor_pencil_(medium)"])
 const visualLabels=new Set([...visualMetadata,...["candlelight", "backlighting", "sunlight", "moonlight", "sunset", "dappled_sunlight", "sidelighting", "spotlight", "light_rays", "neon_lights", "colored_shadow", "twilight", "shadow", "dusk", "night", "bokeh", "lens_flare"]])
 const frameTag=/^(portrait|close-up|extreme_close-up|upper_body|lower_body|full_body|cowboy_shot|wide_shot|very_wide_shot|from_(above|below|side|behind|outside)|profile|dutch_angle|foreshortening|looking_back|head_tilt|depth_of_field|perspective|pov|[a-z_]+_focus|over_the_shoulder|cropped|multiple_views|split_screen|fisheye|panorama|vanishing_point|three_quarter_view)$/
-const lightingTag=/^(light|lights|sunlight|sunbeam|sunset|sunrise|moonlight|night|dusk|twilight|dawn|shadow|shade|tree_shade|colored_shadow|afterglow|bokeh|lens_flare|glow|glowing|reflection|candlelight|candle|dappled_sunlight|spotlight|backlighting|sidelighting|rim_lighting|ambient_light|light_(particles|rays|trail)|(?:neon|stage|city|christmas)_lights|(?:ceiling|hanging)_light|volumetric_lighting|dark|dim_lighting)$/
-const renderingTag=/^(monochrome|multiple_monochrome|greyscale|grayscale|greyscale_with_colored_background|sepia|high_contrast|contrast|colorful|sketch|lineart|no_lineart|painterly|painting|watercolor|realistic|photorealistic|retro_artstyle|style_parody|official_style|anime_coloring|traditional_media|faux_traditional_media|pixel_art|3d|screentones|halftone|hatching_\(texture\)|linear_hatching|crosshatching|color_trace|(?:[a-z]+_)?outline|(?:ink|painting|watercolor|colored_pencil|pastel|acrylic_paint|pencil|graphite|ballpoint_pen|marker|watercolor_pencil|millipen|nib_pen)_\(medium\)|[a-z0-9_]+_\(style\))$/
+const lightingTag=/^(cloudy_day|shaded_face|light|lights|sunlight|sunbeam|sunset|sunrise|moonlight|night|dusk|twilight|dawn|shadow|shade|tree_shade|colored_shadow|afterglow|bokeh|lens_flare|glow|glowing|reflection|candlelight|candle|dappled_sunlight|spotlight|backlighting|sidelighting|rim_lighting|ambient_light|light_(particles|rays|trail)|(?:neon|stage|city|christmas)_lights|(?:ceiling|hanging)_light|volumetric_lighting|dark|dim_lighting)$/
+const renderingTag=/^(flat_color|pastel_colors|limited_palette|thick_lineart|monochrome|multiple_monochrome|greyscale|grayscale|greyscale_with_colored_background|sepia|high_contrast|contrast|colorful|sketch|lineart|no_lineart|painterly|painting|watercolor|realistic|photorealistic|retro_artstyle|style_parody|official_style|anime_coloring|traditional_media|faux_traditional_media|pixel_art|3d|screentones|halftone|hatching_\(texture\)|linear_hatching|crosshatching|color_trace|(?:[a-z]+_)?outline|(?:ink|painting|watercolor|colored_pencil|pastel|acrylic_paint|pencil|graphite|ballpoint_pen|marker|watercolor_pencil|millipen|nib_pen)_\(medium\)|[a-z0-9_]+_\(style\))$/
 function groupTag(t){
  if(frameTag.test(t))return 'Framing'
  if(lightingTag.test(t))return 'Lighting & effects'
@@ -1984,32 +2022,115 @@ function groupTag(t){
 }
 const draftGroup={'Framing':'tagFraming','Lighting & effects':'tagLighting','Rendering':'tagStyle'}
 function visualSuggestions(item){
- const hints=[],f=item?.f?.[0],box=item?.boxes?.[1]
- if(box?.[3]>=.45)hints.push(['tagFraming','close-up','Marked face occupies '+Math.round(box[3]*100)+'% of image height'])
- else if(box?.[3]>=.28)hints.push(['tagFraming','portrait','Marked face occupies '+Math.round(box[3]*100)+'% of image height'])
+ const hints=[],f=item?.f?.[0],box=item&&regionBoxes(item,'face')[0]
+ const face=item?.boxes?.[1]?'Marked face':'Detected face'
+ if(box?.[3]>=.45)hints.push(['tagFraming','close-up',face+' occupies '+Math.round(box[3]*100)+'% of image height'])
+ else if(box?.[3]>=.28)hints.push(['tagFraming','portrait',face+' occupies '+Math.round(box[3]*100)+'% of image height'])
  if(f?.length===8){
   if(f[6]>.5)hints.push(['tagLighting','dark','Dark pixels '+Math.round(f[6]*100)+'%'])
   if(f[0]>.29)hints.push(['tagStyle','high_contrast','Brightness deviation '+f[0].toFixed(2)])
   if(f[1]<.025&&f[2]<.04)hints.push(['tagStyle','greyscale','Very little color variation'])
  }
+ const v=item?.visualFeatures
+ if(v){
+  if(v.dark>.5)hints.push(['tagLighting','dark','Mostly dark pixels'])
+  if(v.contrast>.27)hints.push(['tagStyle','high_contrast','Brightness deviation '+v.contrast.toFixed(2)])
+  if(v.color<.025)hints.push(['tagStyle','greyscale','Very little color variation'])
+  if(v.rim<-.18&&v.dark>.12)hints.push(['tagLighting','shadow','Darker edges than center'])
+  if(v.color>.25&&f?.[2]>.12)hints.push(['tagStyle','colorful','Strong, varied colors'])
+ }
  return hints
 }
+function lookOptions(group,key,scores,item){
+ const floor=num(key+'Floor')/100
+ const ranked=Object.entries(scores).filter(([t,p])=>groupTag(t)===group&&p>=floor)
+  .sort((a,b)=>b[1]-a[1]).map(([t,p])=>[key,t,p.toFixed(2)+($('useLearning').checked&&corrections.has(item)?' calibrated':' raw')])
+ const review=$('useLearning').checked?uploadReviews.get(item):null
+ const votes=review?.votes||{}
+ const confirmed=Object.keys(votes).filter(t=>votes[t]===1&&groupTag(t)===group).map(t=>[key,t,'confirmed on this image'])
+ const similar=(review?.memory||[]).filter(m=>groupTag(m.tag)===group&&!votes[m.tag])
+  .map(m=>[key,m.tag,m.examples+' similar examples · '+Math.round(m.similarity*100)+'% similarity',m.examples>=2])
+ return [...confirmed,...ranked,...similar,...visualSuggestions(item).filter(h=>h[0]===key)]
+  .filter(([,t])=>votes[t]!==-1)
+}
+function measuredText(item,key){
+ if(tagMode())return ''
+ const v=item.visualFeatures,box=regionBoxes(item,'face')[0]
+ if(key==='tagFraming'){
+  if(box?.[3]>.04)return 'face filling about '+Math.round(box[3]*100)+'% of the image height'
+  return item.imageRatio?item.imageRatio>1.1?'horizontal composition':item.imageRatio<.9?'vertical composition':'square composition':''
+ }
+ if(!v||v.contrast<.035)return ''
+ if(key==='tagLighting'){
+  if(v.rim<-.12)return 'bright center with darker edges'
+  if(v.rim>.12)return 'brighter edges around a darker center'
+  if(v.dark<.03&&v.contrast<.2)return 'soft, low-contrast lighting'
+  if(v.dark>.28)return 'deep shadows'
+ }
+ if(key==='tagStyle'){
+  const palette=v.warmth>.075?'warm palette':v.warmth<-.075?'cool palette':''
+  const detail=v.edges>.12?'dense fine detail':v.contrast<.16?'soft tonal transitions':''
+  return [palette,detail].filter(Boolean).join(', ')
+ }
+ return ''
+}
+const estimatedFields=new Map()
+function clearEstimates(){
+ for(const [id,text] of estimatedFields)if(val(id)===text)$(id).value=''
+ estimatedFields.clear()
+ $('lookNote').textContent=''
+}
+async function fillLook(item){
+ if(!item||item!==selectedRef()||$('scanView').selectedIndex!==0||!scans.get(item)?.full)return
+ const scores=$('useLearning').checked&&corrections.has(item)?corrections.get(item):scans.get(item).full
+ if(!val('tagFraming').trim()&&!lookOptions('Framing','tagFraming',scores,item).some(o=>o[3]!==false)&&item.file){
+  try{await autoRegions(item)}catch{ /* Optional detector. Keep the tagger draft usable. */ }
+  if(item!==selectedRef()||$('scanView').selectedIndex!==0||scanning)return
+ }
+ const added=[],empty=[]
+ for(const [group,key] of Object.entries(draftGroup)){
+  if(val(key).trim())continue
+  const best=lookOptions(group,key,scores,item).find(option=>option[3]!==false)
+  const text=best?spelling(best[1]):measuredText(item,key)
+  if(!text){empty.push(group);continue}
+  $(key).value=text
+  estimatedFields.set(key,text)
+  added.push(group+' · '+text+' ('+(best?.[2]||'image measurement')+')')
+ }
+ $('lookNote').textContent=[added.length?'Review estimates · '+added.join(' · '):'',empty.length?'Insufficient evidence for '+empty.join(', ')+'. Try a lower field minimum or mark the face.':'',!added.length&&!empty.length?'All visual fields already have text.':''].filter(Boolean).join(' ')
+ if(added.length)$('saveTags').disabled=$('useDraftTags').disabled=false
+ draftSuggestions([scores],item,0)
+}
+bind('teachLook',()=>{
+ $('tagReview').open=true
+ $('visualVotes').checked=true
+ $('voteFilter').value=''
+ $('votedOnly').checked=false
+ reviewLimit=20
+ renderReviews()
+ $('tagReview').scrollIntoView({block:'start'})
+})
+bind('fillLook',()=>fillLook(selectedRef()))
+bind('useLook',()=>{
+ const text=Object.fromEntries(Object.entries(imagePrompts().text).filter(([k,v])=>k!=='scene'&&v.trim()))
+ if(!Object.keys(text).length){$('lookNote').textContent='Fill or enter at least one visual field first.';return}
+ if(text.framing)text.frame='Custom'
+ if(text.lighting)text.light='Custom'
+ apply(text);switchWorkspace('generate');$(Object.keys(text)[0]).focus()
+})
 function draftSuggestions(sets,item,view){
  const host=$('fieldSuggestions')
  host.replaceChildren()
  const single=view===0&&sets.length===1
+ $('fillLook').disabled=!single||scanning
  $('draftExtras').hidden=!single
  if(!single)return
- const visual=visualSuggestions(item)
  for(const [group,key] of Object.entries(draftGroup)){
-  const floor=num(key+'Floor')/100
-  const ranked=Object.entries(sets[0]).filter(([t,p])=>groupTag(t)===group&&p>=floor)
-    .sort((a,b)=>b[1]-a[1]).map(([t,p])=>[key,t,p.toFixed(2)+($('useLearning').checked&&corrections.has(item)?' calibrated':' raw')])
   const row=document.createElement('div'),label=document.createElement('small')
   label.textContent=group+' · '
   row.append(label)
   const used=new Set(val(key).split(',').map(canon))
-  for(const [,t,source] of [...ranked,...visual.filter(h=>h[0]===key)]){
+  for(const [,t,source] of lookOptions(group,key,sets[0],item)){
    if(used.has(t))continue
    used.add(t)
    const b=document.createElement('button')
@@ -2047,9 +2168,11 @@ function previewTags(force=false){
  fillTagDraft(tags)
 }
 function fillTagDraft(tags){
+ clearEstimates()
  const fields={tagSubject:[],tagFraming:[],tagLighting:[],tagStyle:[]}
  for(const t of tags){
   const field=draftGroup[groupTag(t)]||'tagSubject'
+  if(field!=='tagSubject'&&!chosen.size&&$('scanView').selectedIndex===0&&$('useLearning').checked&&uploadReviews.get(selectedRef())?.votes[t]===-1)continue
   fields[field].push(spelling(t))
  }
  for(const [k,list] of Object.entries(fields))$(k).value=list.join(', ')
@@ -2232,11 +2355,18 @@ async function saveReview(ref,tag,vote,missing=false){
   }
   if(selectedRef()!==ref)return
   if(missing&&vote===1){
+   if(!draftGroup[groupTag(tag)])$('visualVotes').checked=false
    $('missingTag').value='';$('voteFilter').value=tag;$('votedOnly').checked=true
   }
   $('voteNotice').textContent=tag+' · '+(vote===1?'Saved as correct':vote===-1?'Saved as incorrect':'Vote removed')+' · '+result.count+' reviewed images for this tag. '+(result.paused?'Score correction paused.':'Analyze again to refresh suggestions.')
  }catch(e){if(selectedRef()===ref)$('voteNotice').textContent=e.message}
- finally{review.busy=false;renderReviews()}
+ finally{
+  review.busy=false;renderReviews()
+  if(selectedRef()===ref&&$('scanView').selectedIndex===0){
+   const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref)?.full
+   if(scores)draftSuggestions([scores],ref,0)
+  }
+ }
 }
 function addReviewedTag(tag){
  const field=draftGroup[groupTag(tag)]||'tagSubject'
@@ -2259,7 +2389,8 @@ function renderReviews(){
  }
  const scores=($('useLearning').checked&&corrections.get(ref))||scans.get(ref).full
  const filter=canon(val('voteFilter'))
- const examples=nearby
+ const visualOnly=$('visualVotes').checked
+ const examples=nearby.filter(m=>!visualOnly||draftGroup[groupTag(m.tag)])
  if(examples.length){
   const h=document.createElement('h4');h.textContent='Similar examples · review before using';hints.append(h)
   for(const m of examples){
@@ -2273,14 +2404,16 @@ function renderReviews(){
    hints.append(row)
   }
  }
- const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes)])]
+ const estimates=visualOnly?visualSuggestions(ref).map(h=>h[1]):[]
+ const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes),...estimates])]
+  .filter(tag=>!visualOnly||draftGroup[groupTag(tag)])
   .filter(tag=>tag.includes(filter)&&(!$('votedOnly').checked||Object.hasOwn(review.votes,tag)))
   .map(tag=>[tag,scores[tag]]).sort((a,b)=>(b[1]??2)-(a[1]??2))
  if(!rows.length)box.textContent='No matching predictions.'
  for(const [tag,p] of rows.slice(0,reviewLimit)){
   const row=document.createElement('div'),label=document.createElement('span')
   row.className='row';label.style.flex='1';label.style.overflowWrap='anywhere'
-  label.textContent=tag+' · '+(p==null?'Added manually':p.toFixed(2));row.append(label)
+  label.textContent=tag+' · '+(p==null?estimates.includes(tag)?'Image estimate':'Added manually':p.toFixed(2));row.append(label)
   if(review.votes[tag]===1){
    const add=document.createElement('button');add.textContent='+ Draft';add.onclick=()=>addReviewedTag(tag);row.append(add)
   }
@@ -2289,7 +2422,7 @@ function renderReviews(){
    b.textContent=title;b.setAttribute('aria-label',title+' '+tag)
    if(vote)b.setAttribute('aria-pressed',String(review.votes[tag]===vote))
    b.disabled=review.busy||vote===(review.votes[tag]||0)
-   b.onclick=()=>saveReview(ref,tag,vote)
+   b.onclick=()=>saveReview(ref,tag,vote,p==null&&vote!==0)
    row.append(b)
   }
   box.append(row)
@@ -2300,7 +2433,7 @@ function renderReviews(){
  }
 }
 $('tagReview').ontoggle=renderReviews
-for(const id of ['voteFilter','votedOnly'])$(id).oninput=()=>{reviewLimit=20;renderReviews()}
+for(const id of ['voteFilter','votedOnly','visualVotes'])$(id).oninput=()=>{reviewLimit=20;renderReviews()}
 function renderScan(reset=false){
  renderNames()
  const item=selectedRef(),view=$('scanView').selectedIndex,cut=num('cut')/100
@@ -2357,6 +2490,7 @@ async function analyzeItem(r,crop,identify=false){
   const ctx=c.getContext('2d'),[x,y,w,h]=box,W=w*im.naturalWidth,H=h*im.naturalHeight,k=448/Math.max(W,H)
   ctx.fillStyle='#fff';ctx.fillRect(0,0,448,448);ctx.imageSmoothingQuality='high'
   ctx.drawImage(im,x*im.naturalWidth,y*im.naturalHeight,W,H,(448-W*k)/2,(448-H*k)/2,W*k,H*k)
+  if(!crop&&W>0&&H>0)r.imageRatio=W/H
   const pixels=ctx.getImageData(0,0,448,448).data
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
@@ -2388,6 +2522,7 @@ async function scan(view){
  if(scanning)return
  const jobs=view===2?refs.filter(r=>r.file):[selectedRef()]
  if(!jobs.length||!jobs[0]?.file)throw Error('Add original images first.')
+ if(view===0)clearEstimates()
  const signature=view===0&&$('autoGenerateTags').checked?generateSignature():null
  scanning=true;cancelScan=false;$('stopScan').disabled=false
  $('scanView').selectedIndex=view;renderScan(true)
@@ -2401,7 +2536,13 @@ async function scan(view){
   $('scanMsg').textContent=(cancelScan?'Stopped · ':'Complete · ')+done+' of '+jobs.length+' checked'
  }catch(e){$('scanMsg').textContent=e.message}
  finally{scanning=false;$('stopScan').disabled=true;renderScan()}
- if(done===1&&!cancelScan)transferScan(jobs[0],signature)
+ if(done===1&&!cancelScan){
+  transferScan(jobs[0],signature)
+  if(view===0&&$('autoLook').checked&&jobs[0]===selectedRef()){
+   await fillLook(jobs[0])
+   if(jobs[0]===selectedRef()&&$('lookNote').textContent.startsWith('Review estimates'))$('scanMsg').textContent+=' · Review visual estimates in Prompts from this image.'
+  }
+ }
 }
 for(const [i,k] of ['scanOne','scanCrop','scanSet'].entries())bind(k,()=>scan(i))
 bind('stopScan',()=>{cancelScan=true})

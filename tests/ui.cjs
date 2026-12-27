@@ -3,6 +3,7 @@ const html=fs.readFileSync('index.html','utf8')
 let errors=[],requests=[],fake={items:[],busy:false,msg:'Ready'}
 const dom=new JSDOM(html,{url:'http://127.0.0.1:3000/test/',runScripts:'dangerously',beforeParse(w){
  w.addEventListener('error',e=>errors.push(e.error))
+ w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,YQ=='
  w.HTMLCanvasElement.prototype.getContext=()=>({fillRect(){},clearRect(){},fillText(){},drawImage(){},getImageData(){return {data:new Uint8Array(192*192*4)}},strokeRect(){}})
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
  w.HTMLDialogElement.prototype.close=function(){this.open=false}
@@ -625,6 +626,37 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(go('visualSuggestions({f:{0:[.3,.01,.01,.1,.1,.1,.6,.1]},boxes:{1:[0,0,.4,.5]}}).length'),4)
  el('useLearning').checked=true;go('corrections.delete(refs[0]);renderScan()')
  console.log('Learned confidence, draft grouping, individual thresholds and visual hints passed')
+ {
+  const before=go('snapshot()')
+  go("uploadReviews.set(selectedRef(),{digest:'visual',votes:{moonlight:-1},memory:[{tag:'anime_coloring',examples:2,similarity:.83}]}); corrections.set(selectedRef(),{blue_hair:.91,moonlight:.33,sunlight:.22}); selectedRef().detected={faceBox:[.1,.1,.6,.6]};renderScan(true)")
+  await el('fillLook').onclick()
+  assert.equal(el('tagFraming').value,'close-up')
+  assert.equal(el('tagLighting').value,'sunlight')
+  assert.equal(el('tagStyle').value,'anime_coloring')
+  assert(el('lookNote').textContent.includes('2 similar examples'))
+  el('tagStyle').value='user edit'
+  await el('fillLook').onclick()
+  assert.equal(el('tagStyle').value,'user edit')
+  el('tagLighting').value=''
+  await el('useLook').onclick()
+  assert.equal(el('framing').value,'close-up')
+  assert.equal(el('frame').value,'Custom')
+  assert.equal(el('style').value,'user edit')
+  for(const k of ['negative','scene','lighting','light'])assert.equal(el(k).value,before[k])
+  el('undo').click()
+  assert.equal(el('style').value,before.style)
+  await el('teachLook').onclick()
+  assert(el('visualVotes').checked)
+  assert(!el('voteList').textContent.includes('blue_hair'))
+  assert(el('voteList').textContent.includes('sunlight'))
+  el('visualVotes').checked=false;el('tagReview').open=false
+  el('promptMode').value='Danbooru tags'
+  assert.equal(go('measuredText({visualFeatures:{warmth:.3,contrast:.2}},"tagStyle")'),'')
+  el('promptMode').value='Free text'
+  assert.equal(go('measuredText({visualFeatures:{warmth:.3,contrast:.2}},"tagStyle")'),'warm palette')
+  el('promptMode').value=before.promptMode
+  go('uploadReviews.delete(selectedRef()); corrections.delete(selectedRef()); delete selectedRef().detected; renderScan(true)')
+ }
  const initialOpinionDraft=el('tagSubject').value
  el("tagFraming").value="from_above";el("characterTags").value="";el("tagLighting").value=""
  go("secondOpinions.set(selectedRef(),{general_tags:['moonlight','from above','from_above'],character_tags:['test_name'],copyright_tags:[]});showOpinion()")
@@ -848,6 +880,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   }
   if(d.action==='batchArchives')return ok({archives:[],lessons:0})
   if(d.action==='state')return ok({busy:!finishJobs,items:[],msg:'Background job'})
+  if(d.action==='optMeasure')return ok({faceBox:[.1,.1,.6,.59]})
   if(d.action==='calibrated'){await scanGate;return ok({raw:{sky:.93},scores:{sky:.96}})}
   return tabFetch(url,opts)
  }

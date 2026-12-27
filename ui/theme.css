@@ -169,3 +169,32 @@ body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
 #faceRows td,#faceRows th{padding:6px 3px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 #faceRows th:first-child{text-align:left;white-space:normal;min-width:7em}
 #faceRows tbody th{font-weight:normal}
+
+/* Keep native pickers and their popups legible in both workspace themes. */
+body{color-scheme:dark}
+body.light{color-scheme:light}
+select:not([multiple]):not([size]){
+ appearance:none;min-width:0;min-height:40px;line-height:1.4;cursor:pointer;
+ padding:9px 34px 9px 11px;text-overflow:ellipsis;
+ background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);
+ background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;
+ background-size:5px 5px;background-repeat:no-repeat
+}
+select option,select optgroup{background:var(--field);color:var(--text)}
+select:not(:disabled):hover,#tools>summary:hover{border-color:var(--tabInk)}
+select:disabled{cursor:default;opacity:.68}
+select option:disabled{color:var(--sub)}
+.grid:has(>label>select){grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#tools>summary{border:1px solid var(--line);border-radius:8px;background:var(--field);padding:8px 12px}
+#tools[open]>summary{border-color:var(--tabInk)}
+#tools>div{top:calc(100% + 6px);width:min(288px,90vw);padding:10px;box-shadow:0 10px 32px #0004}
+#tools>div>*,#tools .promptFiles{min-width:0;width:100%}
+#tools>div>label{margin:4px 8px}
+#tools small{color:var(--tabInk);margin-top:9px}
+.lookDraft{border-block:1px solid var(--line);margin-block:14px;padding-block:12px}
+.lookDraft small{display:block;margin-block:8px}
+#lookNote{font-size:14px;color:var(--tabInk);overflow-wrap:anywhere}
+#lookNote:empty{display:none}
+#fieldSuggestions>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#fieldSuggestions button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}
+@media(forced-colors:active){select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-right:9px}}

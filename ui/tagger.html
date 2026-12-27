@@ -8,13 +8,17 @@
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
 <small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<label><input id="autoLook" type="checkbox" checked> Fill empty framing, lighting and rendering fields after Analyze reference</label>
+<small>Review estimates in Prompts from this image. They use the field minimums and local image measurements. Automatic transfer still uses your main cutoff.</small>
 <details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
 <p>Mark only tags you know. One vote per image and tag, saved locally across projects. Search includes scores below the cutoff. Future full-image scans use these votes with learned corrections on. This leaves the current draft and model weights unchanged.</p>
 <div class="row"><input id="missingTag" type="text" list="missingChoices" maxlength="100" autocomplete="off" placeholder="Type a missing tag" aria-label="Missing tag"><datalist id="missingChoices"></datalist><button id="learnMissing">Add missing tag</button></div>
 <small>Choose a Danbooru suggestion or enter your own label. Studio remembers a visual example locally. Use + Draft to include it in this prompt.</small>
 <div id="memoryHints"></div>
 <div class="row"><input id="voteFilter" type="search" aria-label="Find a predicted tag" placeholder="Find any scored tag"><label><input type="checkbox" id="votedOnly"> Reviewed only</label></div>
-<small id="voteNotice" role="status"></small><div id="voteList"></div></details>
+<small id="voteNotice" role="status"></small><label><input id="visualVotes" type="checkbox"> Show only framing, lighting and rendering tags</label>
+<small>Teach one tag at a time, such as upper_body, backlighting or anime_coloring. Confirm only visible traits. Votes are shared across projects.</small>
+<div id="voteList"></div></details>
 <details id="promptPanel">
 <summary>Image2Prompt · optional second opinion</summary>
 <p>Run damoncao’s model on one full reference. Analyze with the standard tagger first to compare suggestions. Download once, then analyze locally. This uses more memory than the standard tagger and can take several minutes on CPU.</p>
@@ -39,11 +43,16 @@
 <small>Enter names, select local suggestions or import Image2Prompt JSON. Review character and series tags before enabling them.</small>
 <small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
 <label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
+<div class="lookDraft">
+<div class="row"><button id="fillLook" disabled>Fill empty visual fields</button><button id="teachLook">Teach visual tags</button><button id="useLook" class="primary">Use visual fields only</button></div>
+<small>Replace only nonempty framing, lighting and rendering in Generate. Your subject and negative prompt stay intact. Undo settings restores the previous values.</small>
+<p id="lookNote" role="status"></p>
 <label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
 <label>Lighting<textarea id="tagLighting" rows="2"></textarea></label>
 <label>Rendering<textarea id="tagStyle" rows="2"></textarea></label>
+</div>
 <details id="draftExtras" hidden><summary>More framing, lighting and rendering suggestions</summary>
-<p>Tap a suggestion to append it to that field. These minimum scores only affect this list. Check low scores visually. Pixel and marked face hints are separate estimates. Refresh draft or changing tags replaces edits.</p>
+<p>Tap a suggestion to append it to that field. These minimum scores apply to suggestions and filling empty fields. Check weak predictions visually. Pixel and face estimates are independent of tag scores. Refresh draft or changing tags replaces edits.</p>
 <div class="grid"><label>Framing minimum<select id="tagFramingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Lighting minimum<select id="tagLightingFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label><label>Rendering minimum<select id="tagStyleFloor"><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option><option value="75">75%</option></select></label></div><div id="fieldSuggestions"></div></details></details>
 <label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
 <button id="applyChosen">Append selected</button>
