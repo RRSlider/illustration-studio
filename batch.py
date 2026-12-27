@@ -1024,7 +1024,10 @@ def refresh_signal(db, gid, pid):
 
 def page_record(src, pid, digest, prediction):
     raw = prediction["raw"]
-    known = vocabulary() if (tagger.root / "selected_tags.csv").exists() else set(raw)
+    try:
+        known = vocabulary()
+    except FileNotFoundError:
+        known = set(raw)
     key = (src["gid"], pid)
     with DB() as db:
         page_schema(db)
