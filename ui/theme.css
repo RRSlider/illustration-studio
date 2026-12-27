@@ -163,3 +163,9 @@ body[data-detail=Simple] #spaceGenerate #connection:empty{display:none}
 @media(max-width:560px){#workspaceTabs{display:flex;overflow:auto}#workspaceTabs button{flex:0 0 auto;padding:0 10px}}
 #guideStages button{padding:6px 8px;font-size:13px}#guideStages [aria-pressed=true]{color:var(--tabInk);border-color:currentColor}
 #guideStages,#guideReady{display:flex;margin:10px 0}
+#faceRows{overflow-x:auto;overflow-wrap:anywhere}
+#faceRows table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+#faceRows caption{text-align:left;font-weight:bold;padding:6px 0}
+#faceRows td,#faceRows th{padding:6px 3px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+#faceRows th:first-child{text-align:left;white-space:normal;min-width:7em}
+#faceRows tbody th{font-weight:normal}

@@ -50,7 +50,7 @@ function labelView(sample,item){
 }
 function compareVisual(sample,profile,weights,matchViews=true){
  const [view,scale=1]=sample.View||[]
- const parts=[],scores={}
+ const parts=[],scores={},details={}
  let sum=0,total=0,possible=0
  const similar=(key,useView)=>{
   const full=profile[key],group=useView?full?.views?.[view]:full
@@ -68,6 +68,7 @@ function compareVisual(sample,profile,weights,matchViews=true){
   if(extra){
    const detail=similar(extra,matched)
    if(detail!=null){
+    details[extra]={group:matched?profile[extra].views[view]:profile[extra],matched}
     score=score*.7+detail*.3
     parts.push((extra==='Lids'?'Lashes and iris ':'Contour and cheeks ')+Math.round(detail))
    }
@@ -80,12 +81,55 @@ function compareVisual(sample,profile,weights,matchViews=true){
  }
  const coverage=possible?Math.round(100*total/possible):0
  if(view)parts.unshift(viewNames[view]+(view===1?' · possible wink, angle or occlusion':''))
- return {points:total?Math.round(sum/total):null,parts,coverage,scores}
+ return {points:total?Math.round(sum/total):null,parts,coverage,scores,details}
+}
+// Indices follow the normalized Lids and Contour vectors in vision.py.
+function showFaceReport(sample,details,name){
+ const host=$('faceRows')
+ host.replaceChildren()
+ $('faceReport').hidden=true
+ const sections=[
+  ['Lids','Eyes',[[0,'Upper lid ink'],[2,'Lid curve variation'],[4,'Dark eye area'],[5,'Eye color spread'],[6,'Upper minus lower brightness'],[7,'Bright eye area'],[9,'Highlight height from top']]],
+  ['Contour','Face',[[0,'Cheek width'],[1,'Lower face width'],[2,'Chin width'],[3,'Cheek warmth (red minus green)'],[5,'Cheek texture']]]
+ ]
+ for(const [key,title,metrics] of sections){
+  if(!details[key])continue
+  const {group,matched}=details[key]
+  const table=document.createElement('table')
+  const add=(row,tag,value)=>{
+   const cell=document.createElement(tag)
+   cell.textContent=value
+   row.append(cell)
+  }
+  const head=table.createTHead().insertRow()
+  for(const label of ['Measure','Result','Reference','Diff.'])add(head,'th',label)
+  const body=table.createTBody()
+  for(const [i,label] of metrics){
+   const value=sample[key][i],ref=group.values[i]
+   if(!Number.isFinite(value)||!Number.isFinite(ref))continue
+   const row=body.insertRow()
+   add(row,'th',label)
+   for(const x of [value,ref])add(row,'td',(100*x).toFixed(1))
+   const diff=Math.round(1000*(value-ref))/10
+   add(row,'td',(diff>0?'+':'')+diff.toFixed(1))
+  }
+  if(!body.rows.length)continue
+  const pool=matched?viewNames[sample.View[0]]:'Pooled'
+  table.createCaption().textContent=title+' · '+pool+' · '+group.n+' samples'
+  host.append(table)
+ }
+ if(host.childElementCount){
+  const note=document.createElement('p')
+  note.textContent=(name||'Compared result')+' · Values shown on a ×100 scale. Missing measurements are omitted.'
+  host.prepend(note)
+  $('faceReport').hidden=false
+ }
 }
 function profileScore(sample,profile,result){
  const weights=Object.fromEntries(Object.keys(visualWeights).map(k=>[k,num('vis'+k)]))
  const byView=$('matchViews').checked
- const {points,parts,coverage}=compareVisual(sample,profile,weights,byView)
+ const {points,parts,coverage,details}=compareVisual(sample,profile,weights,byView)
+ showFaceReport(sample,details,result?.file||result?.id)
  if(points==null)return 'No comparable regions. Enable weights or mark a face and eyes in References. '+parts.join(' · ')
  parts.unshift(coverage+'% weighted coverage')
  let change=''
@@ -104,6 +148,7 @@ function profileScore(sample,profile,result){
 }
 async function runVisual(compare){
  if(visualBusy)return
+ showFaceReport(null,{})
  const owner=workspaceID,items=compare?[...results.values()].slice(-1):groupRefs().filter(x=>x.file)
  if(!items.length)throw Error(compare?'Generate or import a result first.':'Add reference images first.')
  visualBusy=true;visualStop=false;$('stopVisual').hidden=false
@@ -117,7 +162,11 @@ async function runVisual(compare){
    const sample=await qMeasure(r,null,true)
    if(workspaceID!==owner||visualStop)break
    labelView(sample.styleFeatures,r)
-   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{},r);return}
+   if(compare){
+    const profile=artistData?.owner===owner?artistData.profile:null
+    msg.textContent=profileScore(sample.styleFeatures,profile||{},r)
+    return
+   }
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('')
    await localRequest('measure/'+owner+'/0',JSON.stringify({[digest]:sample.styleFeatures}));done++
   }
@@ -133,6 +182,7 @@ function resetArtist(){
  $('visualPrompts').checked=$('studyVisual').checked=false
  $('matchViews').checked=true
  $('visualMessage').textContent=''
+ showFaceReport(null,{})
  $('teachCaption').checked=false
  for(const k of ['artistAuto','artistEyes','artistLight','artistStudyUse'])$(k).checked=false
  $('artistMin').value='30';$('artistLimit').value='4'

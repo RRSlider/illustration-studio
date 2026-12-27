@@ -492,6 +492,30 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   assert.equal(view.points,100);assert.equal(view.coverage,65)
   assert.equal(go('labelView({View:[1,1]},{eyeView:5}).View[0]'),5)
   assert(go('compareVisual({Eyes:[.2],View:[1,1]},{Eyes:{values:[.8],views:{1:{values:[.2],n:2}}}},{Eyes:100})').points<100)
+  const report=(count,enabled=true)=>go(`(()=>{
+   const sample={View:[5,1],Eyes:[.5],Face:[.4],Lids:[.23,null,null,null,null,null,null,.02,null,.4],Contour:[.6]}
+   const profile={Eyes:{values:[.5],views:{5:{n:${count},values:[.5]}}},Face:{values:[.4]},
+    Lids:{n:10,values:[.3],views:{5:{n:${count},values:[.2,null,null,null,null,null,null,.05,null,null]}}},
+    Contour:{n:8,values:[.65]}}
+   const comparison=compareVisual(sample,profile,{Eyes:100,Face:90},${enabled})
+   showFaceReport(sample,comparison.details,'test.webp')
+  })()`)
+  report(3)
+  assert(!el('faceReport').hidden)
+  const panels=el('faceRows').querySelectorAll('table')
+  assert.equal(panels.length,2)
+  assert.match(panels[0].caption.textContent,/Wink · 3 samples/)
+  assert.deepEqual(Array.from(panels[0].rows[1].cells,c=>c.textContent),['Upper lid ink','23.0','20.0','+3.0'])
+  assert.equal(panels[0].rows[2].cells[3].textContent,'-3.0')
+  assert(!panels[0].textContent.includes('Highlight height'))
+  assert.match(panels[1].caption.textContent,/Pooled · 8 samples/)
+  for(const [n,enabled] of [[2,true],[3,false]]){
+   report(n,enabled)
+   assert.match(el('faceRows').textContent,/Pooled · 10 samples/)
+  }
+  go('profileScore({Eyes:[.5]},{Eyes:{values:[.5]}})')
+  assert(el('faceReport').hidden)
+  assert.equal(el('faceRows').textContent,'')
   el('reference').selectedIndex=12
   el('captionReview').open=true
   go('showProject()')
