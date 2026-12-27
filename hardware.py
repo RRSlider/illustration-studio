@@ -11,6 +11,31 @@ from statistics import median
 
 root = Path.home() / ".local/share/illustration-studio-dev/performance"
 mutex = threading.RLock()
+suspended = threading.Event()
+priority = "scans"
+last_cpu = None
+
+
+def utilization():
+    global last_cpu
+    try:
+        if os.name == "nt":
+            import ctypes
+            idle, kernel, user = [ctypes.c_ulonglong() for _ in range(3)]
+            if not ctypes.windll.kernel32.GetSystemTimes(*map(ctypes.byref,(idle,kernel,user))):
+                return None
+            total, free = kernel.value + user.value, idle.value
+        else:
+            ticks = list(map(int,Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+            total, free = sum(ticks), sum(ticks[3:5])
+        with mutex:
+            old, last_cpu = last_cpu, (total,free)
+        if old and total > old[0]:
+            return max(0,min(100,round(100*(1-(free-old[1])/(total-old[0])))))
+    except (OSError, ValueError, IndexError, AttributeError):
+        pass
+    return None
+
 # Minimum available system MiB, maximum ONNX threads, pause temperature.
 profiles = {
     "Eco": (1024, 1, 78),
@@ -112,6 +137,8 @@ def current():
 
 
 def hold(info, config, limits):
+    if suspended.is_set():
+        return "Paused in Tasks"
     if config["plugged"] and info["battery"]:
         return "Reconnect power"
     if info["free"] is not None and info["free"] < limits["reserve"]:

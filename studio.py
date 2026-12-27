@@ -372,6 +372,23 @@ def action(d):
     if a in ("gapPlan", "gapStart", "batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
         import batch
         return batch.action(sys.modules[__name__], d)
+    if a == "taskState":
+        import batch
+        if type(d.get("suspended")) is bool:
+            (hardware.suspended.set if d["suspended"] else hardware.suspended.clear)()
+        if d.get("priority") in ("scans","galleries"):
+            hardware.priority = d["priority"]
+        info, cfg, limits = hardware.current()
+        if info.get("backend") not in ("cpu","offline"):
+            try:
+                gpu = api("system_stats")["devices"][0]
+                info["gpuFree"] = int(gpu["vram_free"]) >> 20
+            except (OSError, KeyError, IndexError, ValueError, TypeError):
+                pass
+        return dict(cpu=hardware.utilization(), info=info, wait=hardware.hold(info,cfg,limits),
+                    suspended=hardware.suspended.is_set(),priority=hardware.priority,
+                    batch=batch.action(sys.modules[__name__],dict(action="batchState")),
+                    pages=batch.page_action(dict(action="pageState"))["jobs"])
     if a == "performance":
         return hardware.report()
     if a in ("benchmark", "configureHardware"):
@@ -485,7 +502,7 @@ def action(d):
             if 0 <= count <= len(state["items"]) and (
                 not count or d.get("last") == state["items"][count - 1]["id"]
             ):
-                return {**state, "items": state["items"][count:], "after": count}
+                return {**state, "suspended":hardware.suspended.is_set(), "items": state["items"][count:], "after": count}
         return {**state, "items": list(state["items"])}
 
 

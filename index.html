@@ -187,7 +187,7 @@ body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk
 <button role="tab" id="mangaSwitch" data-space="manga" aria-controls="mangaDesk" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M4 3h16v18H4z M4 11h16 M13 3v8 M10 11v10"/></svg>Manga</button>
 <button role="tab" id="reviewTab" data-space="review" aria-controls="spaceReview" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12l5 5L20 6"/></svg>Review</button>
 </nav>
-<div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
+<div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tasksOpen">Tasks</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
 <aside id="tourPanel" hidden aria-label="Quick tour">
 <div class="row"><select id="tourTopic" aria-label="Choose a tutorial"><option>Tag a local image</option><option>Check a Danbooru link</option><option>Test accuracy on new art</option><option>Build a prompt</option><option>Compare illustration styles</option><option>Prepare a LoRA project</option></select>
 <button id="tourBack">Back</button><button id="tourNext">Next</button><button id="tourShow">Show me</button><button id="tourClose">Close</button></div>
@@ -819,6 +819,12 @@ layered hair with broken highlight bands</textarea></label>
 <div id="reasonList" role="group" aria-labelledby="reasonLabel"></div></div>
 <small id="reasonStatus" role="status"></small>
 <small>Swipe left to improve or right to preserve. Pick reasons or keep swiping. Passing never deletes an image. Only experiment votes affect optimization.</small></dialog>
+<dialog id="tasks" aria-label="Background tasks" style="width:min(730px,95vw)">
+<div class="row"><h2>Background tasks</h2><button id="tasksClose">Close</button></div>
+<p id="resources"></p><div class="row"><button id="tasksHold">Pause queues</button><label>Priority after renders<select id="tasksPriority"><option value="scans">Learning scans first</option><option value="galleries">Gallery pages first</option></select></label></div>
+<small>Applies to this Studio session across projects. Pauses renders, batch scans and gallery matches between items. External training and file imports run separately. Time limits keep counting.</small>
+<p id="tasksNote" role="status"></p><div class="studioGrid" id="taskRows"></div>
+<button data-jump="performancePanel" id="resourcesLink">Hardware settings</button></dialog>
 <dialog id="review" aria-label="Review batch"><h2>Review batch</h2><p id="details"></p><ol id="queue"></ol><details><summary>First positive prompt</summary><p id="prompt"></p></details><div class="row"><button id="confirm" class="primary">Start</button><button id="cancel">Back to settings</button></div></dialog>
 <dialog id="viewer" aria-label="Full image"><button id="close">Close</button><img id="big" alt="Enlarged result"></dialog>
 <script>
@@ -1435,10 +1441,59 @@ bind('csv',()=>{
  save('studio-results.csv',rows.map(row=>row.map(cell).join(',')).join('\r\n'))
 })
 let polling=false
+let taskBusy=false,queueHold=false,previousTasks=null,renderState={}
+$('tasksClose').onclick=()=>$('tasks').close()
+$('resourcesLink').addEventListener('click',()=>$('tasks').close())
+$('tasksOpen').onclick=()=>{$('tasks').showModal();showTasks()}
+$('tasksPriority').onchange=()=>showTasks({priority:val('tasksPriority')})
+$('tasksHold').onclick=()=>showTasks({suspended:!queueHold})
+async function showTasks(options={}){
+ if(taskBusy)return
+ taskBusy=true;$('tasksHold').disabled=$('tasksPriority').disabled=true
+ try{
+  const d=await api('taskState',options),i=d.info
+  if(!i)return
+  queueHold=d.suspended;$('tasksHold').textContent=queueHold?'Resume queues':'Pause queues'
+  $('tasksPriority').value=d.priority
+  $('resources').textContent=[d.cpu==null?'CPU sampling…':'CPU '+d.cpu+'%',i.free==null?'':i.free+' / '+i.total+' MiB RAM free',i.hot?i.hot+' °C':'',i.device,i.gpuFree!=null?i.gpuFree+' MiB VRAM free':''].filter(Boolean).join(' · ')
+  $('tasksNote').textContent=d.wait||'Resources available'
+  const host=$('taskRows');host.replaceChildren()
+  const add=(name,text,action,fn)=>panelCard('taskRows',name,text,action,()=>{$('tasks').close();fn()})
+  const btn=(card,name,fn)=>{const b=document.createElement('button');b.textContent=name;b.onclick=async()=>{try{await fn();await showTasks()}catch(e){$('tasksNote').textContent=e.message}};card.append(b)}
+  if(active){
+   const progress=/^(\d+) \/ (\d+)/.exec(renderState.msg||'')
+   const eta=progress&&session.at(-1)?.seconds?' · About '+Math.ceil((+progress[2]-progress[1]+1)*session.at(-1).seconds/60)+' min at last render speed':''
+   const card=add('Render queue',$('status').textContent+eta,'Open',()=>switchWorkspace('generate'))
+   if(!renderState.stop){
+    btn(card,renderState.paused?'Resume':'Pause',async()=>{await api('pause');await poll()})
+    btn(card,'Stop after image',async()=>{await api('stop');await poll()})
+   }
+  }
+  const q=d.batch.queue
+  if(q&&!q.finished){
+   const card=add('Learning · '+q.mode,(d.batch.message||'Waiting')+' · '+q.checked+' analyzed · source '+(q.index+1)+' of '+q.sources.length+(q.artistProject&&q.artistProject!==workspaceID?' · Another project':''),'Manage',()=>openSection('batchPanel'))
+   if(d.batch.active)btn(card,'Pause',()=>batchAction('batchPause'))
+   else if(!q.sources.some(x=>x.site==='r34'))btn(card,'Resume',()=>batchAction('batchResume'))
+  }
+  for(const j of d.pages.filter(j=>j.state!=='complete')){
+   const card=add('Gallery #'+j.gid,j.state+' · '+j.done+' / '+(j.total||'?')+' '+(j.detail||''),'Manage',openMatches)
+   btn(card,j.state==='queued'?'Pause':'Resume',()=>api('pageJob',{gid:j.gid,command:j.state==='queued'?'paused':'queued'}))
+  }
+  for(const [running,title,status,target] of [[scanning,'Image analysis','scanMsg','analyzer'],[sourceBusy,'Gallery import','sourceMsg','sources'],[healthBusy,'Dataset check','healthMessage','datasetHealth'],[importing,'Import','refcount','refPane'],[indexBusy,'Indexing','indexInfo','libraryTools']]){
+   if(running)add(title,$(status).textContent,'Open',()=>openSection(target))
+  }
+  if(!host.childElementCount)host.textContent='No pending work.'
+ }catch(e){$('tasksNote').textContent=e.message}
+ finally{taskBusy=false;$('tasksHold').disabled=$('tasksPriority').disabled=false}
+}
 async function poll(){
  if(polling)return;polling=true
  try{
   let s=await api('state',{after:session.length,last:session.at(-1)?.id})
+  if(!Array.isArray(s?.items)||typeof s.busy!=='boolean')throw Error('Invalid render status')
+  renderState=s
+  $('tasksOpen').textContent=s.suspended?'Queues paused':'Tasks'+(active||batchWorking||pageWorking||scanning?' •':'')
+  if($('tasks').open&&!$('taskRows').contains(document.activeElement))showTasks()
   if(active&&!s.busy&&$('notify').checked&&window.Notification?.permission==='granted')try{new Notification('Illustration Studio',{body:'Batch ended. Review the gallery.'})}catch{}
   if(active&&!s.busy)api('performance').then(r=>showPerformance(r)).catch(()=>{})
   active=s.busy;session=s.after===session.length?session.concat(s.items):s.items
@@ -2451,7 +2506,7 @@ $('gapRefresh').onclick=previewGaps
 $('gapRun').onclick=()=>batchAction('gapStart')
 let learningBusy=false,learningVersion=''
 async function refreshLearning(){
- if(learningBusy||!$('learningPanel').open)return
+ if(learningBusy||!$('learningPanel').open&&!$('overview').open)return
  learningBusy=true;$('learnRefresh').disabled=true
  try{
   const data=await api('learningDashboard'),version=JSON.stringify(data)
@@ -2520,6 +2575,8 @@ function renderBatch(r){
    line(tag+' · '+stats.checked+' checked · '+stats.positives+' usable positives · '+(stats.held?stats.misses+'/'+stats.held+' held-out misses':'No held-out checks yet'))
   }
  }
+ if(q.finished&&previousTasks&&$('notify').checked&&window.Notification?.permission==='granted')new Notification('Studio scan complete',{body:q.checked+' images analyzed'})
+ previousTasks=active&&!q.finished
  if(q.mode==='study'&&desktopProjects)line(q.artistProject===workspaceID?'Linked to this project. Findings update after each pass.':q.artistProject?'This scan belongs to another project.':'This scan has no project link.')
  if(q.mode==='character')line(q.character+' · '+q.look+' · Open character profiles to check recognition and prepare a LoRA dataset.')
  if(q.top.length)line('Recurring predictions · '+q.top.map(([k,v])=>k+' ('+v+')').join(', '))

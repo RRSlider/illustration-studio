@@ -663,6 +663,11 @@ def run(st, s, auth):
             s["due"] = 0
             info, cfg, limits = hardware.current()
             wait = hardware.hold(info, cfg, limits)
+            if not wait and hardware.priority == "galleries":
+                with DB() as db:
+                    page_schema(db)
+                    if db.execute("SELECT 1 FROM page_jobs WHERE state='queued' LIMIT 1").fetchone():
+                        wait = "Waiting for priority galleries"
             if wait or st.state["busy"] or not st.inference.acquire(False):
                 message = wait or "Waiting for Studio"
                 stop.wait(3)
@@ -1072,7 +1077,7 @@ def page_step(st):
     if (
         page_status
         or st.state["busy"]
-        or (worker and worker.is_alive() and not message.startswith("Watching"))
+        or (hardware.priority == "scans" and worker and worker.is_alive() and not message.startswith("Watching"))
         or not st.inference.acquire(False)
     ):
         page_status = page_status or "Waiting for Studio"
