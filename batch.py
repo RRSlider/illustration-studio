@@ -515,6 +515,20 @@ def process(s, src, pid, auth):
         row["otherMeta"] = sorted(labels.metadata - tagger.VISUAL)
     if site == "eh":
         row["galleryMatches"] = evidence
+    if s.get("artistProject"):
+        # Count each image at most once per tag, including verified media labels.
+        row["fingerprint"] = digest
+        if s.get("visualStudy"):
+            import vision
+            try:
+                if not hasattr(process,"detector"):
+                    process.detector = vision.Detector()
+                row["measurements"] = vision.style_features(data,vision.inspect_art(process.detector,data))
+            except (ValueError, OSError, ImportError) as exc:
+                s["issues"] = ["Visual profile · "+str(exc)]+s["issues"][:4]
+        visual = Counter(s.get("artistCounts", {}))
+        visual.update((set(tags) | set(row.get("visualMeta", []))) & ARTIST_TAGS)
+        s["artistCounts"] = dict(visual)
     with DB() as db:
         if site == "dan" and labels and (held or s["mode"] == "test") and not character:
             # Retain a bounded, independent replay set. Never use gallery labels as truth.
@@ -543,11 +557,6 @@ def process(s, src, pid, auth):
         db.execute(
             "INSERT INTO queue_results VALUES (?,?,?)", (key, digest, json.dumps(row))
         )
-    if s.get("artistProject"):
-        # Count each image at most once per tag, including verified media labels.
-        visual = Counter(s.get("artistCounts", {}))
-        visual.update((set(tags) | set(row.get("visualMeta", []))) & ARTIST_TAGS)
-        s["artistCounts"] = dict(visual)
     s["checked"] += 1
     counts = Counter(s["top"])
     counts.update(tags)
@@ -562,6 +571,13 @@ ARTIST_TAGS = tagger.VISUAL | set((
 ).split())
 
 
+def study_rows(rows):
+    for row in rows:
+        digest = row.get("fingerprint") or hashlib.sha256(row["source"].encode()).hexdigest()
+        yield (digest, sorted((set(row["tags"])|set(row.get("visualMeta",[]))) & ARTIST_TAGS),
+               row.get("measurements", {}))
+
+
 def save(s, completed=False):
     with DB() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -571,7 +587,8 @@ def save(s, completed=False):
             if s.get("artistProject") and s["mode"] == "study":
                 import projects
                 projects.record_artist(s["artistProject"], s["artistScan"],
-                                       s["checked"], s.get("artistCounts", {}))
+                                       s["checked"], s.get("artistCounts", {}),
+                                       study_rows(json.loads(v) for v, in db.execute("SELECT data FROM queue_results")))
             if s["mode"] == "character":
                 postcheck.rebuild_profiles(db, s["character"])
             finish_evaluation(db, s)
@@ -687,6 +704,8 @@ def run(st, s, auth):
     except Exception:
         message = "Paused · Unexpected response or storage error. Check the source and resume."
     finally:
+        if hasattr(process,"detector"):
+            del process.detector
         auth.clear()
         if s["mode"] == "character" and not s["finished"]:
             with DB() as db:
@@ -724,7 +743,7 @@ def action(st, d):
             for item in rows:
                 counts.update((set(item["tags"]) | set(item.get("visualMeta", []))) & ARTIST_TAGS)
             scan = row[1] or hashlib.sha256(("archived-study-"+str(d["archive"])).encode()).hexdigest()[:32]
-            projects.record_artist(d["project"], scan, len(rows), dict(counts))
+            projects.record_artist(d["project"], scan, len(rows), dict(counts), study_rows(rows))
             return {}
         if op == "batchArchives":
             with DB() as db:
@@ -806,7 +825,7 @@ def action(st, d):
                 s = create(d)
                 if s["mode"] == "study" and d.get("project") and getattr(st,"desktop_mode",False):
                     import projects, uuid
-                    s.update(artistProject=projects.key(d["project"]), artistScan=uuid.uuid4().hex)
+                    s.update(artistProject=projects.key(d["project"]), artistScan=uuid.uuid4().hex, visualStudy=d.get("visualStudy") is True)
             if not s or s["finished"]:
                 raise ValueError("Start a new queue.")
             auth = credentials(s, d)

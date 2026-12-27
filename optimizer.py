@@ -703,7 +703,10 @@ def action(st, d):
                 action.detector = vision.Detector()
             data = base64.b64decode(d["image"], validate=True)
             if d.get("quality"):
-                return vision.inspect_art(action.detector, data, d.get("manual"))
+                measured = vision.inspect_art(action.detector, data, d.get("manual"))
+                if d.get("styleFeatures"):
+                    measured["styleFeatures"] = vision.style_features(data, measured, d.get("hair"))
+                return measured
             return action.detector.measure(data)
     if a == "optState":
         with database() as db:

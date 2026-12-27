@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('studyVisual visualPrompts density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(Object.keys(visualWeights).map(k=>'vis'+k)).concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -234,7 +234,7 @@ async function saveWorkspace(copy=false){
  if($('library').open)await showLibrary()
 }
 window.finishProject=async()=>{
- if(!readyProject||openingProject||importing||scanning||sourceBusy||checking||healthBusy||indexBusy||compareBusy){window.closeResult='Wait for the current import, scan or project operation to finish.';return}
+ if(!readyProject||openingProject||importing||scanning||sourceBusy||checking||healthBusy||visualBusy||indexBusy||compareBusy){window.closeResult='Wait for the current import, scan or project operation to finish.';return}
  closingProject=true;clearTimeout(saveTimer)
  try{
   if($('library').open&&val('libraryName').trim())$('projectTitle').value=val('libraryName').trim()

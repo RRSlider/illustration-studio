@@ -262,3 +262,39 @@ def quality_score(profile, sample, weights):
 
 if __name__ == "__main__":
     setup()
+
+
+def style_features(data, measured, hair=None):
+    """Dimensionless descriptors. The band above the face is only a hair proxy."""
+    from PIL import Image, ImageOps
+    from statistics import mean
+    import numpy as np
+
+    with Image.open(io.BytesIO(data)) as src:
+        im = ImageOps.exif_transpose(src).convert("RGB")
+    im.thumbnail((768,768))
+    rgb = np.asarray(im.resize((192,192)), dtype=float)/255
+    y = rgb @ [.299,.587,.114]
+    f = measured["quality"]["frame"][0]
+    out = dict(Colors=[f[1],f[2],*f[8:11]], Rendering=[f[4],f[0],f[7]],
+               Lighting=[y.mean(),f[5],f[6],y[:96].mean()-y[96:].mean()],
+               Linework=[f[3],f[6],f[7],(y<.25).mean()/(1+10*f[3])],
+               Composition=[*f[12:28]])
+    box = measured.get("faceBox")
+    if box and measured["quality"]["face"]:
+        l,t,r,b = box
+        v = measured["quality"]["face"][0]
+        out["Face"] = [v[11],*v[28:34],*v[34:40]]
+        out["Composition"].extend([(r+l)/2,(t+b)/2,r-l,b-t])
+        if not hair:
+            hair = [l,max(0,t-(b-t)*.42),r-l,min(t,(b-t)*.42)]
+    if hair:
+        x,z,w,h = hair
+        rect = [round(max(0,min(a,1))*s) for a,s in zip([x,z,x+w,z+h],im.size*2)]
+        if min(rect[2]-rect[0],rect[3]-rect[1])>=8:
+            u = features(im.crop(rect))
+            out["Hair"] = [u[i] for i in (0,3,4,5,7)]
+    eyes = measured["quality"]["eyes"]
+    if eyes:
+        out["Eyes"] = [mean(col) for col in zip(*[v[28:]+[v[11]] for v in eyes])]
+    return {k:[None if x is None else round(float(x),4) for x in row] for k,row in out.items()}
