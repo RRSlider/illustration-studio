@@ -20,6 +20,7 @@ def database():
             "CREATE TABLE IF NOT EXISTS studies(id TEXT PRIMARY KEY,name TEXT,data TEXT)"
         )
         db.execute("CREATE TABLE IF NOT EXISTS votes(file TEXT PRIMARY KEY,v INTEGER)")
+        db.execute("CREATE TABLE IF NOT EXISTS pass_reasons(file TEXT PRIMARY KEY,data TEXT)")
         db.execute("BEGIN IMMEDIATE")
         yield db
 
@@ -40,6 +41,70 @@ def save(db, s):
 
 def votes(db):
     return dict(db.execute("SELECT file,v FROM votes"))
+
+
+REASONS = {
+    "Face": "face facial cheek blush nose mouth smile lips expression chin",
+    "Eyes": "eye eyes eyelid eyelids lashes eyelashes iris irises pupil pupils catchlights gaze",
+    "Anatomy": "hand hands fingers arm arms leg legs feet foot pose anatomy proportions",
+    "Art style": "style lineart line shading rendering highlights outline outlines contours texture",
+    "Missing tags": "",
+    "Character accuracy": "character hair hairstyle bangs outfit clothing costume accessories ears",
+    "Composition": "framing composition view angle background perspective portrait body shot focus crop",
+    "Lighting": "light lighting shadows sunlight backlight glow ambient daylight sunset night",
+}
+
+
+def reasons(db):
+    return {file: json.loads(data) for file, data in db.execute(
+        "SELECT file,data FROM pass_reasons"
+    )}
+
+
+def feedback(s, saved):
+    # Count only recent passes from this experiment. Freeze once per paired batch.
+    if not s["influence"]:
+        return {}
+    counts = {}
+    for row in s["items"][-32:]:
+        for reason in saved.get(row["file"], []):
+            counts[reason] = min(3, counts.get(reason, 0) + 1)
+    return counts
+
+
+def relevance(s, text, wanted=False):
+    if not s["influence"]:
+        return 0
+    words = set(text.lower().replace("_", " ").replace("-", " ").replace(",", " ").split())
+    matches = [
+        count for reason, count in s.get("focus", {}).items()
+        if words.intersection(REASONS[reason].split()) or (wanted and reason == "Missing tags")
+    ]
+    return min(1, s["influence"] / 8) * min(3, sum(matches)) / 4
+
+
+def focused_points(s, row):
+    # Blend only measured signals. Body quality and identity have no direct detector.
+    focus = s.get("focus", {})
+    if not focus or not s["influence"]:
+        return row["points"]
+    signals = {"Face": row["face"], "Composition": row["frame"],
+               "Art style": row.get("reference", row["points"])}
+    eyes = row["eyes"]
+    signals["Eyes"] = (mean(eyes) + min(eyes)) / 2 if eyes else 0
+    if s.get("adaptive"):
+        targets = s["adaptive"]["wanted"]
+        if targets:
+            signals["Missing tags"] = 100 * mean(row["confidence"][t] for t in targets)
+        for reason in ("Anatomy", "Character accuracy", "Lighting"):
+            tags = [t for t in targets if set(t.split("_")).intersection(REASONS[reason].split())]
+            if tags:
+                signals[reason] = 100 * mean(row["confidence"][t] for t in tags)
+    values = [signals[k] for k, n in focus.items() if k in signals for _ in range(n)]
+    if not values:
+        return row["points"]
+    share = min(.25, s["influence"] / 100 * len(values))
+    return row["points"] + share * (mean(values) - row["points"])
 
 
 def profile(rows):
@@ -209,6 +274,7 @@ def propose(s):
         recipe = dict(s["best"], edits=new)
         attempts = sum(entry["candidate"] == recipe for entry in s["log"])
         severity = mean(values) if negative else 1 - mean(values)
+        severity *= 1 + relevance(s, t, wanted=not negative)
         candidates.append((attempts, -tag_weight(a, t) * severity, t, recipe))
     if candidates:
         return min(candidates)[-1]
@@ -262,7 +328,8 @@ def choice(s, ratings=None):
         candidates,
         key=lambda c: (
             tested.count(c)
-            - (preference(s, c, ratings or {}) if s["influence"] else 0),
+            - (preference(s, c, ratings or {}) if s["influence"] else 0)
+            - relevance(s, " ".join(s["lines"][i] for i in set(c["tags"]) - set(b["tags"]))),
             max([i for i, v in enumerate(tested) if v == c], default=-1),
         ),
     )
@@ -275,7 +342,7 @@ def decide(s, ratings):
     def points(row):
         rating = ratings.get(row["file"], 0)
         return (
-            row["points"]
+            focused_points(s, row)
             + (rating or preference(s, row["recipe"], ratings) * 0.5) * s["influence"]
         )
 
@@ -298,6 +365,7 @@ def decide(s, ratings):
         tag = next(t for t in edits if edits[t] != before.get(t))
         entry.update(tag=tag, negative=tag in s["adaptive"]["avoid"],
                      old=before.get(tag), weight=edits[tag], start=len(s["items"]) - 4)
+    entry["focus"] = s.pop("focus", {})
     s["log"].append(entry)
     s["round"] += 1
     s["pending"] = []
@@ -410,7 +478,9 @@ def run(st, s, batches, hours, lease=None):
                     if not i:
                         with database() as db:
                             ratings = votes(db)
+                            saved = reasons(db)
                         revise(s, ratings)
+                        s["focus"] = feedback(s, saved)
                         if not adaptive:
                             s["next"] = choice(s, ratings)
                     if adaptive and i == 2:
@@ -517,7 +587,10 @@ def action(st, d):
                 s["message"] = "Interrupted · resume when ready"
             if s and s.get("adaptive"):
                 s["leaderPrompt"] = render_prompt(s, s["best"])
+            saved = reasons(db)
             return dict(
+                reasons=saved,
+                nextFocus=feedback(s, saved) if s else {},
                 names=names,
                 study=s,
                 votes=votes(db),
@@ -529,7 +602,20 @@ def action(st, d):
         v = d["vote"]
         if not isinstance(file, str) or len(file) > 512 or v not in (-1, 0, 1):
             raise ValueError("Invalid vote.")
+        selected = d.get("reasons", [])
+        if (not isinstance(selected, list) or len(selected) > len(REASONS)
+                or any(not isinstance(x, str) or x not in REASONS for x in selected)
+                or (selected and v != -1)):
+            raise ValueError("Select valid reasons for a pass.")
         with database() as db:
+            unchanged = db.execute("SELECT v FROM votes WHERE file=?", (file,)).fetchone() == (v,)
+            db.execute("DELETE FROM pass_reasons WHERE file=?", (file,))
+            if selected:
+                db.execute("INSERT INTO pass_reasons VALUES(?,?)",
+                           (file, json.dumps(list(dict.fromkeys(selected)))))
+            if unchanged:
+                # Tapping a reason doesn't require rescoring the previous batch.
+                return {}
             if v:
                 db.execute("INSERT OR REPLACE INTO votes VALUES(?,?)", (file, v))
             else:
@@ -655,6 +741,8 @@ def revise(s, ratings):
         return
     s["pending"] = s["items"][-4:]
     s["best"] = s["pending"][0]["recipe"]
-    s["next"] = s["log"].pop()["candidate"]
+    previous = s["log"].pop()
+    s["next"] = previous["candidate"]
+    s["focus"] = previous.get("focus", {})
     s["round"] -= 1
     decide(s, ratings)

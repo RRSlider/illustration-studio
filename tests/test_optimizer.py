@@ -176,3 +176,62 @@ class Lab(unittest.TestCase):
             self.assertNotIn("glasses", s["best"]["edits"])
             self.assertEqual(s["log"][1]["decision"], "Passed in review")
             self.assertEqual(s["base"]["negative"], "blur")
+
+    def test_pass_feedback_storage_and_scope(self):
+        s = self.s
+        s.update(message="Complete", items=[dict(file="a", recipe=s["best"])])
+        with o.database() as db:
+            o.save(db, s)
+
+        def cast(vote, reasons):
+            o.action(studio, dict(action="optVote", file="a", vote=vote, reasons=reasons))
+            return o.action(studio, dict(action="optState"))
+
+        self.assertEqual(cast(-1, [])["nextFocus"], {})
+        state = cast(-1, ["Eyes", "Composition", "Eyes"])
+        self.assertEqual(state["reasons"]["a"], ["Eyes", "Composition"])
+        self.assertEqual(state["nextFocus"], {"Eyes": 1, "Composition": 1})
+        self.assertFalse(o.feedback(dict(s, items=[]), state["reasons"]))
+        self.assertFalse(o.feedback(dict(s, influence=0), state["reasons"]))
+        self.assertFalse(o.feedback(dict(s, items=s["items"]+[dict(file="b")]*32), state["reasons"]))
+        for vote, reasons in [(1, ["Eyes"]), (-1, ["Unknown"]), (-1, "Face")]:
+            with self.assertRaises(ValueError):
+                cast(vote, reasons)
+        self.assertEqual(cast(0, [])["reasons"], {})
+        cast(-1, ["Anatomy"])
+        self.assertFalse(cast(1, [])["nextFocus"])
+
+    def test_pass_guides_variations_and_tag_trials(self):
+        s = self.s
+        s["focus"] = {"Face": 1}
+        self.assertEqual(o.choice(s)["tags"], [1])
+        s["influence"] = 0
+        self.assertEqual(o.choice(s)["tags"], [0])
+        s = self.adaptive()
+        s["influence"] = 8
+        a = s["adaptive"]
+        a.update(priority=[], locked=[], wanted=["purple_eyes", "smile"], avoid=[])
+        s["pending"] = [dict(confidence={"purple_eyes": .2, "smile": .15})]*2
+        self.assertIn("smile", o.propose(s)["edits"])
+        s["focus"] = {"Eyes": 1}
+        self.assertIn("purple_eyes", o.propose(s)["edits"])
+        a["locked"] = ["purple_eyes"]
+        self.assertIn("smile", o.propose(s)["edits"])
+
+    def test_focus_influences_next_decision_and_is_frozen_for_revision(self):
+        s = self.s
+        s["focus"] = {"Eyes": 1}
+        s["next"] = o.choice(s)
+        s["pending"] = [
+            dict(recipe=s["next"] if i % 2 else s["best"], file=str(i),
+                 face=50, frame=50, points=50, eyes=[90, 90] if i%2 else [40, 40])
+            for i in range(4)
+        ]
+        s["items"] = list(s["pending"])
+        o.decide(s, {})
+        self.assertEqual(s["log"][0]["decision"], "Promoted candidate")
+        self.assertEqual(s["log"][0]["focus"], {"Eyes": 1})
+        o.revise(s, {"1": -1})
+        self.assertEqual(s["log"][0]["decision"], "Passed in review")
+        o.revise(s, {})
+        self.assertEqual(s["log"][0]["decision"], "Promoted candidate")

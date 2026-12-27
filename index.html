@@ -15,6 +15,13 @@
 @media(max-width:1040px){.mgBody{grid-template-columns:1.15fr 1fr}.mgLeft{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}.mgLeft h3{display:none}.mgStage{top:4px}.mgBody .mgLeft details[open]{grid-column:1/-1}}
 @media(max-width:610px){.mgBody{display:block}.mgStage{position:static;margin-bottom:13px}.mgLeft{display:block}#mgPaper{max-height:none;width:100%}}
 @media print{body.printBook>*:not(#mgPrintPages){display:none!important}body.printBook{padding:0;margin:0;background:white;max-width:none}body.printBook #mgPrintPages{display:block}#mgPrintPages img{display:block;width:100%;max-height:99vh;object-fit:contain;break-after:page}#mgPrintPages img:last-child{break-after:auto}}
+#cards #cardMeta{margin:6px 0;font-size:13px}#cards #cardCount{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cards{--deckSize:clamp(185px,93vh - 375px,50vh);margin-block:3vh auto}
+#cards #deck:not(:has(img[hidden])){height:var(--deckSize);display:flex;align-items:center;justify-content:center}
+#cards #cardImage{max-height:var(--deckSize);width:auto;height:auto}
+#cards:has(#passFeedback:not([hidden]))>small:last-child{display:none}
+@media(max-width:560px){dialog#cards{padding:12px;--deckSize:clamp(170px,93vh - 433px,48vh)}}
+#passFeedback{margin:8px 0 0}#reasonList{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}#reasonList button{padding:6px 9px;font-size:13px}#reasonList button[aria-pressed=true]{color:var(--bg);background:var(--accent)}#reasonList button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--field);font-weight:600}#passFeedback small{overflow-wrap:anywhere}
 #lab,#cards{width:min(680px,95vw);padding:20px;max-height:93vh;overflow:auto}#lab h2,#cards h2{margin:0 auto 0 0}#deck{background:#11141a;overflow:hidden;border-radius:12px;position:relative;touch-action:none;margin:10px 0;cursor:grab;user-select:none}#cardImage{display:block;max-width:100%;max-height:50vh;margin:0 auto}#cardImage[hidden]{display:none}#gesture{position:absolute;left:40%;top:10%;font-size:30px;color:white;text-shadow:0 1px 5px #111}#passCard,#keepCard{flex:1;padding:13px}#passCard{color:#d57c77}#labMessage{color:var(--accent)}#tools{position:relative}#tools>div{position:absolute;right:0;top:100%;background:var(--panel);padding:14px;z-index:8;border:1px solid var(--line);border-radius:12px;min-width:215px}#tools button{width:100%}body.manga #optOpen,body.manga #openCards{display:none}#cardMeta{overflow-wrap:anywhere}#sampling,#refPane{margin-bottom:14px}#sampling>summary,#refPane>summary{padding:8px 0}#labLog{max-height:12em;overflow:auto}#deck:has(img[hidden]){display:none}#imagePicker{width:min(900px,94vw);max-height:90vh;overflow:auto}#imagePicker h2,#thumbStatus{margin-right:auto}
 #pickVisual{display:flex;width:100%;justify-content:space-between;align-items:center;margin:6px 0}#pickTitle,#tiles span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,43%),1fr));gap:8px}#tiles button{min-width:0;padding:7px}#tiles canvas{display:block;width:100%;height:auto;aspect-ratio:200/156;pointer-events:none}#tiles span{display:block;font-size:13px}#tiles [aria-pressed=true]{outline:2px solid var(--accent)}#imagePicker input{margin:10px 0}#imagePicker .row{margin:6px 0}#tiles:empty{display:none}
@@ -647,18 +654,21 @@ layered hair with broken highlight bands</textarea></label>
 <p id="labBudget"></p>
 <div class="row"><button id="beginLab" class="primary">Review overnight plan</button><button id="haltLab">Stop after image</button><button id="rateLab">Swipe experiment</button></div>
 <p id="labMessage" role="status"></p>
-<div id="labHistory"><h3>Current leader</h3><p id="leader"></p><p id="trend"></p><button id="copyLeader">Load leader into editor</button> <button id="restoreLab">Restore original prompt</button>
+<div id="labHistory"><h3>Current leader</h3><p id="leader"></p><p id="trend"></p><p id="focusHint" hidden></p><button id="copyLeader">Load leader into editor</button> <button id="restoreLab">Restore original prompt</button>
 <details id="apReview" hidden><summary>Before and after · scores and prompts</summary>
 <p id="apSummary"></p><label>Compare matching seeds<select id="apPair"></select></label>
 <div id="apImages" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow-wrap:anywhere"></div>
 <p id="apScores" style="white-space:pre-line;overflow-wrap:anywhere"></p></details>
 <ol id="labLog"></ol></div>
-<details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. A pass blocks promotion. Keep adds points. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
+<details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. With Swipe points enabled, a pass blocks promotion and Keep adds points. Optional reasons guide later batches in this experiment using related prompt changes and available measurements. Anatomy and character tags only approximate appearance. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
 </dialog>
 <dialog id="cards" aria-label="Swipe review"><div class="row"><h2>Swipe review</h2><button id="exitCards">Close</button></div>
 <small id="cardCount"></small><div id="deck"><img id="cardImage" draggable="false" alt="Result for review"><strong id="gesture"></strong></div>
 <div class="row"><button id="zoomCard">Face & eyes</button><button id="skipCard">Skip ↓</button><button id="undoCard">Undo vote</button></div>
 <p id="cardMeta"></p><div class="row"><button id="passCard">← Pass</button><button id="keepCard" class="primary">Keep →</button></div>
+<div id="passFeedback" hidden><small id="reasonLabel"></small>
+<div id="reasonList" role="group" aria-labelledby="reasonLabel"></div></div>
+<small id="reasonStatus" role="status"></small>
 <small>Swipe left or right. Votes are saved locally. Passing never deletes an image. Only experiment votes affect optimization.</small></dialog>
 <dialog id="review" aria-label="Review batch"><h2>Review batch</h2><p id="details"></p><ol id="queue"></ol><details><summary>First positive prompt</summary><p id="prompt"></p></details><div class="row"><button id="confirm" class="primary">Start</button><button id="cancel">Back to settings</button></div></dialog>
 <dialog id="viewer" aria-label="Full image"><button id="close">Close</button><img id="big" alt="Enlarged result"></dialog>
@@ -4010,6 +4020,9 @@ function showLab(){
  const edits=Object.entries(s.best.edits||{}).map(([t,v])=>(s.adaptive.avoid.includes(t)?'Avoid ':'')+t+' ×'+v/100).join(', ')
  $('leader').textContent=s.name+' · '+s.profile.count+' references · '+s.items.length+' images · '+s.message+' · CFG '+s.best.cfg+' · '+(edits||s.best.tags.map(i=>s.lines[i]).join(', ')||'Original prompt')
  $('trend').textContent='Completed batches '+s.round+' · Partial batch '+s.pending.length+'/4 · '+s.weights.join(' / ')+' eyes, face, frame · Leader score vs candidate below'
+ const focus=Object.keys(opt.nextFocus||{})
+ $('focusHint').hidden=!focus.length
+ $('focusHint').textContent='Next batch · extra attention to '+focus.join(', ')+'. Based on passes in the last 32 images of this study.'
  $('labLog').replaceChildren()
  for(const [i,r] of s.log.entries()){
   let li=document.createElement('li')
@@ -4019,6 +4032,7 @@ function showLab(){
    const hits=rows.filter((x,j)=>j%2===0&&x.confidence[r.tag]>=.35).length
    li.textContent='Batch '+(i+1)+' · '+r.tag+' detected '+hits+'/2 · '+(r.negative?'negative':'positive')+' ×'+r.weight/100+' · '+r.leaderScore+' vs '+r.candidateScore+' · '+r.decision
   }
+  if(Object.keys(r.focus||{}).length)li.textContent+=' · Review focus · '+Object.keys(r.focus).join(', ')
   $('labLog').append(li)
  }
 }
@@ -4094,7 +4108,45 @@ $('beginLab').onclick=async()=>{
  }catch(e){msg.textContent=e.message}
  finally{checking=false;showLab()}
 }
+const passOptions=['Face','Eyes','Anatomy','Art style','Missing tags','Character accuracy','Composition','Lighting']
+let reasonWrites=Promise.resolve()
+function showReasons(){
+ const last=changes.at(-1)
+ const r=last?.passed?deck[last.idx]:null
+ $('passFeedback').hidden=!r
+ if(!r)return
+ $('reasonLabel').textContent='Optional · why pass image '+(last.idx+1)+'? Pick any or keep swiping.'
+ for(const b of $('reasonList').children)b.setAttribute('aria-pressed',String(!!opt.reasons?.[r.file]?.includes(b.textContent)))
+}
+for(const reason of passOptions){
+ const b=document.createElement('button')
+ b.textContent=reason
+ b.onclick=()=>{
+  const last=changes.at(-1)
+  if(voting||!last?.passed)return
+  const file=deck[last.idx].file
+  const saved=opt.reasons??={}
+  const selected=new Set(saved[file]||[])
+  if(selected.has(reason))selected.delete(reason)
+  else selected.add(reason)
+  const reasons=saved[file]=[...selected]
+  showReasons()
+  $('reasonStatus').textContent=''
+  reasonWrites=reasonWrites.then(async()=>{
+   try{await api('optVote',{file,vote:-1,reasons})}
+   catch(e){
+    $('reasonStatus').textContent='Could not save reasons for '+file+' · '+e.message
+    if(saved[file]===reasons){
+     try{saved[file]=(await api('optState')).reasons?.[file]||[]}catch{saved[file]=[]}
+     showReasons()
+    }
+   }
+  })
+ }
+ $('reasonList').append(b)
+}
 function displayCard(){
+ showReasons()
  const r=deck[pos],im=$('cardImage')
  im.style.transform='';$('gesture').textContent=''
  $('undoCard').disabled=!changes.length
@@ -4102,7 +4154,7 @@ function displayCard(){
  $('zoomCard').disabled=!r?.faceBox
  $('zoomCard').textContent=zoomed?'Full image':'Face & eyes'
  $('cardCount').textContent=r?(pos+1)+' / '+deck.length+' · '+r.file:'Review complete'
- $('cardMeta').textContent=r?[r.settings?.label,r.points!=null?'Score '+r.points+' · Face '+r.face+' · Eyes '+(r.eyes.join(' / ')||'undetected'):'',({'1':'Kept','-1':'Passed'})[opt.votes[r.file]]].filter(Boolean).join(' · '):'All caught up. Your images remain in the gallery.'
+ $('cardMeta').textContent=r?[r.settings?.label,r.points!=null?'Score '+r.points+' · Face '+r.face+' · Eyes '+(r.eyes.join(' / ')||'undetected'):'',({'1':'Kept','-1':'Passed'})[opt.votes[r.file]],opt.reasons?.[r.file]?.join(', ')].filter(Boolean).join(' · '):'All caught up. Your images remain in the gallery.'
  im.hidden=!r;if(!r)return
  im.src=r.url||'archive/'+r.id+'.png'
  if(zoomed&&r.faceBox){
@@ -4112,6 +4164,8 @@ function displayCard(){
  }else im.style.transformOrigin='center'
 }
 async function startCards(study){
+ await reasonWrites
+ $('reasonStatus').textContent=''
  await syncOpt()
  deck=study?[...opt.study.items].reverse():[...results.values()].reverse().map(r=>opt.study?.items.find(o=>o.file===r.file)||r)
  if(!deck.length&&!study&&opt.study)deck=[...opt.study.items].reverse()
@@ -4126,15 +4180,22 @@ async function vote(value){
   const undo=value===null,idx=undo?changes.at(-1)?.idx:pos,r=deck[idx]
   if(!r)return
   let v=undo?changes.at(-1).old:value
-  if(v!==0||undo)await api('optVote',{file:r.file,vote:v})
-  if(undo){changes.pop();pos=idx}else{changes.push({idx,old:opt.votes[r.file]||0});pos++}
+  await reasonWrites
+  const saved=opt.reasons??={}
+  const oldReasons=saved[r.file]||[]
+  const reasons=undo?changes.at(-1).oldReasons:v===-1?oldReasons:[]
+  if(v!==0||undo){
+   await api('optVote',{file:r.file,vote:v,reasons})
+   saved[r.file]=reasons
+  }
+  if(undo){changes.pop();pos=idx}else{changes.push({idx,old:opt.votes[r.file]||0,oldReasons,passed:v===-1});pos++}
   if(v!==0||undo){opt.votes[r.file]=v;const card=results.get(r.id);if(card){card.star=v===1;gallery()}}
   displayCard()
  }catch(e){$('cardMeta').textContent=e.message}finally{voting=false}
 }
 bind('openCards',()=>startCards(false));bind('rateLab',()=>startCards(true))
 $('exitCards').onclick=()=>$('cards').close()
-$('cards').onclose=()=>{if($('lab').open)syncOpt()}
+$('cards').onclose=async()=>{await reasonWrites;if($('lab').open)syncOpt()}
 $('zoomCard').onclick=()=>{zoomed=!zoomed;displayCard()}
 for(const [id,v] of [['passCard',-1],['keepCard',1],['skipCard',0],['undoCard',null]])$(id).onclick=()=>vote(v)
 $('cards').onkeydown=e=>{const keys={ArrowLeft:-1,ArrowRight:1,ArrowDown:0,Backspace:null};if(e.key in keys){e.preventDefault();if(!e.repeat)vote(keys[e.key])}}
