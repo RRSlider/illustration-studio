@@ -22,6 +22,7 @@
 #cards:has(#passFeedback:not([hidden]))>small:last-child{display:none}
 @media(max-width:560px){dialog#cards{padding:12px;--deckSize:clamp(170px,93vh - 433px,48vh)}}
 #passFeedback{margin:8px 0 0}#reasonList{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}#reasonList button{padding:6px 9px;font-size:13px}#reasonList button[aria-pressed=true]{color:var(--bg);background:var(--accent)}#reasonList button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--field);font-weight:600}#passFeedback small{overflow-wrap:anywhere}
+#promptChoices button{margin:2px;max-width:100%;overflow-wrap:anywhere}#promptPanel{overflow-wrap:anywhere}
 #lab,#cards{width:min(680px,95vw);padding:20px;max-height:93vh;overflow:auto}#lab h2,#cards h2{margin:0 auto 0 0}#deck{background:#11141a;overflow:hidden;border-radius:12px;position:relative;touch-action:none;margin:10px 0;cursor:grab;user-select:none}#cardImage{display:block;max-width:100%;max-height:50vh;margin:0 auto}#cardImage[hidden]{display:none}#gesture{position:absolute;left:40%;top:10%;font-size:30px;color:white;text-shadow:0 1px 5px #111}#passCard,#keepCard{flex:1;padding:13px}#passCard{color:#d57c77}#labMessage{color:var(--accent)}#tools{position:relative}#tools>div{position:absolute;right:0;top:100%;background:var(--panel);padding:14px;z-index:8;border:1px solid var(--line);border-radius:12px;min-width:215px}#tools button{width:100%}body.manga #optOpen,body.manga #openCards{display:none}#cardMeta{overflow-wrap:anywhere}#sampling,#refPane{margin-bottom:14px}#sampling>summary,#refPane>summary{padding:8px 0}#labLog{max-height:12em;overflow:auto}#deck:has(img[hidden]){display:none}#imagePicker{width:min(900px,94vw);max-height:90vh;overflow:auto}#imagePicker h2,#thumbStatus{margin-right:auto}
 #pickVisual{display:flex;width:100%;justify-content:space-between;align-items:center;margin:6px 0}#pickTitle,#tiles span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,43%),1fr));gap:8px}#tiles button{min-width:0;padding:7px}#tiles canvas{display:block;width:100%;height:auto;aspect-ratio:200/156;pointer-events:none}#tiles span{display:block;font-size:13px}#tiles [aria-pressed=true]{outline:2px solid var(--accent)}#imagePicker input{margin:10px 0}#imagePicker .row{margin:6px 0}#tiles:empty{display:none}
@@ -388,6 +389,16 @@ body[data-space=references] #refPane{grid-column:2}
 <p id="scanMsg" role="status">WD ViT v3 · Full image and detail analysis for lighting and rendering</p>
 <div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
+<details id="promptPanel">
+<summary>Image2Prompt · optional second opinion</summary>
+<p>Run damoncao’s model on one full reference. Analyze with the standard tagger first to compare suggestions. Download once, then analyze locally. This uses more memory than the standard tagger and can take several minutes on CPU.</p>
+<div class="row"><button id="promptInstall" hidden>Install · 4.43 GB + runtime</button><button id="promptLocal" disabled>Analyze with Image2Prompt</button><button hidden id="promptCancel">Stop</button></div>
+<p id="promptNotice" role="status"></p>
+<div hidden id="promptCompare"><strong id="promptShared"></strong>
+<p>Tap to add individual tags to the draft. Character and series guesses can be wrong. Review names separately. These suggestions have no confidence scores and never become automatic lessons.</p>
+<div id="promptChoices"></div><button id="promptDownload">Save Image2Prompt JSON</button></div>
+<small>Anime_Image2Prompt · Apache 2.0 · Hugging Face revision 640f50c0</small>
+</details>
 <details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
 <label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
 <small>Local matches compare full images with your character profiles. Set the cutoff to 0.70 to match dashboard testing. Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
@@ -399,7 +410,7 @@ body[data-space=references] #refPane{grid-column:2}
 <div class="row"><button id="externalTags">Import Image2Prompt JSON</button><input type="file" id="externalTagsFile" accept=".json" hidden style="display:none"></div>
 <div class="grid"><label>Character tags · optional<input id="characterTags" autocomplete="off"></label><label>Series tags · optional<input id="seriesTags" autocomplete="off"></label></div>
 <label><input type="checkbox" id="includeNames"> Include these names in the prompt</label>
-<small>Enter names yourself or import damoncao’s structured JSON. Series tags require manual entry or import.</small>
+<small>Enter names, select local suggestions or import Image2Prompt JSON. Review character and series tags before enabling them.</small>
 <small style="display:block;margin:8px 0" id="tagDraftInfo"></small><div class="row"><button id="reviewTags">Refresh draft</button><button id="saveTags" class="primary">Save image prompts</button><button id="useDraftTags">Use in editor</button></div>
 <label>Subject and setting<textarea id="tagSubject" rows="3"></textarea></label>
 <label>Framing<textarea id="tagFraming" rows="2"></textarea></label>
@@ -412,6 +423,7 @@ body[data-space=references] #refPane{grid-column:2}
 <button id="applyChosen">Append selected</button>
 <details><summary>Blind check · Your own labels or a Danbooru post</summary>
 <p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Visual metadata such as traditional_media is included from post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
+<small>Blind check measures agreement only. Selecting tags edits your draft. To teach future scores, open Learning and use Check and learn with a new Danbooru post.</small>
 <textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
 <button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
 <details class="box" id="pageMatches">
@@ -1491,6 +1503,100 @@ function importImageTags(data){
  $('includeNames').checked=false
  $('tagDraftInfo').textContent='Imported '+general.length+' general tags. Names are excluded unless enabled.'
 }
+const secondOpinions=new WeakMap()
+let promptBusy=false
+async function promptStatus(){
+ if(promptBusy)return
+ try{
+  const state=await api('promptStatus')
+  if(promptBusy)return
+  $('promptInstall').hidden=!!state.ready
+  $('promptLocal').disabled=!state.ready||state.busy
+  $('promptNotice').textContent=state.busy?'Image2Prompt is running in another window.':state.ready?'Ready · select a reference to analyze locally.':'Install once or import existing JSON below.'
+ }catch(e){$('promptNotice').textContent=e.message}
+}
+function showOpinion(){
+ const ref=selectedRef(),data=secondOpinions.get(ref),box=$('promptChoices')
+ box.replaceChildren()
+ $('promptCompare').hidden=!data
+ if(!data)return
+ const groups={tagFraming:'Framing',tagLighting:'Lighting',tagStyle:'Rendering',tagSubject:'Subject',characterTags:'Character',seriesTags:'Series'}
+ const seen=new Set(Object.keys(groups).flatMap(k=>val(k).split(',').map(canon)))
+ const items=[...new Set(data.general_tags.map(canon))].map(t=>[draftGroup[groupTag(t)]||'tagSubject',t])
+ for(const [field,key] of [['character_tags','characterTags'],['copyright_tags','seriesTags']]){
+  for(const t of new Set(data[field].map(canon)))items.push([key,t])
+ }
+ const shared=items.filter(([,t])=>seen.has(t))
+ $('promptShared').textContent=ref.name+' · '+shared.length+' already in draft · '+(items.length-shared.length)+' additional suggestions'
+ for(const [k,title] of Object.entries(groups)){
+  const list=items.filter(([key,t])=>k===key&&!seen.has(t))
+  if(!list.length)continue
+  const h=document.createElement('h4');h.textContent=title;box.append(h)
+  for(const [,tag] of list){
+   const b=document.createElement('button')
+   b.textContent='+ '+spelling(tag)
+   b.onclick=()=>{
+    if(ref!==selectedRef())return
+    if(!val(k).split(',').map(canon).includes(tag))$(k).value=[val(k).trim(),spelling(tag)].filter(Boolean).join(', ')
+    if(k==='characterTags'||k==='seriesTags')$('includeNames').checked=false
+    $(k).dispatchEvent(new Event('input',{bubbles:true}))
+    $('saveTags').disabled=$('useDraftTags').disabled=!['tagSubject','tagFraming','tagLighting','tagStyle'].some(id=>val(id).trim())
+    $('imageDraft').open=true
+    $('tagDraftInfo').textContent='Added Image2Prompt suggestions. Review before using. Refresh draft replaces edits.'
+    showOpinion()
+   }
+   box.append(b)
+  }
+ }
+}
+async function runOpinion(setup=false){
+ if(promptBusy)return
+ const ref=selectedRef(),msg=$('promptNotice')
+ if(setup&&!confirm('Install damoncao/Anime_Image2Prompt locally? The model is 4.43 GB plus dependencies. Allow extra free space and leave Studio open.'))return
+ if(!setup&&!ref?.file){msg.textContent='Choose a reference with an original image first.';return}
+ promptBusy=true
+ $('promptInstall').disabled=$('promptLocal').disabled=true
+ $('promptCancel').hidden=false
+ const start=Date.now()
+ const progress=()=>msg.textContent=(setup?'Installing model and dependencies…':'Analyzing '+ref.name+' locally…')+' '+Math.floor((Date.now()-start)/1000)+' s'
+ progress()
+ const timer=setInterval(progress,1000)
+ try{
+  if(setup){
+   await api('promptSetup')
+   $('promptInstall').hidden=true
+   msg.textContent='Installation complete. Choose a reference.'
+  }else{
+   const url=URL.createObjectURL(ref.file)
+   let image
+   try{
+    const im=await getImage(url),canvas=document.createElement('canvas')
+    const k=Math.min(1,896/Math.max(im.naturalWidth,im.naturalHeight))
+    canvas.width=Math.max(1,Math.round(im.naturalWidth*k));canvas.height=Math.max(1,Math.round(im.naturalHeight*k))
+    const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height)
+    image=canvas.toDataURL('image/jpeg',.91).split(',')[1]
+    if(image.length>1000000)image=canvas.toDataURL('image/jpeg',.78).split(',')[1]
+   }finally{URL.revokeObjectURL(url)}
+   const result=await api('promptAnalyze',{image})
+   secondOpinions.set(ref,result)
+   msg.textContent='Finished '+ref.name+' in '+Math.round((Date.now()-start)/1000)+' seconds. '+(selectedRef()===ref?'Select suggestions below.':'Select that reference to review.')
+   showOpinion()
+  }
+ }catch(e){msg.textContent=e.message}
+ finally{
+  clearInterval(timer);promptBusy=false
+  $('promptCancel').hidden=true;$('promptInstall').disabled=false
+  $('promptLocal').disabled=!$('promptInstall').hidden
+ }
+}
+$('promptPanel').ontoggle=()=>{if($('promptPanel').open){showOpinion();promptStatus()}}
+$('promptInstall').onclick=()=>runOpinion(true)
+$('promptLocal').onclick=()=>runOpinion()
+$('promptCancel').onclick=()=>api('promptStop').catch(e=>$('promptNotice').textContent=e.message)
+$('promptDownload').onclick=()=>{
+ const data=secondOpinions.get(selectedRef())
+ if(data)save('Image2Prompt.json',Object.fromEntries(Object.entries(data).map(([k,values])=>[k,values.length?[values.join(',')]:[]])))
+}
 bind('externalTags',()=>$('externalTagsFile').click())
 loadFile('externalTagsFile',importImageTags)
 $('reviewTags').onclick=()=>{previewTags(true);renderScan()}
@@ -1546,6 +1652,7 @@ function renderScan(reset=false){
  shown=[...totals.values()].filter(x=>x.tag.includes(canon(val('tagFilter')))).sort((a,b)=>b.count-a.count||b.sum-a.sum)
  previewTags()
  draftSuggestions(sets,item,view)
+ if($('promptPanel').open)showOpinion()
  $('scanInfo').textContent=(view===2?sets.length+' of '+groupRefs().length+' full images · frequency':(item?.name||'No reference')+' · '+(view===1?val('region')+' crop':'full image'))+' · '+(sets.length?shown.length+' visible · '+chosen.size+' selected':'No analysis for this view')
  if(view===0&&item?.visualFeatures)$('scanInfo').textContent+=' · Full image + detail · '+Math.round(item.visualFeatures.dark*100)+'% dark pixels'
  const list=$('predictions');list.replaceChildren()

@@ -342,6 +342,9 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
+    if a in ("promptStatus", "promptSetup", "promptAnalyze", "promptStop"):
+        import tagger
+        return tagger.prompt_action(sys.modules[__name__], d)
     if a in ("artistFind","artistPreview"):
         import postcheck
         return postcheck.artist_action(d)

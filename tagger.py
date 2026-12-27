@@ -370,8 +370,236 @@ def analyze_bytes(b, file=False, *, characters=False, profile=False):
         return result if file or characters else result["raw"]
 
 
+
+# Optional local second opinion. No upstream Python code is executed.
+prompt_revision = "640f50c006c31182cebf2ad281af5da9c1d08dc0"
+prompt_root = root.parent / "image2prompt"
+prompt_model = prompt_root / prompt_revision
+prompt_keys = ("general_tags", "character_tags", "copyright_tags")
+prompt_files = {
+    "config.json": "137bf1846d31c6a192563742fe779d4cdc70ace03f89c8ab75853bb1bd980011",
+    "generation_config.json": "774d3ef576350368f17c9d5840e58b45b6f96e1027d614c7a086e38a07bb1897",
+    "inference_config.json": "52496bd91e81ff8f5dfdb2edc8b9985563af531a7db3c5250473033a36f1c2da",
+    "processor_config.json": "04920fe4d2d3491ed36e324231199cf5c1576fa41a34e0eff432bbe1e86ce5d8",
+    "tokenizer.json": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+    "tokenizer_config.json": "2a364f7d378ea19bdeedb7ab23b3f57d661a8aca282532a6d8e9e38d2252d740",
+    "chat_template.jinja": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80",
+    "LICENSE": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+    "model.safetensors": "8e7b265c171b46ee7e3dd4809b3b1cfc933c40cbdbe5c976f499e654daa0be3b",
+}
+
+
+def prompt_payload(text):
+    data = json.loads(text)
+    if not isinstance(data, dict) or set(data) != set(prompt_keys):
+        raise ValueError("Unexpected Image2Prompt output.")
+    result = {}
+    for key in prompt_keys:
+        values = data[key]
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            raise ValueError("Invalid tag list.")
+        result[key] = list(dict.fromkeys(
+            t.strip() for v in values for t in v.split(",") if t.strip()
+        ))
+    if not result["general_tags"]:
+        raise ValueError("No suggestions for this image.")
+    return result
+
+
+def compact_text(model, torch):
+    # Store linear projections in signed bytes for CPU inference only.
+    class Projection(torch.nn.Module):
+        def __init__(self, layer):
+            super().__init__()
+            w = layer.weight
+            q = torch.empty_like(w, dtype=torch.int8)
+            scale = torch.empty(w.shape[0], dtype=w.dtype)
+            for i in range(0, len(w), 512):
+                part = w[i:i+512].float()
+                factor = part.abs().amax(1).clamp_min(1e-8)/127
+                q[i:i+512] = (part/factor[:,None]).round().clamp(-127,127)
+                scale[i:i+512] = factor
+            self.register_buffer("weight", q)
+            self.register_buffer("scale", scale)
+            self.bias = layer.bias
+
+        def forward(self, x):
+            flat = x.reshape(-1,x.shape[-1]).to(self.scale.dtype).contiguous()
+            out = torch._weight_int8pack_mm(flat, self.weight, self.scale)
+            if self.bias is not None:
+                out += self.bias
+            return out.view(*x.shape[:-1], -1).to(x.dtype)
+
+    for name, child in model.named_modules():
+        if "language_model" in name or not name:
+            for key, layer in list(child.named_children()):
+                if isinstance(layer, torch.nn.Linear) and layer.in_features % 64 == 0:
+                    setattr(child, key, Projection(layer))
+
+
+def prompt_inference(data):
+    import io, torch
+    from PIL import Image, ImageOps
+    from transformers import AutoProcessor, AutoModelForMultimodalLM
+
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
+    cuda = torch.cuda.is_available()
+    with Image.open(io.BytesIO(data), formats=["JPEG","PNG","WEBP"]) as image:
+        if image.width*image.height > 4000000:
+            raise ValueError("Image too large.")
+        rgb = ImageOps.exif_transpose(image).convert("RGB")
+    config = json.loads((prompt_model/"inference_config.json").read_text(encoding="utf8"))
+    processor = AutoProcessor.from_pretrained(prompt_model, local_files_only=True,
+                                               trust_remote_code=False)
+    sizes = config["image_pixels"]
+    processor.image_processor.size = dict(shortest_edge=sizes["min"],
+                                           longest_edge=sizes["low_vram_max"])
+    messages = [
+        dict(role="system", content=[dict(type="text", text=config["system_prompt"])]),
+        dict(role="user", content=[dict(type="image", image=rgb),
+                                   dict(type="text", text=config["user_prompt"])]),
+    ]
+    inputs = processor.apply_chat_template(messages, tokenize=True, return_tensors="pt",
+        return_dict=True, add_generation_prompt=True, enable_thinking=False)
+    dtype = torch.float16 if cuda and not torch.cuda.is_bf16_supported() else torch.bfloat16
+    with torch.inference_mode():
+        model = AutoModelForMultimodalLM.from_pretrained(prompt_model, dtype=dtype,
+            local_files_only=True, trust_remote_code=False, attn_implementation="sdpa").eval()
+        if cuda:
+            model.to("cuda")
+        elif hasattr(torch, "_weight_int8pack_mm") and sys.platform != "darwin":
+            compact_text(model, torch)
+        inputs = inputs.to(model.device)
+        output = model.generate(**inputs, do_sample=False, max_new_tokens=384,
+            eos_token_id=config["assistant_end_token_id"], pad_token_id=processor.tokenizer.pad_token_id)
+        generated = output[0, inputs["input_ids"].shape[-1]:]
+        return prompt_payload(processor.decode(generated, skip_special_tokens=True).strip())
+
+
+def prompt_runtime():
+    custom = os.environ.get("STUDIO_IMAGE2PROMPT_PYTHON")
+    if custom and Path(custom).is_file():
+        return Path(custom)
+    env = prompt_root / "env"
+    local = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if local.is_file() and (env / "ready").is_file():
+        return local
+    # Reuse the companion ComfyUI environment without installing into it.
+    companion = Path.home() / "AI/ComfyUI-CPU/app/.venv"
+    for lib in companion.glob("lib/python*/site-packages"):
+        if all((lib / package).is_dir() for package in ("torch", "torchvision", "transformers/models/qwen3_5", "PIL", "safetensors")):
+            executable = companion / "bin/python"
+            if executable.is_file():
+                return executable
+    return None
+
+
+def prompt_ready():
+    return bool(prompt_runtime()) and all(
+        (prompt_model / name).is_file() for name in prompt_files)
+
+
+def setup_prompt():
+    import hashlib, urllib.request, venv
+    prompt_model.mkdir(parents=True, exist_ok=True)
+    if not prompt_runtime():
+        env = prompt_root / "env"
+        venv.create(env, with_pip=True)
+        exe = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        cmd = [str(exe), "-I", "-m", "pip", "install", "--only-binary=:all:", "--no-cache-dir"]
+        cpu = ["--index-url","https://download.pytorch.org/whl/cpu"] if sys.platform != "darwin" else []
+        subprocess.run(cmd + cpu + ["torch>=2.6,<3", "torchvision"], check=True)
+        subprocess.run(cmd + ["transformers>=5.14.1,<6", "Pillow>=10", "safetensors>=0.5"], check=True)
+        (env / "ready").touch()
+    for name, expected in prompt_files.items():
+        dest = prompt_model / name
+        if dest.is_file():
+            with dest.open("rb") as f:
+                digest = hashlib.sha256()
+                for block in iter(lambda: f.read(1048576), b""):
+                    digest.update(block)
+                if digest.hexdigest() == expected:
+                    continue
+        print("Downloading", name, flush=True)
+        url = "https://huggingface.co/damoncao/Anime_Image2Prompt/resolve/" + prompt_revision + "/" + name
+        digest = hashlib.sha256()
+        tmp = dest.with_name(dest.name + ".part")
+        with urllib.request.urlopen(url, timeout=120) as r, tmp.open("wb") as f:
+            for block in iter(lambda: r.read(1048576), b""):
+                digest.update(block)
+                f.write(block)
+        if digest.hexdigest() != expected:
+            tmp.unlink(missing_ok=True)
+            raise ValueError("Download verification failed.")
+        tmp.replace(dest)
+
+
+_prompt_lock = threading.Lock()
+_prompt_job = None
+
+
+def stop_prompt():
+    with _prompt_lock:
+        if _prompt_job is not None and _prompt_job.poll() is None:
+            _prompt_job.terminate()
+
+
+atexit.register(stop_prompt)
+
+
+def prompt_action(st, request):
+    global _prompt_job
+    import base64
+    op = request["action"]
+    if op == "promptStatus":
+        return dict(ready=prompt_ready(), busy=_prompt_job is not None)
+    if op == "promptStop":
+        stop_prompt()
+        return {}
+    setup = op == "promptSetup"
+    if not setup and not prompt_ready():
+        raise ValueError("Set up Image2Prompt first.")
+    data = b"" if setup else base64.b64decode(request["image"], validate=True)
+    if not setup and not 0 < len(data) <= 780000:
+        raise ValueError("Choose a smaller reference.")
+    if not st.inference.acquire(False):
+        raise ValueError("The tagger is working. Pause its queue or wait and retry.")
+    try:
+        with st.lock:
+            if st.state["busy"]:
+                raise ValueError("Wait for the current render to finish.")
+        release()
+        exe = sys.executable if setup else str(prompt_runtime())
+        mode = "prompt-setup" if setup else "prompt"
+        env = dict(os.environ, HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
+                   TRANSFORMERS_OFFLINE="1", MALLOC_ARENA_MAX="2")
+        with _prompt_lock:
+            proc = _prompt_job = subprocess.Popen(
+                [exe, "-I", "-B", str(Path(__file__).resolve()), mode],
+                env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            output, err = proc.communicate(data, timeout=3600 if setup else 600)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise ValueError("Image2Prompt timed out. Check available memory or the download.") from None
+        if proc.returncode:
+            if setup:
+                raise ValueError("Setup failed or stopped. Check space and network, then retry.")
+            raise ValueError("Image2Prompt stopped. Check available memory and runtime compatibility.")
+        return dict(ready=prompt_ready()) if setup else prompt_payload(output)
+    finally:
+        with _prompt_lock:
+            _prompt_job = None
+        st.inference.release()
+
+
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["serve"]:
+    if sys.argv[1:] == ["prompt-setup"]:
+        setup_prompt()
+    elif sys.argv[1:] == ["prompt"]:
+        print(json.dumps(prompt_inference(sys.stdin.buffer.read(1000000))))
+    elif sys.argv[1:2] == ["serve"]:
         serve()
     elif sys.argv[1:] == ["setup"]:
         setup()

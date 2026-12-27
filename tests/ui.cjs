@@ -447,6 +447,22 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(go('visualSuggestions({f:{0:[.3,.01,.01,.1,.1,.1,.6,.1]},boxes:{1:[0,0,.4,.5]}}).length'),4)
  el('useLearning').checked=true;go('corrections.delete(refs[0]);renderScan()')
  console.log('Learned confidence, draft grouping, individual thresholds and visual hints passed')
+ const initialOpinionDraft=el('tagSubject').value
+ el("tagFraming").value="from_above";el("characterTags").value="";el("tagLighting").value=""
+ go("secondOpinions.set(selectedRef(),{general_tags:['moonlight','from above','from_above'],character_tags:['test_name'],copyright_tags:[]});showOpinion()")
+ assert(!el('promptCompare').hidden)
+ assert.equal(el('promptChoices').querySelectorAll('button').length,2)
+ el('promptChoices').querySelector('button').click()
+ assert(el('tagLighting').value.includes('moonlight'))
+ assert.equal(el('promptChoices').querySelectorAll('button').length,1)
+ el('includeNames').checked=true
+ el('promptChoices').querySelector('button').click()
+ assert(!el('includeNames').checked)
+ assert.equal(el('characterTags').value,'test_name')
+ assert.equal(el('tagSubject').value,initialOpinionDraft)
+ el('characterTags').value=''
+ go('secondOpinions.delete(selectedRef());showOpinion();renderScan()')
+ console.log('Image2Prompt suggestions, grouping, duplicate suppression and name review passed')
  assert(!el('truth').disabled)
  el('truth').value=JSON.stringify({tag_string_general:'blue_hair',tag_string_meta:'watercolor_(medium) traditional_media highres'})
  el('compareTruth').click()
