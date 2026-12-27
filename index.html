@@ -660,7 +660,7 @@ layered hair with broken highlight bands</textarea></label>
 <div id="apImages" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow-wrap:anywhere"></div>
 <p id="apScores" style="white-space:pre-line;overflow-wrap:anywhere"></p></details>
 <ol id="labLog"></ol></div>
-<details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. With Swipe points enabled, a pass blocks promotion and Keep adds points. Optional reasons guide later batches in this experiment using related prompt changes and available measurements. Anatomy and character tags only approximate appearance. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
+<details><summary>How progress and privacy work</summary><p>The score compares contrast, color, highlights and edges. It cannot prove artistic quality. The detector uses the largest face and measures eyes separately. A candidate needs two eyes in both tests. With Swipe points enabled, a pass blocks promotion and Keep adds points. Choose optional reasons on either swipe. Pass guides improvements. Keep favors candidates that retain the selected features of liked images. Measurements are approximate. Anatomy and character tags only approximate appearance. Votes can revise the last completed decision before another batch begins.</p><p>Results, prompts and measurements stay on this computer. Studio saves after each image. Resume uses saved settings and starts a new time allowance. The app must stay open and awake. On Linux and Windows it requests wakefulness during a run. No weights are trained.</p></details>
 </dialog>
 <dialog id="cards" aria-label="Swipe review"><div class="row"><h2>Swipe review</h2><button id="exitCards">Close</button></div>
 <small id="cardCount"></small><div id="deck"><img id="cardImage" draggable="false" alt="Result for review"><strong id="gesture"></strong></div>
@@ -669,7 +669,7 @@ layered hair with broken highlight bands</textarea></label>
 <div id="passFeedback" hidden><small id="reasonLabel"></small>
 <div id="reasonList" role="group" aria-labelledby="reasonLabel"></div></div>
 <small id="reasonStatus" role="status"></small>
-<small>Swipe left or right. Votes are saved locally. Passing never deletes an image. Only experiment votes affect optimization.</small></dialog>
+<small>Swipe left to improve or right to preserve. Pick reasons or keep swiping. Passing never deletes an image. Only experiment votes affect optimization.</small></dialog>
 <dialog id="review" aria-label="Review batch"><h2>Review batch</h2><p id="details"></p><ol id="queue"></ol><details><summary>First positive prompt</summary><p id="prompt"></p></details><div class="row"><button id="confirm" class="primary">Start</button><button id="cancel">Back to settings</button></div></dialog>
 <dialog id="viewer" aria-label="Full image"><button id="close">Close</button><img id="big" alt="Enlarged result"></dialog>
 <script>
@@ -4021,8 +4021,9 @@ function showLab(){
  $('leader').textContent=s.name+' · '+s.profile.count+' references · '+s.items.length+' images · '+s.message+' · CFG '+s.best.cfg+' · '+(edits||s.best.tags.map(i=>s.lines[i]).join(', ')||'Original prompt')
  $('trend').textContent='Completed batches '+s.round+' · Partial batch '+s.pending.length+'/4 · '+s.weights.join(' / ')+' eyes, face, frame · Leader score vs candidate below'
  const focus=Object.keys(opt.nextFocus||{})
- $('focusHint').hidden=!focus.length
- $('focusHint').textContent='Next batch · extra attention to '+focus.join(', ')+'. Based on passes in the last 32 images of this study.'
+ const preserve=opt.nextPreserve||[]
+ $('focusHint').hidden=!focus.length&&!preserve.length
+ $('focusHint').textContent=['Next batch',focus.length?'Improve · '+focus.join(', '):'',preserve.length?'Preserve · '+preserve.join(', '):'','Based on the last 32 images in this study.'].filter(Boolean).join('  /  ')
  $('labLog').replaceChildren()
  for(const [i,r] of s.log.entries()){
   let li=document.createElement('li')
@@ -4033,6 +4034,7 @@ function showLab(){
    li.textContent='Batch '+(i+1)+' · '+r.tag+' detected '+hits+'/2 · '+(r.negative?'negative':'positive')+' ×'+r.weight/100+' · '+r.leaderScore+' vs '+r.candidateScore+' · '+r.decision
   }
   if(Object.keys(r.focus||{}).length)li.textContent+=' · Review focus · '+Object.keys(r.focus).join(', ')
+  if(Object.keys(r.preserve||{}).length)li.textContent+=' · Preserve '+Object.keys(r.preserve).join(', ')+' · Candidate deduction '+r.keepCost
   $('labLog').append(li)
  }
 }
@@ -4112,18 +4114,23 @@ const passOptions=['Face','Eyes','Anatomy','Art style','Missing tags','Character
 let reasonWrites=Promise.resolve()
 function showReasons(){
  const last=changes.at(-1)
- const r=last?.passed?deck[last.idx]:null
+ const r=last?.direction?deck[last.idx]:null
  $('passFeedback').hidden=!r
  if(!r)return
- $('reasonLabel').textContent='Optional · why pass image '+(last.idx+1)+'? Pick any or keep swiping.'
- for(const b of $('reasonList').children)b.setAttribute('aria-pressed',String(!!opt.reasons?.[r.file]?.includes(b.textContent)))
+ const keep=last.direction===1
+ $('reasonLabel').textContent='Image '+(last.idx+1)+(keep?' · What should stay?':' · What needs work?')+' Optional.'
+ for(const b of $('reasonList').children){
+  b.textContent=keep&&b.dataset.reason==='Missing tags'?'Matched tags':b.dataset.reason
+  b.setAttribute('aria-pressed',String(!!opt.reasons?.[r.file]?.includes(b.textContent)))
+ }
 }
-for(const reason of passOptions){
+for(const option of passOptions){
  const b=document.createElement('button')
- b.textContent=reason
+ b.textContent=b.dataset.reason=option
  b.onclick=()=>{
+  const reason=b.textContent
   const last=changes.at(-1)
-  if(voting||!last?.passed)return
+  if(voting||!last?.direction)return
   const file=deck[last.idx].file
   const saved=opt.reasons??={}
   const selected=new Set(saved[file]||[])
@@ -4133,7 +4140,7 @@ for(const reason of passOptions){
   showReasons()
   $('reasonStatus').textContent=''
   reasonWrites=reasonWrites.then(async()=>{
-   try{await api('optVote',{file,vote:-1,reasons})}
+   try{await api('optVote',{file,vote:last.direction,reasons})}
    catch(e){
     $('reasonStatus').textContent='Could not save reasons for '+file+' · '+e.message
     if(saved[file]===reasons){
@@ -4183,12 +4190,12 @@ async function vote(value){
   await reasonWrites
   const saved=opt.reasons??={}
   const oldReasons=saved[r.file]||[]
-  const reasons=undo?changes.at(-1).oldReasons:v===-1?oldReasons:[]
+  const reasons=undo?changes.at(-1).oldReasons:v===opt.votes[r.file]?oldReasons:[]
   if(v!==0||undo){
    await api('optVote',{file:r.file,vote:v,reasons})
    saved[r.file]=reasons
   }
-  if(undo){changes.pop();pos=idx}else{changes.push({idx,old:opt.votes[r.file]||0,oldReasons,passed:v===-1});pos++}
+  if(undo){changes.pop();pos=idx}else{changes.push({idx,old:opt.votes[r.file]||0,oldReasons,direction:v});pos++}
   if(v!==0||undo){opt.votes[r.file]=v;const card=results.get(r.id);if(card){card.star=v===1;gallery()}}
   displayCard()
  }catch(e){$('cardMeta').textContent=e.message}finally{voting=false}

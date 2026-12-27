@@ -21,6 +21,7 @@ def database():
         )
         db.execute("CREATE TABLE IF NOT EXISTS votes(file TEXT PRIMARY KEY,v INTEGER)")
         db.execute("CREATE TABLE IF NOT EXISTS pass_reasons(file TEXT PRIMARY KEY,data TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS keep_reasons(file TEXT PRIMARY KEY,data TEXT)")
         db.execute("BEGIN IMMEDIATE")
         yield db
 
@@ -55,9 +56,9 @@ REASONS = {
 }
 
 
-def reasons(db):
+def reasons(db, keep=False):
     return {file: json.loads(data) for file, data in db.execute(
-        "SELECT file,data FROM pass_reasons"
+        "SELECT file,data FROM keep_reasons" if keep else "SELECT file,data FROM pass_reasons"
     )}
 
 
@@ -70,6 +71,82 @@ def feedback(s, saved):
         for reason in saved.get(row["file"], []):
             counts[reason] = min(3, counts.get(reason, 0) + 1)
     return counts
+
+
+def keep_examples(s, saved):
+    """Freeze item indices, not copies of images, for repeatable batch decisions."""
+    examples = {}
+    if s["influence"]:
+        for i in range(len(s["items"]) - 1, max(-1, len(s["items"]) - 33), -1):
+            for reason in saved.get(s["items"][i]["file"], []):
+                group = examples.setdefault(reason, [])
+                if len(group) < 3:
+                    group.append(i)
+    return examples
+
+
+def likeness(s, reason, target, row):
+    # Compare only the requested property of a kept result.
+    def similar(a, b):
+        if not a or not b:
+            return 0
+        return 1 / (1 + mean(abs(x-y) for x, y in zip(a, b)) / .05)
+
+    a, b = target.get("features", {}), row.get("features", {})
+    if reason == "Composition" and target.get("faceBox"):
+        return similar(target["faceBox"], row.get("faceBox"))
+    if a and b:
+        if reason == "Eyes" and a["eyes"]:
+            if len(a["eyes"]) == len(b["eyes"]):
+                return mean(similar(x, y) for x, y in zip(a["eyes"], b["eyes"]))
+            return 0
+        if reason in ("Face", "Character accuracy") and a.get("face"):
+            face = similar(a["face"], b.get("face"))
+            if reason == "Face":
+                return face
+        if reason == "Art style":
+            return similar(a["frame"], b["frame"])
+        if reason == "Lighting":
+            return similar(*[[m["frame"][j] for j in (0, 5, 6)] for m in (a, b)])
+    if reason in ("Matched tags", "Character accuracy", "Anatomy"):
+        tags = [t for t in s.get("adaptive", {}).get("wanted", [])
+                if target.get("confidence", {}).get(t, 0) >= .35
+                and (reason == "Matched tags" or
+                     set(t.split("_")).intersection(REASONS[reason].split()))]
+        if tags:
+            return mean(min(1, row["confidence"][t] / target["confidence"][t]) for t in tags)
+        if reason == "Character accuracy" and a.get("face") and b:
+            return similar(a["face"], b.get("face"))
+        # Keep relevant prompt accents without penalizing unrelated changes.
+        liked = target["recipe"]
+        accents = [i for i in liked["tags"] if reason == "Matched tags" or
+                   set(s["lines"][i].lower().replace("_", " ").split())
+                   .intersection(REASONS[reason].split())]
+        if accents:
+            return mean(i in row["recipe"]["tags"] for i in accents)
+        return 0
+    # Older studies retained regional scores only.
+    def score(item):
+        if reason == "Eyes":
+            return mean(item["eyes"]) if item["eyes"] else 0
+        if reason == "Face":
+            return item["face"]
+        if reason == "Art style":
+            return item.get("reference", item["points"])
+        return item["frame"]
+
+    return 1 - abs(score(target) - score(row)) / 100
+
+
+def preservation_cost(s, leader, candidate):
+    # A tie costs nothing. Never reward moving further from a liked example.
+    losses = []
+    for reason, indices in s.get("preserve", {}).items():
+        for i in indices:
+            example = s["items"][i]
+            losses.append(max(0, likeness(s, reason, example, leader)
+                              - likeness(s, reason, example, candidate)))
+    return min(1, sum(losses)) * s["influence"]
 
 
 def relevance(s, text, wanted=False):
@@ -346,7 +423,9 @@ def decide(s, ratings):
             + (rating or preference(s, row["recipe"], ratings) * 0.5) * s["influence"]
         )
 
-    aa, bb = map(lambda group: round(mean(map(points, group)), 2), (a, b))
+    costs = [preservation_cost(s, x, y) for x, y in zip(a, b)]
+    aa = round(mean(map(points, a)), 2)
+    bb = round(mean(map(points, b)) - mean(costs), 2)
     ok = all(len(r["eyes"]) == 2 for r in b)
     reason = "Kept leader"
     if not ok:
@@ -354,7 +433,7 @@ def decide(s, ratings):
     elif s["influence"] and any(ratings.get(r["file"]) == -1 for r in b):
         reason = "Passed in review"
     elif bb > aa + s["margin"] and all(
-        points(y) >= points(x) - s["margin"] for x, y in zip(a, b)
+        points(y) - cost >= points(x) - s["margin"] for x, y, cost in zip(a, b, costs)
     ):
         s["best"] = s["next"]
         reason = "Promoted candidate"
@@ -365,6 +444,8 @@ def decide(s, ratings):
         tag = next(t for t in edits if edits[t] != before.get(t))
         entry.update(tag=tag, negative=tag in s["adaptive"]["avoid"],
                      old=before.get(tag), weight=edits[tag], start=len(s["items"]) - 4)
+    entry["preserve"] = s.pop("preserve", {})
+    entry["keepCost"] = round(mean(costs), 2)
     entry["focus"] = s.pop("focus", {})
     s["log"].append(entry)
     s["round"] += 1
@@ -479,8 +560,10 @@ def run(st, s, batches, hours, lease=None):
                         with database() as db:
                             ratings = votes(db)
                             saved = reasons(db)
+                            liked = reasons(db, keep=True)
                         revise(s, ratings)
                         s["focus"] = feedback(s, saved)
+                        s["preserve"] = keep_examples(s, liked)
                         if not adaptive:
                             s["next"] = choice(s, ratings)
                     if adaptive and i == 2:
@@ -523,7 +606,9 @@ def run(st, s, batches, hours, lease=None):
                     ),
                     binary=True,
                 )
-                result = grade(s["profile"], detector.measure(data), s["weights"])
+                measured = detector.measure(data)
+                result = grade(s["profile"], measured, s["weights"])
+                result["features"] = {k: measured[k] for k in ("frame", "face", "eyes") if k in measured}
                 if adaptive:
                     import tagger
 
@@ -588,8 +673,10 @@ def action(st, d):
             if s and s.get("adaptive"):
                 s["leaderPrompt"] = render_prompt(s, s["best"])
             saved = reasons(db)
+            liked = reasons(db, keep=True)
             return dict(
-                reasons=saved,
+                reasons={**saved, **liked},
+                nextPreserve=list(keep_examples(s, liked)) if s else [],
                 nextFocus=feedback(s, saved) if s else {},
                 names=names,
                 study=s,
@@ -603,15 +690,21 @@ def action(st, d):
         if not isinstance(file, str) or len(file) > 512 or v not in (-1, 0, 1):
             raise ValueError("Invalid vote.")
         selected = d.get("reasons", [])
+        allowed = set(REASONS)
+        if v == 1:
+            allowed.remove("Missing tags")
+            allowed.add("Matched tags")
         if (not isinstance(selected, list) or len(selected) > len(REASONS)
-                or any(not isinstance(x, str) or x not in REASONS for x in selected)
-                or (selected and v != -1)):
-            raise ValueError("Select valid reasons for a pass.")
+                or any(not isinstance(x, str) or x not in allowed for x in selected)
+                or (selected and not v)):
+            raise ValueError("Select valid reasons for this vote.")
         with database() as db:
             unchanged = db.execute("SELECT v FROM votes WHERE file=?", (file,)).fetchone() == (v,)
             db.execute("DELETE FROM pass_reasons WHERE file=?", (file,))
+            db.execute("DELETE FROM keep_reasons WHERE file=?", (file,))
             if selected:
-                db.execute("INSERT INTO pass_reasons VALUES(?,?)",
+                db.execute("INSERT INTO keep_reasons VALUES(?,?)" if v == 1 else
+                           "INSERT INTO pass_reasons VALUES(?,?)",
                            (file, json.dumps(list(dict.fromkeys(selected)))))
             if unchanged:
                 # Tapping a reason doesn't require rescoring the previous batch.
@@ -744,5 +837,6 @@ def revise(s, ratings):
     previous = s["log"].pop()
     s["next"] = previous["candidate"]
     s["focus"] = previous.get("focus", {})
+    s["preserve"] = previous.get("preserve", {})
     s["round"] -= 1
     decide(s, ratings)

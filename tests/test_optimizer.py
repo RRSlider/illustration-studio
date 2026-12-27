@@ -194,7 +194,7 @@ class Lab(unittest.TestCase):
         self.assertFalse(o.feedback(dict(s, items=[]), state["reasons"]))
         self.assertFalse(o.feedback(dict(s, influence=0), state["reasons"]))
         self.assertFalse(o.feedback(dict(s, items=s["items"]+[dict(file="b")]*32), state["reasons"]))
-        for vote, reasons in [(1, ["Eyes"]), (-1, ["Unknown"]), (-1, "Face")]:
+        for vote, reasons in [(1, ["Missing tags"]), (-1, ["Matched tags"]), (0, ["Eyes"]), (-1, ["Unknown"]), (-1, "Face")]:
             with self.assertRaises(ValueError):
                 cast(vote, reasons)
         self.assertEqual(cast(0, [])["reasons"], {})
@@ -235,3 +235,53 @@ class Lab(unittest.TestCase):
         self.assertEqual(s["log"][0]["decision"], "Passed in review")
         o.revise(s, {})
         self.assertEqual(s["log"][0]["decision"], "Promoted candidate")
+
+    def test_keep_reasons_are_separate_and_reversible(self):
+        s = self.s
+        s.update(message="Complete", items=[dict(file="a", recipe=s["best"])])
+        with o.database() as db:
+            o.save(db, s)
+
+        def cast(vote, reasons):
+            o.action(studio, dict(action="optVote", file="a", vote=vote, reasons=reasons))
+            return o.action(studio, dict(action="optState"))
+
+        state = cast(1, ["Eyes", "Matched tags"])
+        self.assertEqual(state["nextPreserve"], ["Eyes", "Matched tags"])
+        self.assertFalse(state["nextFocus"])
+        state = cast(-1, ["Lighting"])
+        self.assertFalse(state["nextPreserve"])
+        self.assertEqual(state["nextFocus"], {"Lighting": 1})
+        state = cast(1, ["Face"])
+        self.assertEqual(state["reasons"], {"a": ["Face"]})
+        self.assertFalse(cast(0, [])["nextPreserve"])
+
+    def test_kept_features_protect_against_regression(self):
+        s = self.s
+        s["next"] = o.choice(s)
+        def row(i):
+            return dict(file=str(i), recipe=s["next"] if i%2 else s["best"],
+                        features=measured(.8 if i%2 else .4),
+                        points=54 if i%2 else 50, face=50, frame=50, eyes=[50, 50])
+        s["items"] = [row(0)]
+        s["preserve"] = o.keep_examples(s, {"0": ["Eyes"]})
+        s["pending"] = [row(i) for i in range(2, 6)]
+        s["items"].extend(s["pending"])
+        self.assertEqual(o.preservation_cost(s, row(0), row(2)), 0)
+        self.assertEqual(o.preservation_cost(s, row(1), row(2)), 0)
+        o.decide(s, {})
+        self.assertEqual(s["log"][0]["decision"], "Kept leader")
+        self.assertGreater(s["log"][0]["keepCost"], 4)
+        o.revise(s, {})
+        self.assertEqual(s["log"][0]["decision"], "Kept leader")
+        s["influence"] = 0
+        o.revise(s, {})
+        self.assertEqual(s["log"][0]["decision"], "Promoted candidate")
+
+    def test_requested_tag_preservation(self):
+        s = self.adaptive()
+        s["items"] = [dict(confidence={"solo": .9, "purple_eyes": .1})]
+        s["preserve"] = {"Matched tags": [0]}
+        drop = dict(confidence={"solo": .1, "purple_eyes": .95})
+        self.assertGreater(o.preservation_cost(s, s["items"][0], drop), 0)
+        self.assertEqual(o.preservation_cost(s, drop, s["items"][0]), 0)
