@@ -3,7 +3,7 @@
 from pathlib import Path
 import io, hashlib, os
 
-cache = Path.home() / ".cache/illustration-studio/vision"
+cache = Path.home() / ".cache/illustration-studio-dev/vision"
 models = {
     "face": (
         "784dc4c0bb692351ddcdbe6131a050b17d3025d5",

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-base="$HOME/.local/share/illustration-studio/desktop"
+base="$HOME/.local/share/illustration-studio-dev/desktop"
 menu="$HOME/.local/share/applications"
 mkdir -p "$base/optimizer-app" "$menu"
 if [ ! -x "$base/env/bin/python" ]; then python3 -m venv "$base/env"; fi
@@ -10,10 +10,10 @@ if [ ! -x "$base/env/bin/python" ]; then python3 -m venv "$base/env"; fi
 cp desktop.py gallery_sources.py optimizer.py postcheck.py projects.py studio.py tagger.py train_project.py vision.py index.html projects.js studio-icon.svg "$base/optimizer-app/"
 extra=
 if [ "${1:-}" = "--local-cpu" ]; then extra=--local-cpu; fi
-cat >"$menu/illustration-studio.desktop" <<ENTRY
+cat >"$menu/illustration-studio-dev.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=Illustration Studio
+Name=Illustration Studio Dev
 Comment=Illustrate, compare references and prepare LoRA projects
 Exec="$base/env/bin/python" "$base/optimizer-app/desktop.py" $extra
 Icon=$base/optimizer-app/studio-icon.svg
@@ -21,6 +21,6 @@ Terminal=false
 Categories=Graphics;2DGraphics;
 StartupNotify=true
 ENTRY
-chmod 755 "$menu/illustration-studio.desktop"
+chmod 755 "$menu/illustration-studio-dev.desktop"
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$menu"; fi
-echo 'Open Illustration Studio from Applications.'
+echo 'Open Illustration Studio Dev from Applications.'

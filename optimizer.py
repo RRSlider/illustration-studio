@@ -5,7 +5,7 @@ from pathlib import Path
 from statistics import median, mean
 import vision
 
-root = Path.home() / ".local/share/illustration-studio/optimization"
+root = Path.home() / ".local/share/illustration-studio-dev/optimization"
 mutex = threading.RLock()
 running = None
 
@@ -297,7 +297,7 @@ def run(st, s, batches, hours, lease=None):
                     + st.parse.urlencode(
                         dict(
                             filename=item["file"],
-                            subfolder="IllustrationStudio",
+                            subfolder="IllustrationStudioDev",
                             type="output",
                         )
                     ),

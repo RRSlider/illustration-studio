@@ -1,8 +1,11 @@
 # Illustration Studio
 
+This checkout is the experimental **Illustration Studio Dev** build. It uses separate app shortcuts, projects, optimization history, tagger data, model caches and output folders. ComfyUI and its queue are shared. The downloads below are for the published version.
+
+
 A desktop workspace for reference images, local tagging, ComfyUI generation, side-by-side comparisons and manga layouts. Prepare and validate a LoRA dataset here, then train with a separate GPU environment. Overnight optimization compares prompt and sampling changes. It leaves model weights untouched.
 
-**Experimental preview · v0.1.0-preview.2**
+**Development branch**
 
 [Download Preview 2](https://github.com/RRSlider/illustration-studio/releases/download/v0.1.0-preview.2/Illustration-Studio-Desktop-preview.2.zip) · [Release notes and checksums](https://github.com/RRSlider/illustration-studio/releases/tag/v0.1.0-preview.2) · [Restore a release](#restore-a-release)
 
@@ -16,8 +19,8 @@ Extract the whole archive. Use 64-bit Python 3.12 with pip and venv. Setup needs
 
 | System | Run once in the extracted folder | Then open |
 | --- | --- | --- |
-| Windows x64 | Double-click **Install Desktop Windows.bat** | **Illustration Studio** in Start |
-| Linux x64 | Run `sh install-desktop-linux.sh` | **Illustration Studio** in Applications |
+| Windows x64 | Double-click **Install Desktop Windows.bat** | **Illustration Studio Dev** in Start |
+| Linux x64 | Run `sh install-desktop-linux.sh` | **Illustration Studio Dev** in Applications |
 
 For image tagging, run **Setup Tagger.bat** on Windows or `sh setup-tagger-linux.sh` on Linux once. Start with **References → Add images** and **Tools → Image tagger**. For generation, start ComfyUI on this machine on port 8188, install a compatible checkpoint and click **Refresh models**. Use **Quick tour** to walk through a task.
 
@@ -28,7 +31,7 @@ Open **Projects** or press Ctrl+O. Name the project and choose **Save now**. Ctr
 - The workspace includes reference originals, crop boxes, analysis, captions, training settings, prompts, model names, results, favorites, notes, the active manga chapter and its panel images. New desktop results go to the requesting project. The render queue, tag calibration and optimization history are shared locally. The project remembers the selected experiment by ID. Model weights, remote gallery page caches, API keys and running jobs are excluded.
 - Studio checks for changes about 1.3 seconds after interaction and again every 12 seconds for background edits. Closing normally requests one last save. After a crash, use **Recover** on the last complete revision. **Open or interrupted** may mean another window is still using the project. Close it first. **Previous as copy** opens the preceding revision separately. A stale window cannot replace a newer revision. Use Save a copy if edits conflict.
 - Work since the last successful save can be lost. Large collections require extra local disk space. Each image and the separate project metadata record have a 64 MiB limit each. If saving fails, leave the window open, fix the issue and retry. No render or training run is restarted by recovery.
-- The local library is under `~/.local/share/illustration-studio/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
+- The local library is under `~/.local/share/illustration-studio-dev/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
 
 ## Review references and results
 
@@ -96,7 +99,7 @@ Use separate examples for learning and testing. A high score is not a calibrated
 
 - Local images are analyzed through a loopback server. No image is sent to a remote inference service. A pasted link contacts Danbooru and its CDN. Setup contacts Python package hosting and Hugging Face.
 - The optional setup installs Pillow, NumPy and ONNX Runtime in a private environment. It fetches a pinned 379 MB [WD ViT v3 model and label list](https://huggingface.co/SmilingWolf/wd-vit-tagger-v3/tree/7f6b584d0bd3f55c4531f14ba3d4761b2bccdc0f) and checks SHA-256 digests. The upstream model is marked Apache-2.0. The autocomplete vocabulary comes from [TagComplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete), see [its notice](Tag-license.txt). The model supports 8,106 general labels. Autocomplete has 30,782 general, 40,931 character and 9,478 series tags. Some tags include mature language.
-- The model cache is under `~/.cache/illustration-studio/wd-vit-v3`. Local corrections are in `~/.local/share/illustration-studio/wd-vit-v3.sqlite` under your home folder. Each lesson stores post ID, image fingerprint and per-tag corrections. To reset all lessons, close the app and move that database to a backup location. Do not share the database, private local URL, or exports with personal filenames.
+- The model cache is under `~/.cache/illustration-studio-dev/wd-vit-v3`. Local corrections are in `~/.local/share/illustration-studio-dev/wd-vit-v3.sqlite` under your home folder. Each lesson stores post ID, image fingerprint and per-tag corrections. To reset all lessons, close the app and move that database to a backup location. Do not share the database, private local URL, or exports with personal filenames.
 - Generation needs a separately installed ComfyUI and compatible checkpoint. Studio ships no checkpoints or personal references.
 
 ## Developer checks
@@ -155,7 +158,7 @@ Review the prompt and budget. Each round renders the leader and a single variati
 
 Pause and Stop work between renders. A job already in progress can finish beyond the cutoff. Resume uses the original editor settings and a fresh time and batch budget, including any partially completed batch. The optimizer never restarts automatically after an interrupted session. Check the ComfyUI queue before resuming. Keep power connected and automatic sleep disabled if your platform ignores the wake request. Linux checks battery, available memory and recognized thermal sensors. Windows checks battery. Both check free space on the history drive. The Studio must remain open.
 
-Prompts, settings, scores and votes are stored locally under ~/.local/share/illustration-studio/optimization. Keep the original ComfyUI output files for swipe review across launches. Moving them or switching ComfyUI backends can break old image links. No credentials, reference images or studies are included in the distributed application.
+Prompts, settings, scores and votes are stored locally under ~/.local/share/illustration-studio-dev/optimization. Keep the original ComfyUI output files for swipe review across launches. Moving them or switching ComfyUI backends can break old image links. No credentials, reference images or studies are included in the distributed application.
 
 **Reference desk** opens the thumbnail picker from the selected filename. Search by number, name or linked gallery title. Twelve previews load at a time. Measurements without original files have no previews.
 

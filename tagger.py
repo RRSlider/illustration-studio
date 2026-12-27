@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys, os, json, subprocess
 
-root = Path.home() / ".cache" / "illustration-studio" / "wd-vit-v3"
+root = Path.home() / ".cache" / "illustration-studio-dev" / "wd-vit-v3"
 env = root / "env"
 python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 files = {

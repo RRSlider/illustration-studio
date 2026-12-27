@@ -1,4 +1,4 @@
-"""Illustration Studio desktop host. All Studio requests stay on loopback."""
+"""Illustration Studio Dev desktop host. All Studio requests stay on loopback."""
 
 import os, sys, threading, socket, subprocess, time
 from pathlib import Path
@@ -15,8 +15,8 @@ import studio
 
 here = Path(__file__).resolve().parent
 app = QApplication(sys.argv[:1])
-app.setApplicationName("Illustration Studio")
-app.setDesktopFileName("illustration-studio")
+app.setApplicationName("Illustration Studio Dev")
+app.setDesktopFileName("illustration-studio-dev")
 app.setWindowIcon(QIcon(str(here / "studio-icon.svg")))
 studio.desktop_mode = True
 studio.endpoint = "http://127.0.0.1:8188/api/"
@@ -112,7 +112,7 @@ class Window(QMainWindow):
         super().__init__()
         windows.add(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setWindowTitle("Illustration Studio")
+        self.setWindowTitle("Illustration Studio Dev")
         size = app.primaryScreen().availableGeometry()
         self.resize(
             min(1360, int(size.width() * 0.94)), min(940, int(size.height() * 0.9))
@@ -294,7 +294,7 @@ if (
             waiting = QProgressDialog(
                 "Starting the local ComfyUI engine…", "Open Studio now", 0, 0
             )
-            waiting.setWindowTitle("Illustration Studio")
+            waiting.setWindowTitle("Illustration Studio Dev")
             waiting.show()
             for _ in range(100):
                 app.processEvents()

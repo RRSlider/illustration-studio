@@ -7,7 +7,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-root = Path.home() / ".local/share/illustration-studio/projects"
+root = Path.home() / ".local/share/illustration-studio-dev/projects"
 MAX = 64 * 1024 * 1024
 
 

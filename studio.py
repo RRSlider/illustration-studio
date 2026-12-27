@@ -220,7 +220,7 @@ def build(p):
         (330, 300),
     )
     add(6, "VAEDecode", [1280, 80], [("samples", 5, 0), ("vae", *v)], [], ["IMAGE"], {})
-    prefix = "IllustrationStudio/Study"
+    prefix = "IllustrationStudioDev/Study"
     add(
         7,
         "SaveImage",
@@ -302,7 +302,7 @@ def worker(plans, managed=False, deadline=None):
             f = files[0]
             if (
                 f.get("type") != "output"
-                or f.get("subfolder") != "IllustrationStudio"
+                or f.get("subfolder") != "IllustrationStudioDev"
                 or "/" in f["filename"]
                 or "\\" in f["filename"]
             ):
@@ -471,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
                     + parse.urlencode(
                         dict(
                             filename=item["file"],
-                            subfolder="IllustrationStudio",
+                            subfolder="IllustrationStudioDev",
                             type="output",
                         )
                     ),

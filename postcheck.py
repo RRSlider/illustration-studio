@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib import request, parse, error
 import tagger
 
-dbfile = Path.home() / ".local/share/illustration-studio/wd-vit-v3.sqlite"
+dbfile = Path.home() / ".local/share/illustration-studio-dev/wd-vit-v3.sqlite"
 
 
 class NoRedirect(request.HTTPRedirectHandler):

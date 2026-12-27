@@ -1,11 +1,14 @@
 # Desktop edition
 
+This checkout is the experimental **Illustration Studio Dev** build. It uses separate app shortcuts, projects, optimization history, tagger data, model caches and output folders. ComfyUI and its queue are shared. The downloads below are for the published version.
+
+
 **Optimize** runs persistent comparisons. **Swipe review** records preferences. **References** opens the searchable image picker, tagger and training tools. **Tools** opens gallery links, the two-image prompt builder, image tagger, LoRA preparation, GPU guide, display preferences and presets. Use **Start here** for step-by-step guides.
 
 After extracting the ZIP, run the installer once with 64-bit Python 3.12 and internet access. Setup installs PySide6 into an isolated environment. Setup also installs NumPy, Pillow and ONNX Runtime and downloads two verified face and eye detection models. The normal app opens in a dedicated Qt window with no terminal or browser tab.
 
-- Linux users can run `sh install-desktop-linux.sh` from the extracted folder, then launch **Illustration Studio** from Applications.
-- Windows users can run **Install Desktop Windows.bat**, then launch **Illustration Studio** from Start. This installer has not been tested on Windows.
+- Linux users can run `sh install-desktop-linux.sh` from the extracted folder, then launch **Illustration Studio Dev** from Applications.
+- Windows users can run **Install Desktop Windows.bat**, then launch **Illustration Studio Dev** from Start. This installer has not been tested on Windows.
 
 ComfyUI is separate. Start it on local port 8188 for generation. Use Refresh models if you start it after opening Studio. Tagger setup is separate too. The File menu opens another workspace, the tagger or Manga Studio. Each window has its own references and shares the running app’s generation queue.
 
@@ -18,7 +21,7 @@ Open **Projects** or press Ctrl+O. Name the project and choose **Save now**. Ctr
 - The workspace includes reference originals, crop boxes, analysis, captions, training settings, prompts, model names, results, favorites, notes, the active manga chapter and its panel images. New desktop results go to the requesting project. The render queue, tag calibration and optimization history are shared locally. The project remembers the selected experiment by ID. Model weights, remote gallery page caches, API keys and running jobs are excluded.
 - Studio checks for changes about 1.3 seconds after interaction and again every 12 seconds for background edits. Closing normally requests one last save. After a crash, use **Recover** on the last complete revision. **Open or interrupted** may mean another window is still using the project. Close it first. **Previous as copy** opens the preceding revision separately. A stale window cannot replace a newer revision. Use Save a copy if edits conflict.
 - Work since the last successful save can be lost. Large collections require extra local disk space. Each image and the separate project metadata record have a 64 MiB limit each. If saving fails, leave the window open, fix the issue and retry. No render or training run is restarted by recovery.
-- The local library is under `~/.local/share/illustration-studio/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
+- The local library is under `~/.local/share/illustration-studio-dev/projects` in your home directory on either OS. It contains private, unencrypted originals. Close Studio before backing up that directory. Keep backups separate from the public code. Delete removes both revisions from the library. Original files and separate engine outputs remain. SQLite may retain free space for reuse. For portable exports use the style project, preset, chapter and individual result downloads.
 
 ## Review references and results
 
@@ -81,7 +84,7 @@ Add individual images or select a folder. Use PNG, JPEG or WebP. All supported i
 4. Mark favorites, add notes and export CSV. Save reference measurements if you want to score again without keeping originals in the tab. Loading measurements adds entries. Clear the set first to avoid duplicates. These features do not train a model or feed reference images into generation.
 
 ## Keep and share
-- Original PNGs with workflow metadata go to ComfyUI's output/IllustrationStudio directory unless its metadata feature is disabled. Drag a PNG into ComfyUI to restore the workflow. **Reuse** restores the exact positive prompt in one text box for editing.
+- Original PNGs with workflow metadata go to ComfyUI's output/IllustrationStudioDev directory unless its metadata feature is disabled. Drag a PNG into ComfyUI to restore the workflow. **Reuse** restores the exact positive prompt in one text box for editing.
 - The server gallery lasts for this launcher session. Page refresh clears reference images, imported comparisons, favorites, notes and crops. Export CSV, presets and measurements before leaving. A preset stores settings, prompts and weights. Review any file before sharing it. The ZIP includes no private dashboard address, images, personal history or weights.
 - Keep the local address private. The app binds only to 127.0.0.1. It expects a trusted local ComfyUI server. It does not expose remote access or install extensions. Use **Refresh models** if ComfyUI was unavailable at startup.
 
@@ -95,7 +98,7 @@ The bundled tag vocabulary comes from https://github.com/DominikDoom/a1111-sd-we
 
 ## Local image analyzer
 
-Run Setup Tagger.command (macOS/Linux) or Setup Tagger.bat (Windows) once. On Linux you can also run python3 tagger.py setup. Setup needs internet, Python with venv and pip, and storage for a 379 MB model plus a private Python environment. It downloads the official WD ViT v3 model and labels from https://huggingface.co/SmilingWolf/wd-vit-tagger-v3 and verifies both files. The optional environment lives in ~/.cache/illustration-studio/wd-vit-v3. No GPU, ComfyUI connection or account is needed for image tagging. Use one Studio at a time on low-memory machines.
+Run Setup Tagger.command (macOS/Linux) or Setup Tagger.bat (Windows) once. On Linux you can also run python3 tagger.py setup. Setup needs internet, Python with venv and pip, and storage for a 379 MB model plus a private Python environment. It downloads the official WD ViT v3 model and labels from https://huggingface.co/SmilingWolf/wd-vit-tagger-v3 and verifies both files. The optional environment lives in ~/.cache/illustration-studio-dev/wd-vit-v3. No GPU, ComfyUI connection or account is needed for image tagging. Use one Studio at a time on low-memory machines.
 
 Launch Studio, add original images in 04, then expand Danbooru image analyzer. Select one reference, a marked region, or all references. The browser sends a white-padded 448 × 448 preview without filename or metadata to the local Python server. Predictions stay in the tab unless you export. Batch analysis uses one CPU job at a time. Existing scores are reused until you remove the reference or close the tab. Exports include filenames. Do not share private filenames inadvertently.
 
