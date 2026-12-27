@@ -118,6 +118,19 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  console.log('Watchlist defaults, notifications and match review passed')
  const matchFetch=w.fetch
  assert.equal(el('matchFilter').value,'priority')
+ let queueState={total:5,done:1,failed:0,running:true}
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(d.action==='pageLabelQueue'){
+   assert.equal(d.command,'pause')
+   queueState={...queueState,running:false,paused:true}
+  }
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({jobs:[],galleries:[],labels:queueState,rows:[],total:0})}
+ }
+ await go('matchState(true)')
+ assert(el('labelQueue').textContent.includes('1 / 5 pages updated'))
+ await el('labelQueue').querySelector('button').onclick()
+ assert(el('labelQueue').textContent.includes('Resume label update'))
  let priorityVote=false
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)

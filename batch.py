@@ -917,6 +917,69 @@ def page_schema(db):
         gid INTEGER PRIMARY KEY, link TEXT, cursor INTEGER DEFAULT 1, total INTEGER DEFAULT 0,
         state TEXT DEFAULT 'queued', detail TEXT DEFAULT '', lease INTEGER DEFAULT 0,
         metadata TEXT DEFAULT '{}', skipped INTEGER DEFAULT 0)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS label_queue(
+        gid INTEGER, page INTEGER, digest TEXT, state TEXT DEFAULT 'queued',
+        lease REAL DEFAULT 0, detail TEXT DEFAULT '', PRIMARY KEY(gid,page))""")
+
+
+def label_status(db):
+    counts = dict(db.execute("SELECT state,count(*) FROM label_queue GROUP BY state"))
+    row = db.execute("SELECT gid,page,detail FROM label_queue WHERE detail!='' ORDER BY rowid LIMIT 1").fetchone()
+    return dict(total=sum(counts.values()), done=counts.get("done", 0),
+                failed=counts.get("failed", 0), paused=bool(counts.get("paused")),
+                running=bool(counts.get("queued")),
+                detail=f"Gallery {row[0]} page {row[1]} · {row[2]}" if row else "")
+
+
+def label_command(db, command):
+    db.execute("BEGIN IMMEDIATE")
+    if command == "start":
+        if db.execute("SELECT 1 FROM label_queue WHERE lease>? OR state IN ('queued','paused') LIMIT 1",
+                      (time.time(),)).fetchone():
+            raise ValueError("A label update is already pending.")
+        if not vocabulary() or not character_tags():
+            raise ValueError("Set up the tagger before updating labels.")
+        pending = []
+        for gid, page, digest, data in db.execute("SELECT gid,page,digest,result FROM page_library ORDER BY gid,page"):
+            if any(m.get("unscored") for m in reviewed(data, "{}")["matches"]):
+                pending.append((gid,page,digest))
+        db.execute("DELETE FROM label_queue")
+        db.executemany("INSERT INTO label_queue(gid,page,digest) VALUES(?,?,?)", pending)
+    elif command == "pause":
+        db.execute("UPDATE label_queue SET state='paused' WHERE state='queued'")
+    elif command == "resume":
+        db.execute("UPDATE label_queue SET state='queued',detail='' WHERE state='paused'")
+    else:
+        raise ValueError("Unknown label update command.")
+    return label_status(db)
+
+
+def label_step():
+    global page_status
+    with DB() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM label_queue WHERE lease>? LIMIT 1", (time.time(),)).fetchone():
+            return False
+        row = db.execute("SELECT gid,page,digest FROM label_queue WHERE state='queued' ORDER BY rowid LIMIT 1").fetchone()
+        if not row:
+            return False
+        gid, page, digest = row
+        lease = time.time() + 600
+        db.execute("UPDATE label_queue SET lease=? WHERE gid=? AND page=?", (lease,gid,page))
+    page_status = f"Scoring new labels · gallery {gid} · page {page}"
+    state, detail = "done", ""
+    try:
+        score_new_labels(dict(gid=gid,page=page,digest=digest), learn=False)
+    except Exception as exc:
+        detail = str(exc)[:180] if isinstance(exc, ValueError) else "Update failed. Check tagger and storage."
+        # Only page-specific problems should let the job move on.
+        state = "failed" if detail.startswith(("The preview changed", "Page changed", "No public preview",
+                    "Page is unavailable", "Online preview unavailable", "Unable to analyze this image")) else "paused"
+    with DB() as db:
+        if db.execute("UPDATE label_queue SET state=?,detail=?,lease=0 WHERE gid=? AND page=? AND lease=?",
+                      (state,detail,gid,page,lease)).rowcount and state == "paused":
+            db.execute("UPDATE label_queue SET state='paused' WHERE state='queued'")
+    return True
 
 
 def mapped_tag(label, known):
@@ -1152,10 +1215,9 @@ def page_step(st):
             WHERE state='queued' AND lease<=? ORDER BY rowid LIMIT 1""",
             (time.time(),),
         ).fetchone()
-        if not job:
+        if not job and not db.execute("SELECT 1 FROM label_queue WHERE state='queued' LIMIT 1").fetchone():
             page_status = ""
             return False
-    gid, link, pid, metadata = job
     page_status = hardware.hold(*hardware.current())
     if (
         page_status
@@ -1168,6 +1230,9 @@ def page_step(st):
     try:
         if st.state["busy"]:
             return False
+        if not job:
+            return label_step()
+        gid, link, pid, metadata = job
         lease = int(time.time()) + 300
         with DB() as db:
             if not db.execute(
@@ -1264,7 +1329,7 @@ def reviewed(data, votes):
     return result
 
 
-def score_new_labels(d):
+def score_new_labels(d, *, learn=True):
     key = (d["gid"], d["page"])
     with DB() as db:
         row = db.execute("SELECT link,digest,result FROM page_library WHERE gid=? AND page=?", key).fetchone()
@@ -1274,6 +1339,9 @@ def score_new_labels(d):
     labels = [m["label"] for m in result["matches"] if m.get("unscored")]
     if not labels:
         return True
+    if not learn:
+        # Reuse the gallery listing across consecutive saved pages.
+        gallery.scan_index(row[0], (key[1] - 1) // 20)
     image = gallery.public_page(row[0], key[1])
     data = base64.b64decode(image["content"])
     if hashlib.sha256(data).hexdigest() != row[1]:
@@ -1293,7 +1361,8 @@ def score_new_labels(d):
             (json.dumps(result), *key, row[1], row[2]),
         ).rowcount:
             raise ValueError("Page changed. Refresh the matches.")
-        refresh_signal(db, *key)
+        if learn:
+            refresh_signal(db, *key)
     return True
 
 
@@ -1364,6 +1433,8 @@ def page_action(d):
     gid, pid = d.get("gid", 0), d.get("page", 0)
     with DB() as db:
         page_schema(db)
+        if op == "pageLabelQueue":
+            return label_command(db, d.get("command"))
         if op == "pageLearning":
             mode = d.get("mode")
             if mode not in ("off", "review", "auto"):
@@ -1396,6 +1467,7 @@ def page_action(d):
                     (gid, time.time()),
                 ).fetchone():
                     raise ValueError("Pause and wait for the current page to finish.")
+                db.execute("DELETE FROM label_queue WHERE gid=?", (gid,))
                 db.execute("DELETE FROM page_jobs WHERE gid=?", (gid,))
                 db.execute("DELETE FROM page_library WHERE gid=?", (gid,))
                 db.execute("DELETE FROM gallery_signals WHERE gid=?", (gid,))
@@ -1521,4 +1593,4 @@ def page_action(d):
                 "SELECT gid,max(title),count(*) FROM page_library GROUP BY gid ORDER BY gid DESC"
             )
         ]
-        return dict(jobs=jobs, galleries=galleries, status=page_status, learning=postcheck.gallery_status(db))
+        return dict(jobs=jobs, galleries=galleries, labels=label_status(db), status=page_status, learning=postcheck.gallery_status(db))

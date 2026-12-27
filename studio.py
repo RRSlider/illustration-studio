@@ -368,7 +368,7 @@ def action(d):
             return batch.score_new_labels(d)
         finally:
             inference.release()
-    if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
+    if a in ("pageLabelQueue","pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
         import batch
         return batch.page_action(d)
     if a == "gallerySearch":
@@ -393,10 +393,11 @@ def action(d):
                 info["gpuFree"] = int(gpu["vram_free"]) >> 20
             except (OSError, KeyError, IndexError, ValueError, TypeError):
                 pass
+        pages = batch.page_action(dict(action="pageState"))
         return dict(cpu=hardware.utilization(), info=info, wait=hardware.hold(info,cfg,limits),
                     suspended=hardware.suspended.is_set(),priority=hardware.priority,
                     batch=batch.action(sys.modules[__name__],dict(action="batchState")),
-                    pages=batch.page_action(dict(action="pageState"))["jobs"])
+                    pages=pages["jobs"], labels=pages["labels"])
     if a == "performance":
         return hardware.report()
     if a in ("benchmark", "configureHardware"):

@@ -33,6 +33,10 @@ async function showTasks(options={}){
    if(d.batch.active)btn(card,'Pause',()=>batchAction('batchPause'))
    else if(!q.sources.some(x=>x.site==='r34'))btn(card,'Resume',()=>batchAction('batchResume'))
   }
+  if(d.labels?.running||d.labels?.paused){
+   const card=add('Saved gallery labels',labelProgress(d.labels),'Manage',openMatches)
+   btn(card,d.labels.paused?'Resume':'Pause',()=>labelCommand(d.labels.paused?'resume':'pause'))
+  }
   for(const j of d.pages.filter(j=>j.state!=='complete')){
    const card=add('Gallery #'+j.gid,j.state+' · '+j.done+' / '+(j.total||'?')+' '+(j.detail||''),'Manage',openMatches)
    btn(card,j.state==='queued'?'Pause':'Resume',()=>api('pageJob',{gid:j.gid,command:j.state==='queued'?'paused':'queued'}))

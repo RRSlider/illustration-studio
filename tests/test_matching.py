@@ -128,6 +128,56 @@ class Matching(unittest.TestCase):
             self.assertEqual(row["lessons"], 10)
             self.assertFalse(any(m.get("unscored") for m in row["matches"]))
 
+    def test_bulk_scores_only_missing_across_galleries(self):
+        import base64, hashlib, json
+        from contextlib import ExitStack
+        digest = hashlib.sha256(b"preview").hexdigest()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(g, "scan_index"))
+            stack.enter_context(patch.object(batch, "character_tags", return_value={"demo"}))
+            stack.enter_context(patch.object(batch.hardware, "hold", return_value=""))
+            for gid in (42, 43, 44):
+                batch.page_record(dict(self.src, gid=gid), 1, digest, PRED)
+            self.call("Learning", mode="auto")
+            self.call("Vote", gid=42, page=1, digest=digest, label="location:beach", vote="yes")
+            with postcheck.database() as db:
+                row = json.loads(db.execute("SELECT result FROM page_library WHERE gid=42").fetchone()[0])
+                row.pop("labelVersion")
+                row["unsupported"].append("female:gloves")
+                row["matches"] = [m for m in row["matches"] if m["tag"] != "gloves"]
+                db.execute("UPDATE page_library SET result=? WHERE gid IN (42,43)", (json.dumps(row),))
+                prior = list(db.execute("SELECT * FROM gallery_signals"))
+            self.assertEqual(self.call("LabelQueue", command="start")["total"], 2)
+            self.call("LabelQueue", command="pause")
+            self.assertFalse(batch.page_step(studio))
+            self.call("LabelQueue", command="resume")
+            ok = dict(content=base64.b64encode(b"preview"))
+            fetch = stack.enter_context(patch.object(g, "public_page", side_effect=[
+                g.GalleryConnectionError("timeout"), ok, dict(content=base64.b64encode(b"changed")), ok
+            ]))
+            analyze = stack.enter_context(patch.object(batch.tagger, "analyze_bytes",
+                                                       return_value=dict(raw={"gloves": .99, "beach": .01})))
+            self.assertTrue(batch.page_step(studio))
+            self.assertTrue(self.call("State")["labels"]["paused"])
+            self.call("LabelQueue", command="resume")
+            self.assertTrue(batch.page_step(studio))
+            self.assertTrue(batch.page_step(studio))
+            self.assertFalse(batch.page_step(studio))
+            state = self.call("State")["labels"]
+            self.assertEqual((state["done"], state["failed"]), (1,1))
+            self.assertEqual(analyze.call_count, 1)
+            self.assertEqual(self.call("LabelQueue", command="start")["total"], 1)
+            self.assertTrue(batch.page_step(studio))
+            self.assertEqual(fetch.call_count, 4)
+            self.assertEqual(self.call("LabelQueue", command="start")["total"], 0)
+            current = self.call("List", gid=42)["rows"][0]
+            tags = {m["tag"]:m for m in current["matches"]}
+            self.assertEqual(tags["gloves"]["score"], .99)
+            self.assertEqual(tags["beach"]["raw"], PRED["raw"]["beach"])
+            self.assertEqual(tags["beach"]["decision"], "yes")
+            with postcheck.database() as db:
+                self.assertEqual(prior, list(db.execute("SELECT * FROM gallery_signals")))
+
     def test_corrections_and_votes(self):
         postcheck.check(2, "another", {"beach": 0.2}, {"beach"}, True)
         batch.page_record(self.src, 1, "a", PRED)

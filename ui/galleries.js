@@ -130,10 +130,19 @@ $('galleryMode').onchange=async()=>{
   await matchState(true).catch(()=>{})
  }finally{gallerySaving=false;$('galleryMode').disabled=false;matchStamp=''}
 }
+function labelProgress(q){
+ return [q.paused?'Paused':q.running?'Scoring new labels':'Finished',q.done+' / '+q.total+' pages updated',q.failed?q.failed+' unchanged':'',q.detail].filter(Boolean).join(' · ')
+}
+async function labelCommand(command){
+ const q=await api('pageLabelQueue',{command})
+ await matchState(true)
+ if(command==='start'&&!q.total)$('matchNote').textContent='All saved pages are up to date.'
+}
+let updatingLabels=false
 async function matchState(force=false){
  const d=await api('pageState')
  if(!d?.jobs)return
- pageWorking=d.jobs.some(j=>j.state==='queued')
+ pageWorking=!!d.labels?.running||d.jobs.some(j=>j.state==='queued')
  const stamp=JSON.stringify(d)
  if(!force&&stamp===matchStamp)return
  matchStamp=stamp
@@ -144,6 +153,13 @@ async function matchState(force=false){
  const old=val('matchGallery')
  $('matchGallery').replaceChildren(new Option('All galleries','0'),...d.galleries.map(g=>new Option(g.title+' ('+g.count+')',g.gid)))
  if(d.galleries.some(g=>String(g.gid)===old))$('matchGallery').value=old
+ const panel=$('labelQueue'),q=d.labels
+ const finishedLabels=updatingLabels&&q&&!q.running&&!q.paused
+ updatingLabels=!!q?.running
+ panel.replaceChildren()
+ if(q?.total)matchLine(panel,'span',labelProgress(q))
+ const command=q?.paused?'resume':q?.running?'pause':'start'
+ panel.append(matchControl(command==='pause'?'Pause label update':command==='resume'?'Resume label update':q?.failed?'Retry missing labels':'Score new labels across all saved galleries',()=>labelCommand(command)))
  const area=$('matchJobs');area.replaceChildren()
  const jobs=[...d.jobs,...d.galleries.filter(g=>!d.jobs.some(j=>j.gid===g.gid)).map(g=>({gid:g.gid,state:'batch',done:g.count}))]
  for(const j of jobs){
@@ -158,7 +174,7 @@ async function matchState(force=false){
   }))
   area.append(row)
  }
- if(force||!$('matchGrid').children.length||!queueView()&&!document.activeElement?.closest('#matchGrid')&&matchOffset===0&&$('matchGrid').children.length<8)await loadMatches()
+ if(force||finishedLabels||!$('matchGrid').children.length||!queueView()&&!document.activeElement?.closest('#matchGrid')&&matchOffset===0&&$('matchGrid').children.length<8)await loadMatches()
  else $('matchNote').textContent='Scan updated. Refresh to see the latest pages.'
 }
 $('ehQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('ehSearch').click()}}
