@@ -280,6 +280,7 @@ def database():
         db.execute("""CREATE TABLE IF NOT EXISTS gallery_signals(
             gid INTEGER, page INTEGER, digest TEXT, tag TEXT, vote INTEGER, PRIMARY KEY(gid,page,tag))""")
         db.execute("CREATE TABLE IF NOT EXISTS gallery_checks(digest TEXT PRIMARY KEY, sample TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS dan_looks(digest TEXT PRIMARY KEY, data TEXT)")
         db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
@@ -386,7 +387,100 @@ def memory_suggestions(db, digest, features, raw, votes):
     return sorted(result, key=lambda r: -r["similarity"])[:8]
 
 
-def upload_scores(db, pixels, raw):
+# Only source-listed visual labels can be suggested. Context helps match a
+# composition but is never copied into the draft as a subject or identity.
+LOOK_TAGS = {
+    "Framing": set(("portrait close-up extreme_close-up upper_body lower_body full_body cowboy_shot "
+                    "wide_shot very_wide_shot from_above from_below from_side from_behind profile "
+                    "dutch_angle foreshortening looking_back depth_of_field perspective pov "
+                    "over_the_shoulder cropped multiple_views fisheye").split()),
+    "Lighting": set(tagger.LIGHT) | set("sunrise dawn shade tree_shade glow reflection dark dim_lighting".split()),
+    "Rendering": tagger.VISUAL_META | set("colorful realistic retro_artstyle pixel_art flat_color color_trace "
+                                        "limited_palette pastel_colors thick_lineart".split()),
+}
+LOOK_CONTEXT = {
+    "Framing": set("face_focus feet_out_of_frame head_out_of_frame solo standing sitting looking_at_viewer".split()),
+    "Lighting": set("sun moon full_moon candle flame neon sky night_sky window day outdoors indoors".split()),
+    "Rendering": set("white_background simple_background transparent_background gradient_background "
+                     "flat_color silhouette sketch outline shading".split()),
+}
+LOOK_PIXELS = {"Framing": (), "Lighting": ("dark","rim","warmth","contrast"),
+               "Rendering": ("edges","color","contrast")}
+LOOK_KEYS = set.union(*LOOK_TAGS.values(), *LOOK_CONTEXT.values())
+
+
+def look_similarity(group, query, sample, pixels, other):
+    # Magnitude-sensitive overlap avoids treating a 5% score like a 95% score.
+    direct = LOOK_TAGS[group]
+    keys = direct | LOOK_CONTEXT[group]
+    shared = sum(min(query[t],sample[t]) * (1 if t in direct else .25)
+                 for t in query.keys() & sample.keys() & keys)
+    total = sum(max(query.get(t,0),sample.get(t,0)) * (1 if t in direct else .25)
+                for t in (query.keys() | sample.keys()) & keys)
+    overlap = shared / total if total else 0
+    dims = LOOK_PIXELS[group]
+    if dims and all(k in pixels and k in other for k in dims):
+        scales = dict(dark=.23, rim=.18, warmth=.18, contrast=.09, edges=.07, color=.14)
+        distance = sum(((pixels[k]-other[k])/scales[k])**2 for k in dims)/len(dims)
+        measured = 1/(1+distance)
+        if not query.keys() & direct:
+            return .8*measured
+        return .6*overlap+.4*measured
+    # Shared context alone (e.g. two indoor scenes) is weak evidence.
+    return overlap if query.keys() & sample.keys() & direct else .45*overlap
+
+
+def danbooru_looks(db, raw, pixels=None, exclude=""):
+    import heapq
+    query = {t:p for t,p in raw.items() if t in LOOK_KEYS}
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    nearest = {k:[] for k in LOOK_TAGS}
+    pixels = pixels or {}
+    count = 0
+    for post, encoded, info in db.execute(
+        """SELECT l.post,l.votes,e.data FROM lessons l LEFT JOIN dan_looks e
+           ON e.digest=l.digest WHERE l.digest!=? AND l.post>0""", (exclude,)):
+        # Signed lesson votes encode both original scores and positive tag matches.
+        votes = {t:v for t,v in json.loads(encoded).items() if t in LOOK_KEYS}
+        sample = {t:round(1-v if v>=0 else -v/.35,4) for t,v in votes.items()}
+        extra = json.loads(info) if info else {}
+        labels = {t for t,v in votes.items() if v>=0} | set(extra.get("tags", []))
+        labels -= paused
+        if not any(labels & tags for tags in LOOK_TAGS.values()):
+            continue
+        count += 1
+        for group, tags in LOOK_TAGS.items():
+            confirmed = labels & tags
+            if group == "Rendering" and pixels.get("color", 0) > .12:
+                confirmed -= {"greyscale", "monochrome", "sepia"}
+            if not confirmed:
+                continue
+            score = look_similarity(group, query, sample, pixels, extra.get("pixels",{}))
+            if score < .42:
+                continue
+            heap = nearest[group]
+            entry = (score,post,confirmed)
+            if len(heap)<7:
+                heapq.heappush(heap,entry)
+            elif entry[:2]>heap[0][:2]:
+                heapq.heapreplace(heap,entry)
+    groups = {}
+    for group, entries in nearest.items():
+        support = {}
+        for score,post,labels in sorted(entries,reverse=True):
+            for t in sorted(labels):
+                support.setdefault(t,[]).append((post,score))
+        options = []
+        for tag, hits in support.items():
+            similarity = round(sum(s for _,s in hits)/len(hits),3)
+            options.append(dict(tag=tag,posts=[p for p,_ in hits],similarity=similarity,
+                                suggest=len(hits)>=3 and len(hits)/len(entries)>=.6 and similarity>=.65))
+        options.sort(key=lambda x:(-len(x["posts"]),-x["similarity"],x["tag"]))
+        groups[group] = dict(neighbors=len(entries),options=options[:3])
+    return dict(examples=count,groups=groups)
+
+
+def upload_scores(db, pixels, raw, *, compare=False, measurements=None, source_digest=""):
     data = base64.b64decode(pixels, validate=True)
     digest = hashlib.sha256(data).hexdigest()
     features = visual_key(data, raw)
@@ -403,7 +497,10 @@ def upload_scores(db, pixels, raw):
             scores[tag] = shift(scores[tag], .6 * net / (4 + n))
     votes = dict(db.execute("SELECT tag,vote FROM upload_feedback WHERE digest=?", (digest,)))
     memory = memory_suggestions(db, digest, features, scores, votes)
-    return dict(scores=scores, uploadDigest=digest, feedback=votes, memory=memory)
+    result = dict(scores=scores, uploadDigest=digest, feedback=votes, memory=memory)
+    if compare:
+        result["danLooks"] = danbooru_looks(db, raw, measurements, source_digest or digest)
+    return result
 
 
 def review_upload(d):
@@ -435,7 +532,7 @@ def review_upload(d):
         return dict(count=n, paused=paused)
 
 
-def check(pid, digest, raw, tags, learn):
+def check(pid, digest, raw, tags, learn, *, measurements=None):
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         before = db.execute("SELECT count(*) FROM lessons").fetchone()[0]
@@ -453,6 +550,11 @@ def check(pid, digest, raw, tags, learn):
             db.execute(
                 "INSERT INTO lessons VALUES(?,?,?)", (pid, digest, json.dumps(votes))
             )
+            # Keep positive labels even when the tagger returned no score.
+            visual = sorted(set(tags) & set.union(*LOOK_TAGS.values()))
+            if visual:
+                db.execute("INSERT OR REPLACE INTO dan_looks VALUES(?,?)",
+                           (digest, json.dumps(dict(tags=visual, pixels=measurements or {}))))
         return dict(
             post=pid,
             lesson=prior[0] if prior else pid,
@@ -470,7 +572,8 @@ def run(d):
     img, tags = load(pid)
     out = tagger.analyze_bytes(img, True)
     result = check(
-        pid, hashlib.sha256(img).hexdigest(), out["raw"], tags, d.get("learn") is True
+        pid, hashlib.sha256(img).hexdigest(), out["raw"], tags, d.get("learn") is True,
+        measurements=out.get("visualFeatures")
     )
     metadata = getattr(tags, "metadata", set())
     result["visualMeta"] = sorted(metadata & tagger.VISUAL)
@@ -481,6 +584,7 @@ def run(d):
 
 def forget(pid):
     with database() as db:
+        db.execute("DELETE FROM dan_looks WHERE digest IN (SELECT digest FROM lessons WHERE post=?)", (pid,))
         db.execute("DELETE FROM lessons WHERE post=?", (pid,))
         return db.execute("SELECT count(*) FROM lessons").fetchone()[0]
 

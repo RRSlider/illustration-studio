@@ -200,6 +200,10 @@ select option:disabled{color:var(--sub)}
 #fieldSuggestions>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 #fieldSuggestions button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}
 @media(forced-colors:active){select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-right:9px}}
+#danRows>div{border-top:1px solid var(--line);padding:10px 0;color:var(--sub)}
+#danRows strong{color:var(--text)}
+#danRows button{display:block;margin:8px 0 3px;font-size:14px;padding:5px 10px}
+#danRows small{display:block;overflow-wrap:anywhere}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -506,6 +510,11 @@ select option:disabled{color:var(--sub)}
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
 <small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<label><input id="compareLooks" type="checkbox" checked> Compare full images with saved Danbooru examples</label>
+<details id="danEvidence" hidden><summary id="danSummary">Danbooru comparisons</summary>
+<p>Studio compares tag scores and available pixel measurements on this computer. Only labels listed on the source post count as support. Similarity is an estimate. Adding a suggestion edits the draft only. Use Teach visual tags to vote.</p>
+<div id="danRows"></div>
+<small>Up to seven similar posts per field. Filling an empty field requires at least three examples, 60% agreement and 65% average similarity. Other matches are available for manual review. Check and learn adds more examples.</small></details>
 <label><input id="autoLook" type="checkbox" checked> Fill empty framing, lighting and rendering fields after Analyze reference</label>
 <small>Review estimates in Prompts from this image. They use the field minimums and local image measurements. Automatic transfer still uses your main cutoff.</small>
 <details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>
@@ -2041,6 +2050,46 @@ function visualSuggestions(item){
  }
  return hints
 }
+const danComparisons=new WeakMap()
+function comparisonFor(item){
+ return $('compareLooks').checked&&$('useLearning').checked?danComparisons.get(item):null
+}
+function danOptions(item,key){
+ const group={tagFraming:'Framing',tagLighting:'Lighting',tagStyle:'Rendering'}[key]
+ const section=comparisonFor(item)?.groups[group]
+ const votes=uploadReviews.get(item)?.votes||{}
+ return (section?.options||[]).filter(m=>!votes[m.tag]&&draftGroup[groupTag(m.tag)]===key)
+  .map(m=>[key,m.tag,'Danbooru · '+m.posts.length+' of '+section.neighbors+' matches · '+Math.round(m.similarity*100)+'% similarity',m.suggest,m.posts])
+}
+function renderDanEvidence(item,view){
+ $('compareLooks').disabled=!$('useLearning').checked
+ const comparison=view===0&&comparisonFor(item)
+ const host=$('danRows')
+ host.replaceChildren()
+ $('danEvidence').hidden=!comparison
+ if(!comparison)return
+ $('danSummary').textContent='Danbooru comparison · '+comparison.examples+' labeled examples'
+ for(const [group,key] of Object.entries(draftGroup)){
+  const section=document.createElement('div'),heading=document.createElement('strong')
+  heading.textContent=group
+  section.append(heading)
+  const options=danOptions(item,key)
+  if(!options.length)section.append(' · No additional close matches')
+  for(const [,tag,source,suggest,posts] of options){
+   const button=document.createElement('button'),note=document.createElement('small')
+   button.textContent='+ '+spelling(tag)
+   button.disabled=val(key).split(',').map(canon).includes(tag)
+   button.onclick=()=>{
+    if(selectedRef()!==item||$('scanView').selectedIndex!==0)return
+    addReviewedTag(tag)
+    button.disabled=true
+   }
+   note.textContent=source+' · '+(suggest?'Agreement':'Review only')+' · Posts '+posts.map(id=>'#'+id).join(', ')
+   section.append(button,note)
+  }
+  host.append(section)
+ }
+}
 function lookOptions(group,key,scores,item){
  const floor=num(key+'Floor')/100
  const ranked=Object.entries(scores).filter(([t,p])=>groupTag(t)===group&&p>=floor)
@@ -2050,7 +2099,7 @@ function lookOptions(group,key,scores,item){
  const confirmed=Object.keys(votes).filter(t=>votes[t]===1&&groupTag(t)===group).map(t=>[key,t,'confirmed on this image'])
  const similar=(review?.memory||[]).filter(m=>groupTag(m.tag)===group&&!votes[m.tag])
   .map(m=>[key,m.tag,m.examples+' similar examples · '+Math.round(m.similarity*100)+'% similarity',m.examples>=2])
- return [...confirmed,...ranked,...similar,...visualSuggestions(item).filter(h=>h[0]===key)]
+ return [...confirmed,...similar.filter(o=>o[3]),...danOptions(item,key),...ranked,...similar.filter(o=>!o[3]),...visualSuggestions(item).filter(h=>h[0]===key)]
   .filter(([,t])=>votes[t]!==-1)
 }
 function measuredText(item,key){
@@ -2121,6 +2170,7 @@ bind('useLook',()=>{
 function draftSuggestions(sets,item,view){
  const host=$('fieldSuggestions')
  host.replaceChildren()
+ renderDanEvidence(item,view)
  const single=view===0&&sets.length===1
  $('fillLook').disabled=!single||scanning
  $('draftExtras').hidden=!single
@@ -2404,8 +2454,9 @@ function renderReviews(){
    hints.append(row)
   }
  }
+ const danTags=visualOnly?Object.values(comparisonFor(ref)?.groups||{}).flatMap(g=>g.options.map(m=>m.tag)):[]
  const estimates=visualOnly?visualSuggestions(ref).map(h=>h[1]):[]
- const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes),...estimates])]
+ const rows=[...new Set([...Object.keys(scores),...Object.keys(review.votes),...estimates,...danTags])]
   .filter(tag=>!visualOnly||draftGroup[groupTag(tag)])
   .filter(tag=>tag.includes(filter)&&(!$('votedOnly').checked||Object.hasOwn(review.votes,tag)))
   .map(tag=>[tag,scores[tag]]).sort((a,b)=>(b[1]??2)-(a[1]??2))
@@ -2413,7 +2464,7 @@ function renderReviews(){
  for(const [tag,p] of rows.slice(0,reviewLimit)){
   const row=document.createElement('div'),label=document.createElement('span')
   row.className='row';label.style.flex='1';label.style.overflowWrap='anywhere'
-  label.textContent=tag+' · '+(p==null?estimates.includes(tag)?'Image estimate':'Added manually':p.toFixed(2));row.append(label)
+  label.textContent=tag+' · '+(p==null?danTags.includes(tag)?'Danbooru example':estimates.includes(tag)?'Image estimate':'Added manually':p.toFixed(2));row.append(label)
   if(review.votes[tag]===1){
    const add=document.createElement('button');add.textContent='+ Draft';add.onclick=()=>addReviewedTag(tag);row.append(add)
   }
@@ -2494,7 +2545,17 @@ async function analyzeItem(r,crop,identify=false){
   const pixels=ctx.getImageData(0,0,448,448).data
   let str=''
   for(let i=0;i<pixels.length;i+=8192)str+=String.fromCharCode(...pixels.subarray(i,i+8192))
-  const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
+  const compareLooks=!crop&&identify&&$('compareLooks').checked&&$('useLearning').checked
+  let sourceDigest=''
+  if(compareLooks&&crypto.subtle&&r.file.arrayBuffer){
+   const bytes=await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer())
+   sourceDigest=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+  }
+  const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true,compareLooks,sourceDigest})
+  if(!crop){
+   if(pair.danLooks)danComparisons.set(r,pair.danLooks)
+   else danComparisons.delete(r)
+  }
   if(!crop&&pair.uploadDigest)uploadReviews.set(r,{digest:pair.uploadDigest,votes:pair.feedback||{},memory:pair.memory||[],busy:false})
   saved[key]=pair.raw||pair
   ;(r.characterScores??={})[key]=pair.characters||{}
@@ -2547,7 +2608,7 @@ async function scan(view){
 for(const [i,k] of ['scanOne','scanCrop','scanSet'].entries())bind(k,()=>scan(i))
 bind('stopScan',()=>{cancelScan=true})
 for(const [id,value] of [['highOnly',85],['normalCut',35]])bind(id,()=>{$('cut').value=value;$('cut').dispatchEvent(new Event('input',{bubbles:true}))})
-for(const id of ['scanView','cut','tagFilter','useLearning','tagFramingFloor','tagLightingFloor','tagStyleFloor'])$(id).addEventListener('input',()=>renderScan())
+for(const id of ['scanView','cut','tagFilter','useLearning','compareLooks','tagFramingFloor','tagLightingFloor','tagStyleFloor'])$(id).addEventListener('input',()=>renderScan())
 bind('selectShown',()=>{shown.forEach(r=>chosen.add(r.tag));renderScan()})
 bind('clearChosen',()=>{chosen.clear();renderScan()})
 function selectedTags(){if(!chosen.size)throw Error('Select tags first.');return [...chosen].map(spelling)}

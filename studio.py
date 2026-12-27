@@ -457,7 +457,10 @@ def action(d):
                     return dict(
                         raw=raw,
                         visualFeatures=prediction.get("visualFeatures") if identify else None,
-                        **postcheck.upload_scores(db, d["pixels"], raw),
+                        **postcheck.upload_scores(db, d["pixels"], raw,
+                            compare=identify and d.get("compareLooks") is True,
+                            measurements=prediction.get("visualFeatures") if identify else None,
+                            source_digest=d.get("sourceDigest") if isinstance(d.get("sourceDigest"),str) else ""),
                         learned=postcheck.rank_profiles(
                             postcheck.descriptor(prediction["profile"]), profiles
                         ) if profiles else [],

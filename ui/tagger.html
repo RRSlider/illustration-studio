@@ -8,6 +8,11 @@
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <label><input type="checkbox" id="autoGenerateTags"> Send draft to Generate after Analyze reference</label>
 <small>Only single full images. Only nonempty draft fields replace Generate settings. Keeps negative prompts, skips edits made during analysis and never starts a render. Use Undo settings to revert.</small>
+<label><input id="compareLooks" type="checkbox" checked> Compare full images with saved Danbooru examples</label>
+<details id="danEvidence" hidden><summary id="danSummary">Danbooru comparisons</summary>
+<p>Studio compares tag scores and available pixel measurements on this computer. Only labels listed on the source post count as support. Similarity is an estimate. Adding a suggestion edits the draft only. Use Teach visual tags to vote.</p>
+<div id="danRows"></div>
+<small>Up to seven similar posts per field. Filling an empty field requires at least three examples, 60% agreement and 65% average similarity. Other matches are available for manual review. Check and learn adds more examples.</small></details>
 <label><input id="autoLook" type="checkbox" checked> Fill empty framing, lighting and rendering fields after Analyze reference</label>
 <small>Review estimates in Prompts from this image. They use the field minimums and local image measurements. Automatic transfer still uses your main cutoff.</small>
 <details id="tagReview"><summary>Teach from this image <span id="voteCount"></span></summary>

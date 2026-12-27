@@ -487,7 +487,8 @@ def process(s, src, pid, auth):
     held = s["mode"] in ("learn", "character") and int(digest[:8], 16) % 5 == 0
     if site == "dan" and s["mode"] in ("test", "learn"):
         result = postcheck.check(
-            pid, digest, raw, labels, s["mode"] == "learn" and not held
+            pid, digest, raw, labels, s["mode"] == "learn" and not held,
+            measurements=prediction.get("visualFeatures")
         )
         if result["duplicate"]:
             s["duplicates"] += 1

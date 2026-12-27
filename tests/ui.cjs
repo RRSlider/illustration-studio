@@ -657,6 +657,30 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   el('promptMode').value=before.promptMode
   go('uploadReviews.delete(selectedRef()); corrections.delete(selectedRef()); delete selectedRef().detected; renderScan(true)')
  }
+ {
+  assert(el('compareLooks').checked)
+  const start=requests.length
+  go(`danComparisons.set(selectedRef(),{examples:12,groups:{
+    Lighting:{neighbors:4,options:[{tag:'sunlight',posts:[21,22,23],similarity:.82,suggest:true}]},
+    Rendering:{neighbors:5,options:[{tag:'lineart',posts:[24],similarity:.6,suggest:false}]}
+  }});renderScan(true)`)
+  assert(!el('danEvidence').hidden)
+  assert(el('danRows').textContent.includes('3 of 4 matches'))
+  assert(el('danRows').textContent.includes('#21, #22, #23'))
+  await el('fillLook').onclick()
+  assert.equal(el('tagLighting').value,'sunlight')
+  assert.equal(el('tagStyle').value,'')
+  el('danRows').querySelectorAll('button')[1].click()
+  assert.equal(el('tagStyle').value,'lineart')
+  assert(!requests.slice(start).some(d=>d.action==='reviewUpload'))
+  go("uploadReviews.set(selectedRef(),{votes:{sunlight:-1}});renderScan()")
+  assert(!el('danRows').textContent.includes('sunlight'))
+  el('compareLooks').checked=false
+  go('renderScan()')
+  assert(el('danEvidence').hidden)
+  el('compareLooks').checked=true
+  go('uploadReviews.delete(selectedRef());danComparisons.delete(selectedRef());previewTags(true);renderScan()')
+ }
  const initialOpinionDraft=el('tagSubject').value
  el("tagFraming").value="from_above";el("characterTags").value="";el("tagLighting").value=""
  go("secondOpinions.set(selectedRef(),{general_tags:['moonlight','from above','from_above'],character_tags:['test_name'],copyright_tags:[]});showOpinion()")

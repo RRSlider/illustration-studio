@@ -198,3 +198,7 @@ select option:disabled{color:var(--sub)}
 #fieldSuggestions>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 #fieldSuggestions button{font-size:13px;padding:6px 9px;overflow-wrap:anywhere}
 @media(forced-colors:active){select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-right:9px}}
+#danRows>div{border-top:1px solid var(--line);padding:10px 0;color:var(--sub)}
+#danRows strong{color:var(--text)}
+#danRows button{display:block;margin:8px 0 3px;font-size:14px;padding:5px 10px}
+#danRows small{display:block;overflow-wrap:anywhere}

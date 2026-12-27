@@ -165,12 +165,19 @@ def scene_detail(rgb, session):
     crop = Image.fromarray(area[y:y+size, x:x+size]).resize((448, 448), Image.Resampling.LANCZOS)
     tensor = np.asarray(crop, dtype=np.float32)[None, :, :, ::-1].copy()
     detail = session.run(None, {session.get_inputs()[0].name: tensor})[0][0]
+    return detail, scene_features(area)
+
+
+def scene_features(area):
+    import numpy as np
+    from PIL import Image
+
     pixels = np.asarray(Image.fromarray(area).resize((160, 160)), dtype=np.float32)/255
     lum = .299*pixels[:,:,0] + .587*pixels[:,:,1] + .114*pixels[:,:,2]
     chroma = np.ptp(pixels, axis=2)
     rim = np.concatenate((lum[:24].ravel(), lum[:, :24].ravel(), lum[:, -24:].ravel()))
     gradient = np.hypot(*np.gradient(lum))
-    return detail, dict(contrast=float(lum.std()), color=float(chroma.mean()),
+    return dict(contrast=float(lum.std()), color=float(chroma.mean()),
         dark=float((lum < .22).mean()), edges=float((gradient > .13).mean()),
         rim=float(rim.mean()-lum[40:120,40:120].mean()),
         warmth=float((pixels[:,:,0] - pixels[:,:,2]).mean()))
