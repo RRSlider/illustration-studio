@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import base64
 import tempfile
 import unittest
@@ -12,8 +13,10 @@ class UploadFeedback(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.enterContext(patch.object(postcheck, "dbfile", Path(temp.name) / "db"))
-        self.enterContext(patch.object(postcheck, "_uploads", {}))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(postcheck, "dbfile", Path(temp.name) / "db"))
+        stack.enter_context(patch.object(postcheck, "_uploads", {}))
         self.raw = {"sky": .34, "blue_eyes": .65, "sunlight": .12}
 
     def scan(self, image=b"first"):

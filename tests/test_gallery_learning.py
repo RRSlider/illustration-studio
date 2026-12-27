@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import base64
 import json
 import tempfile
@@ -14,10 +15,12 @@ class GalleryLearning(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.enterContext(patch.object(pc, "dbfile", Path(tmp.name)/"learning.db"))
-        self.enterContext(patch.object(pc, "_uploads", {}))
-        self.enterContext(patch.object(batch, "vocabulary", return_value={"sky","rain"}))
-        self.enterContext(patch.object(batch, "THUMBS", {}))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(pc, "dbfile", Path(tmp.name)/"learning.db"))
+        stack.enter_context(patch.object(pc, "_uploads", {}))
+        stack.enter_context(patch.object(batch, "vocabulary", return_value={"sky","rain"}))
+        stack.enter_context(patch.object(batch, "THUMBS", {}))
         batch.load()
         self.src = dict(gid=12, title="Test", url="fixture", labels=["location:sky","other:rain","artist:sky"])
 

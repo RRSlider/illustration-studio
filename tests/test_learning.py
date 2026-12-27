@@ -1,3 +1,4 @@
+from contextlib import closing
 """Offline dashboard, migration and automatic rollback checks."""
 import hashlib
 import json
@@ -30,7 +31,7 @@ class Learning(unittest.TestCase):
         del s["evaluation"]
         s.update(finished=True, held=42, metrics={
             "dan:adjusted": [1181, 1724, 1861], "dan:original": [1124, 1598, 1861]})
-        with sqlite3.connect(postcheck.dbfile) as db:
+        with closing(sqlite3.connect(postcheck.dbfile)) as db, db:
             db.execute("CREATE TABLE lessons(post INTEGER PRIMARY KEY, digest TEXT UNIQUE, votes TEXT)")
             db.execute("INSERT INTO lessons VALUES(1,'a','{}')")
             db.execute("CREATE TABLE queue_state(id INTEGER PRIMARY KEY, data TEXT)")
