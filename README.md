@@ -171,6 +171,12 @@ Use only one launcher at a time. Both open the same local app. Leave the termina
 2. Start with High scores, then use Standard to see less certain details. Read tags as suggestions. Click the ones to keep and copy them or append them to a prompt field. Lighting and setting have their own groups.
 3. To evaluate unseen images, prepare complete general tag lists before seeing predictions. In Blind check paste each list after scanning the corresponding image. Use underscores within tags. The local label report groups predictions by score and shows the fraction in your lists. Local answers stay in memory and never teach the model.
 
+### Lighting, rendering and Danbooru metadata
+
+The local WD tagger runs a second pass on a centered detail after trimming white borders. It combines evidence from both scales for selected lighting and rendering tags. Contrast, edges, color, warm shadows and rim brightness can strengthen a related model prediction. The second pass adds CPU work. Character and subject tags keep their full-frame scores. Thin borders, white backgrounds, off-center details and missing tags can affect results.
+
+Post checks, imported Danbooru JSON and automatic scans accept supported visual metadata such as `watercolor_(medium)` and `traditional_media`. Single post reports and batch exports separate visual metadata from other metadata. Resolution, moderation and file attributes are for reference only. The tagger never receives the source labels as input.
+
 ## Automatic gap learning
 
 In **Learning → Find learning gaps**, select a focus and a round budget. The default balances lighting and rendering in four searches. Each search reads up to 20 public general-rated Danbooru posts. The preview is local. **Start automatic learning** sends only the selected tag searches and normal post requests. No account, prompt, local image or project name is needed. Finish and archive any prior scan first.
@@ -185,7 +191,7 @@ Select Test only for evaluation or Check and learn for a new example. **Pasting 
 
 The tagger receives pixels only. Studio compares its output to general tags, separately listing unsupported labels. The report uses original scores and corrections learned before the current check. Duplicate post IDs and byte-identical files are excluded from their own scores and counted once. Forget this post reverses its saved lesson. Recompressed copies and near-duplicates may still overlap.
 
-Learning is experimental. A labeled candidate contributes 1 minus its raw score. An unlisted candidate contributes minus 0.35 times the score because labels can be incomplete. Per tag, the sum divided by (4 + 0.2 × number of observations) shifts the log odds, bounded to ±0.8. These are heuristic choices. Predictions below 0.05 are unavailable. Corrections cannot introduce new vocabulary, update model weights or train a LoRA. New full-image scans use the current profile. Cached scans keep the corrections from scan time. Remove and re-add a reference to rescan. Crop scores stay raw.
+Learning is experimental. A labeled candidate contributes 1 minus its raw score. An unlisted candidate contributes minus 0.35 times the score because labels can be incomplete. Per tag, the sum divided by (4 + 0.2 × number of observations) shifts the log odds, normally bounded to ±0.8. For lighting and rendering, Studio can admit a weaker band down to 0.08 if the initial correction is positive and at least four labeled examples and 65% agreement support that band. Paused tags receive no correction. The standard evaluation cutoff stays at 0.35. These are heuristic choices. Predictions below 0.05 are unavailable. Corrections cannot introduce new vocabulary, update model weights or train a LoRA. New full-image scans use the current profile. Cached scans keep the corrections from scan time. Use Analyze reference to rescan. Crop scores stay raw.
 
 Use separate examples for learning and testing. A high score is not a calibrated probability. Compare precision, recall and F1 across new images with a fixed cutoff before deciding whether corrections help. Post labels reflect individual contributors and may omit visible features.
 

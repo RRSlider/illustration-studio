@@ -156,3 +156,46 @@ class Learning(unittest.TestCase):
                 with self.assertRaises(postcheck.SkipPost):
                     postcheck.load(12, general_target="candlelight")
                 read.assert_called_once()
+
+    def test_visual_metadata_and_rating(self):
+        post = dict(id=43, rating="g", tag_string_general="sky",
+                    tag_string_meta="watercolor_(medium) traditional_media highres absurdres",
+                    file_url="https://cdn.donmai.us/original/aa/aa/"+"a"*32+".jpg")
+        with patch.object(postcheck, "read", side_effect=[json.dumps(post), b"image"]):
+            _, tags = postcheck.load(43, general_target="watercolor_(medium)")
+        self.assertEqual(tags, {"sky", "watercolor_(medium)", "traditional_media"})
+        self.assertIn("highres", tags.metadata)
+        with patch.object(postcheck, "read", return_value=json.dumps(dict(post, rating="s"))):
+            with self.assertRaises(postcheck.SkipPost):
+                postcheck.load(43, general_target="traditional_media")
+        with patch.object(postcheck, "load", return_value=(b"test", tags)), \
+             patch.object(batch.tagger, "analyze_bytes", return_value=dict(
+                 raw={"traditional_media":.3}, preview="test")):
+            r = postcheck.run(dict(url="https://danbooru.donmai.us/posts/43", learn=True))
+        self.assertEqual(set(r["visualMeta"]),tags-{"sky"})
+        self.assertEqual(r["otherMeta"], ["absurdres", "highres"])
+        self.assertNotIn("highres", r["truth"])
+
+    def test_visual_adjustments_require_positive_support(self):
+        raw={"backlighting":.12, "shadow":.12, "sky":.12}
+        for i in range(1,9):
+            labels={"backlighting","sky"}
+            if i%2: labels.add("shadow")
+            postcheck.check(i,str(i),raw,labels,True)
+        with batch.DB() as db:
+            scores=postcheck.adjusted(db,raw)
+            self.assertGreaterEqual(scores["backlighting"],.35)
+            self.assertLess(scores["sky"],.35)
+            self.assertLess(scores["shadow"],.35)
+            db.execute("INSERT INTO paused_tags VALUES('backlighting', 1, 0, 8)")
+            self.assertEqual(postcheck.adjusted(db,raw)["backlighting"],.12)
+
+    def test_visual_detail_does_not_override_subject_or_invent_tags(self):
+        names = ["candle", "candlelight", "lineart", "smile", "night"]
+        rows=[{"name":n,"category":"0"} for n in names]
+        cues=dict(dark=.4,warmth=.2,rim=.1,edges=.1,contrast=.2,color=.04)
+        result=batch.tagger.visual_scores(rows,[.9,.04,.4,.01,0],[.9,.2,.2,.99,.01],cues)
+        self.assertNotIn("smile",result)
+        self.assertNotIn("night",result)
+        self.assertGreater(result["candlelight"],.05)
+        self.assertGreaterEqual(result["lineart"],.4)

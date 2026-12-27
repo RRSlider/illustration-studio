@@ -17,6 +17,7 @@ DB = postcheck.database
 def init(db):
     postcheck.profile_tables(db)
     db.execute("CREATE TABLE IF NOT EXISTS gap_tests(digest TEXT PRIMARY KEY, labels TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS gap_media(tag TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_pages(tag TEXT PRIMARY KEY, page INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS scan_preference(id INTEGER PRIMARY KEY, mode TEXT)")
     db.execute(
@@ -140,12 +141,8 @@ def dashboard():
 
 # Only search supported visual concepts, never project prompts or user images.
 GAP_GROUPS = {
-    "Lighting": "candlelight backlighting sunlight moonlight sunset dappled_sunlight "
-                "sidelighting spotlight light_rays neon_lights colored_shadow twilight "
-                "shadow dusk night bokeh lens_flare",
-    "Rendering": "anime_coloring lineart painterly high_contrast watercolor_(medium) "
-                 "screentones no_lineart traditional_media crosshatching outline "
-                 "halftone sketch sepia monochrome greyscale",
+    "Lighting": " ".join(tagger.LIGHT),
+    "Rendering": " ".join(tagger.RENDER),
     "Framing": "full_body cowboy_shot portrait upper_body close-up from_above "
                "from_below wide_shot depth_of_field",
     "Face and eyes": "eyelashes half-closed_eyes purple_eyes eyes_visible_through_hair smile blush",
@@ -194,7 +191,12 @@ def gap_plan(db, config):
             n, total, errors = positives[tag], tested[tag], missed[tag]
             # Smooth small samples and rotate searches that produced no usable scores.
             risk = (errors + 1) / (total + 4)
-            score = (max(0, 1 - n / 20) + risk + .4 * (tag in paused)) / (1 + .25 * pages.get(tag, 0))
+            # Retry unsupported medium searches from earlier builds on their first page.
+            retry = tag in ("watercolor_(medium)", "traditional_media") and not db.execute(
+                "SELECT 1 FROM gap_media WHERE tag=?", (tag,)).fetchone()
+            if retry:
+                pages[tag] = 0
+            score = (2 * retry + max(0, 1 - n / 20) + risk + .4 * (tag in paused)) / (1 + .25 * pages.get(tag, 0))
             rows.append(dict(tag=tag, group=category, positives=n, tests=total,
                              misses=errors, paused=tag in paused, page=pages.get(tag, 0)+1,
                              priority=round(score, 4)))
@@ -502,6 +504,9 @@ def process(s, src, pid, auth):
         confidence={k: raw[k] for k in tags},
         held=held,
     )
+    if site == "dan" and getattr(labels, "metadata", None):
+        row["visualMeta"] = sorted(labels.metadata & tagger.VISUAL)
+        row["otherMeta"] = sorted(labels.metadata - tagger.VISUAL)
     if site == "eh":
         row["galleryMatches"] = evidence
     with DB() as db:
@@ -520,8 +525,8 @@ def process(s, src, pid, auth):
             if gaps:
                 db.execute("INSERT OR REPLACE INTO gap_tests VALUES(?,?)",
                            (digest, json.dumps(gaps)))
-            # Only scores in this band can cross 0.35 at the maximum ±0.8 offset.
-            sample = {t: (p, t in truth) for t, p in raw.items() if 0.19 <= p <= 0.55}
+            # Include the lowest allowed visual threshold in the rollback audit.
+            sample = {t: (p, t in truth) for t, p in raw.items() if .08 <= p <= .55}
             db.execute("INSERT INTO learning_samples VALUES(?,?)", (digest, json.dumps(sample)))
         db.execute(
             "INSERT INTO queue_results VALUES (?,?,?)", (key, digest, json.dumps(row))
@@ -544,6 +549,8 @@ def save(s, completed=False):
             finish_evaluation(db, s)
             if s.get("gaps"):
                 for src in s["sources"]:
+                    if src["target"] in tagger.VISUAL_META:
+                        db.execute("INSERT OR IGNORE INTO gap_media VALUES(?)", (src["target"],))
                     db.execute("INSERT OR REPLACE INTO gap_pages VALUES(?,?)",
                                (src["target"], 0 if src.get("empty") else src["start"]))
                 s["gapHistory"].append([src["target"] for src in s["sources"]])

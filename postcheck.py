@@ -63,6 +63,14 @@ def media_url(url, sizes):
     return bool(hit and hit[1] in sizes)
 
 
+class PostLabels(set):
+    """Keep metadata available for inspection without treating file facts as pixels."""
+    def __init__(self, post):
+        self.metadata = set((post.get("tag_string_meta") or "").split())
+        super().__init__((post.get("tag_string_general") or "").split())
+        self.update(tagger.VISUAL & self.metadata)
+
+
 def load(pid, character=None, appearance=None, *, general_target=None):
     try:
         d = json.loads(read(f"https://danbooru.donmai.us/posts/{pid}.json", 2000000))
@@ -72,7 +80,7 @@ def load(pid, character=None, appearance=None, *, general_target=None):
         raise
     if d.get("id") != pid or d.get("is_deleted") or d.get("is_banned"):
         raise SkipPost("Deleted or banned post.")
-    tags = set(d.get("tag_string_general", "").split())
+    tags = PostLabels(d)
     if general_target and (d.get("rating") != "g" or general_target not in tags):
         raise SkipPost("Rating or target tag changed.")
     if not tags:
@@ -269,15 +277,33 @@ def database():
 
 def offsets(db, pid=0, digest=""):
     totals = {}
+    evidence = {}
     for row in db.execute(
         "SELECT votes FROM lessons WHERE post!=? AND digest!=?", (pid, digest)
     ):
         for tag, v in json.loads(row[0]).items():
+            if tag in tagger.VISUAL:
+                # Reconstruct the model score from the stored signed lesson.
+                p = 1 - v if v >= 0 else -v / .35
+                if .08 <= round(p, 4) < .35:
+                    evidence.setdefault(tag, []).append((round(p, 4), v >= 0))
             s, n = totals.get(tag, (0, 0))
             totals[tag] = (s + v, n + 1)
-    return {
-        tag: max(-0.8, min(0.8, s / (4 + 0.20 * n))) for tag, (s, n) in totals.items()
+    shifts = {
+        tag: max(-.8, min(.8, s / (4 + .20 * n))) for tag, (s, n) in totals.items()
     }
+    # Only relax a visual cutoff if the newly admitted band itself is reliable.
+    # The outer threshold remains .35 and rollback still sees the entire change.
+    for tag, rows in evidence.items():
+        initial = shifts.get(tag, 0)
+        if initial <= 0:
+            continue
+        for floor in (.08, .10, .125, .15, .175):
+            band = [label for p, label in rows if p >= floor and shift(p, initial) < .35]
+            if sum(band) >= 4 and sum(band) >= .65 * len(band):
+                shifts[tag] = max(initial, math.log(.35 * (1 - floor) / (.65 * floor)))
+                break
+    return shifts
 
 
 def shift(p, offset):
@@ -331,6 +357,9 @@ def run(d):
     result = check(
         pid, hashlib.sha256(img).hexdigest(), out["raw"], tags, d.get("learn") is True
     )
+    metadata = getattr(tags, "metadata", set())
+    result["visualMeta"] = sorted(metadata & tagger.VISUAL)
+    result["otherMeta"] = sorted(metadata - tagger.VISUAL)
     result["preview"] = out["preview"]
     return result
 

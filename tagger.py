@@ -128,11 +128,87 @@ def profile_features(data, raw):
                 if eyes:
                     profile["eyes"] = palette(face.crop(max(eyes, key=lambda b: (b[2]-b[0])*(b[3]-b[1]))))
                 crop = ImageOps.pad(face.convert("RGBA"), (448, 448), color="white")
-                profile["detail"] = predict(crop.tobytes(), False)["raw"]
+                profile["detail"] = predict(crop.tobytes(), False, visual=False)["raw"]
     return profile
 
 
-def predict(b, file, profile=False):
+# Only these concepts use the second view. Subject and identity scores stay
+# on the original square-padded input. This file also runs as an isolated worker.
+LIGHT = ("candlelight backlighting sunlight moonlight sunset dappled_sunlight "
+         "sidelighting spotlight light_rays neon_lights colored_shadow twilight "
+         "shadow dusk night bokeh lens_flare").split()
+RENDER = ("anime_coloring lineart painterly high_contrast watercolor_(medium) "
+          "screentones no_lineart traditional_media crosshatching outline "
+          "halftone sketch sepia monochrome greyscale").split()
+VISUAL_META = set(RENDER) | set(("mixed_media faux_traditional_media "
+    "acrylic_paint_(medium) ballpoint_pen_(medium) calligraphy_brush_(medium) "
+    "colored_pencil_(medium) graphite_(medium) ink_(medium) marker_(medium) "
+    "millipen_(medium) nib_pen_(medium) painting_(medium) pastel_(medium) "
+    "watercolor_pencil_(medium)").split())
+VISUAL = VISUAL_META | set(LIGHT)
+
+
+def scene_detail(rgb, session):
+    import numpy as np
+    from PIL import Image
+
+    # Strip the uniform white letterbox on both browser and file inputs.
+    ys, xs = np.where(rgb.min(axis=2) < 249)
+    if not xs.size:
+        return None
+    area = rgb[ys.min():ys.max()+1, xs.min():xs.max()+1]
+    h, w = area.shape[:2]
+    if min(h, w) < 48:
+        return None
+    size = int(min(h, w) * .88)
+    x, y = (w-size)//2, (h-size)//2
+    crop = Image.fromarray(area[y:y+size, x:x+size]).resize((448, 448), Image.Resampling.LANCZOS)
+    tensor = np.asarray(crop, dtype=np.float32)[None, :, :, ::-1].copy()
+    detail = session.run(None, {session.get_inputs()[0].name: tensor})[0][0]
+    pixels = np.asarray(Image.fromarray(area).resize((160, 160)), dtype=np.float32)/255
+    lum = .299*pixels[:,:,0] + .587*pixels[:,:,1] + .114*pixels[:,:,2]
+    chroma = np.ptp(pixels, axis=2)
+    rim = np.concatenate((lum[:24].ravel(), lum[:, :24].ravel(), lum[:, -24:].ravel()))
+    gradient = np.hypot(*np.gradient(lum))
+    return detail, dict(contrast=float(lum.std()), color=float(chroma.mean()),
+        dark=float((lum < .22).mean()), edges=float((gradient > .13).mean()),
+        rim=float(rim.mean()-lum[40:120,40:120].mean()),
+        warmth=float((pixels[:,:,0] - pixels[:,:,2]).mean()))
+
+
+def visual_scores(rows, base, detail, features):
+    # The crop can support a weak hypothesis but cannot overrule the full frame.
+    cues = {
+        "candlelight": ("candle", "flame"), "moonlight": ("moon", "full_moon"),
+        "sunlight": ("sun", "light_rays"), "neon_lights": ("city_lights",),
+        "watercolor_(medium)": ("traditional_media",), "screentones": ("halftone",),
+    }
+    result = {}
+    names = {r["name"]: i for i, r in enumerate(rows) if r["category"] == "0"}
+    for tag in VISUAL.intersection(names):
+        i = names[tag]
+        p, q = float(base[i]), float(detail[i])
+        score = p + .45 * min(.5, max(0, q-p))
+        if score < .01:
+            continue
+        support = max((float(base[names[t]]) for t in cues.get(tag, ()) if t in names), default=0)
+        if tag == "backlighting" and features["rim"] > .12:
+            support = max(support, .6)
+        if tag == "high_contrast" and features["contrast"] > .29:
+            support = max(support, .7)
+        if tag in ("monochrome", "greyscale") and features["color"] < .025:
+            support = max(support, .7)
+        if tag == "lineart" and features["edges"] > .07 and features["color"] < .06:
+            support = max(support, .5)
+        if tag == "candlelight" and features["dark"] > .25 and features["warmth"] > .07:
+            support = min(1, support * 1.5)
+        score = round(min(1., score + min(.22, .85 * score) * support), 4)
+        if score >= .05:
+            result[tag] = score
+    return result
+
+
+def predict(b, file, profile=False, *, visual=True):
     import numpy as np
 
     if file:
@@ -167,6 +243,12 @@ def predict(b, file, profile=False):
     )
     if profile:
         result["profile"] = profile_features(data, raw)
+    if visual:
+        scene = scene_detail(data[0, :, :, :3], s)
+        if scene:
+            result["singleView"] = {t: p for t, p in raw.items() if t in VISUAL}
+            result["visualFeatures"] = {k: round(v, 4) for k, v in scene[1].items()}
+            result["raw"] = {**raw, **visual_scores(rows, y, *scene)}
     return result
 
 

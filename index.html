@@ -385,7 +385,7 @@ body[data-space=references] #refPane{grid-column:2}
 <label><input id="useLearning" type="checkbox" checked> Apply learned corrections to new full-image scans</label>
 <p>Add or drop an image, choose Analyze reference, then expand Prompts from this image to review and save a draft. Mark a region to compare it with the full image. For a new installation run Setup Tagger once. Local images stay on this computer.</p>
 <div class="row"><button id="scanOne" class="primary">Analyze reference</button><button id="scanCrop">Analyze marked region</button><button id="scanSet">Analyze all references</button><button id="stopScan" disabled>Stop after current</button></div>
-<p id="scanMsg" role="status">WD ViT v3 · 8,106 general tags · 2,751 character labels</p>
+<p id="scanMsg" role="status">WD ViT v3 · Full image and detail analysis for lighting and rendering</p>
 <div class="grid"><label>View<select id="scanView"><option>Full image</option><option>Marked region</option><option>Across analyzed images</option></select></label><label>Confidence cutoff <output id="cutValue"></output><input type="range" id="cut" aria-label="Confidence cutoff" min="5" max="95" step="1" value="35"></label></div>
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
@@ -411,7 +411,7 @@ body[data-space=references] #refPane{grid-column:2}
 <label>Append selected tags to<select id="scanTarget"><option value="scene">Subject and setting</option><option value="style">Style</option><option value="lighting">Lighting</option><option value="framing">Framing</option><option value="negative">Negative prompt</option></select></label>
 <button id="applyChosen">Append selected</button>
 <details><summary>Blind check · Your own labels or a Danbooru post</summary>
-<p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
+<p>Analyze the full image first. For any local artwork, paste a list of general tags you wrote independently. Alternatively use the original post JSON. Visual metadata such as traditional_media is included from post JSON. Use underscores within tags and separate tags by spaces or commas. Your evaluated labels are private and may be included in local projects. Compare only the same uncropped image.</p>
 <textarea rows="3" id="truth" aria-label="Danbooru general tags or post JSON"></textarea>
 <button id="compareTruth">Compare tags</button><div id="comparison"></div><div id="reliability"></div></details></details>
 <details class="box" id="pageMatches">
@@ -515,7 +515,7 @@ body[data-space=references] #refPane{grid-column:2}
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
 <details id="gapPanel">
 <summary>Find learning gaps · automatic Test &amp; Learn</summary>
-<p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates the priorities for the next round.</p>
+<p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates priorities. Visual metadata includes watercolor and traditional media. File and moderation tags are excluded.</p>
 <label>Focus<select id="gapGroup"><option>Lighting + rendering</option><option>Lighting</option><option>Rendering</option><option>Framing</option><option>Face and eyes</option><option>All categories</option></select></label>
 <div class="grid"><label>Searches per round<select id="gapSize"><option>2</option><option selected>4</option><option>8</option></select></label>
 <label>Rounds<select id="gapRounds"><option selected>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label></div>
@@ -599,7 +599,7 @@ body[data-space=references] #refPane{grid-column:2}
 </details>
 <section id="postCard" style="overflow-wrap:anywhere">
 <h3>Learn from a Danbooru post</h3>
-<small>Paste a public link to start. Studio requests the original or a public sample and general tags from Danbooru. Analysis runs locally and leaves your reference set unchanged.</small>
+<small>Paste a public link to start. Studio requests the original or a public sample and general tags plus supported visual metadata from Danbooru. Analysis runs locally and leaves your reference set unchanged.</small>
 <label>Action<select id="postMode"><option>Check and learn</option><option>Test only</option></select></label>
 <label>Post link<input type="url" id="postUrl" autocomplete="off" placeholder="https://danbooru.donmai.us/posts/…"></label>
 <div class="row"><button id="checkPost">Check link</button><button id="forgetPost" hidden>Forget this post</button></div>
@@ -1387,13 +1387,15 @@ const vocabulary=new Set(["1girl", "solo", "long_hair", "breasts", "looking_at_v
 const scans=new WeakMap(), corrections=new WeakMap()
 let cancelScan=false,scanning=false,shown=[],chosen=new Set(),currentView='',previousRef=null
 const selectedRef=()=>refs[$('reference').selectedIndex]
+const visualMetadata=new Set(["acrylic_paint_(medium)", "anime_coloring", "ballpoint_pen_(medium)", "calligraphy_brush_(medium)", "colored_pencil_(medium)", "crosshatching", "faux_traditional_media", "graphite_(medium)", "greyscale", "halftone", "high_contrast", "ink_(medium)", "lineart", "marker_(medium)", "millipen_(medium)", "mixed_media", "monochrome", "nib_pen_(medium)", "no_lineart", "outline", "painterly", "painting_(medium)", "pastel_(medium)", "screentones", "sepia", "sketch", "traditional_media", "watercolor_(medium)", "watercolor_pencil_(medium)"])
+const visualLabels=new Set([...visualMetadata,...["candlelight", "backlighting", "sunlight", "moonlight", "sunset", "dappled_sunlight", "sidelighting", "spotlight", "light_rays", "neon_lights", "colored_shadow", "twilight", "shadow", "dusk", "night", "bokeh", "lens_flare"]])
 const frameTag=/^(portrait|close-up|extreme_close-up|upper_body|lower_body|full_body|cowboy_shot|wide_shot|very_wide_shot|from_(above|below|side|behind|outside)|profile|dutch_angle|foreshortening|looking_back|head_tilt|depth_of_field|perspective|pov|[a-z_]+_focus|over_the_shoulder|cropped|multiple_views|split_screen|fisheye|panorama|vanishing_point|three_quarter_view)$/
 const lightingTag=/^(light|lights|sunlight|sunbeam|sunset|sunrise|moonlight|night|dusk|twilight|dawn|shadow|shade|tree_shade|colored_shadow|afterglow|bokeh|lens_flare|glow|glowing|reflection|candlelight|candle|dappled_sunlight|spotlight|backlighting|sidelighting|rim_lighting|ambient_light|light_(particles|rays|trail)|(?:neon|stage|city|christmas)_lights|(?:ceiling|hanging)_light|volumetric_lighting|dark|dim_lighting)$/
 const renderingTag=/^(monochrome|multiple_monochrome|greyscale|grayscale|greyscale_with_colored_background|sepia|high_contrast|contrast|colorful|sketch|lineart|no_lineart|painterly|painting|watercolor|realistic|photorealistic|retro_artstyle|style_parody|official_style|anime_coloring|traditional_media|faux_traditional_media|pixel_art|3d|screentones|halftone|hatching_\(texture\)|linear_hatching|crosshatching|color_trace|(?:[a-z]+_)?outline|(?:ink|painting|watercolor|colored_pencil|pastel|acrylic_paint|pencil|graphite|ballpoint_pen|marker|watercolor_pencil|millipen|nib_pen)_\(medium\)|[a-z0-9_]+_\(style\))$/
 function groupTag(t){
  if(frameTag.test(t))return 'Framing'
  if(lightingTag.test(t))return 'Lighting & effects'
- if(renderingTag.test(t))return 'Rendering'
+ if(renderingTag.test(t)||visualMetadata.has(t))return 'Rendering'
  if(/eye|pupil|brow(?!n)|lash|blush|mouth|lips|smile|teeth|nose|wink|expression|fang|tongue|frown/.test(t))return 'Face & eyes'
  if(/hair|bangs|braid|ponytail/.test(t))return 'Hair'
  return /background|room|sky|outdoors|indoors|beach|window|landscape|water|sea$|cloud|building|tree|bed$/.test(t)?'Setting':'Subject & other'
@@ -1545,6 +1547,7 @@ function renderScan(reset=false){
  previewTags()
  draftSuggestions(sets,item,view)
  $('scanInfo').textContent=(view===2?sets.length+' of '+groupRefs().length+' full images · frequency':(item?.name||'No reference')+' · '+(view===1?val('region')+' crop':'full image'))+' · '+(sets.length?shown.length+' visible · '+chosen.size+' selected':'No analysis for this view')
+ if(view===0&&item?.visualFeatures)$('scanInfo').textContent+=' · Full image + detail · '+Math.round(item.visualFeatures.dark*100)+'% dark pixels'
  const list=$('predictions');list.replaceChildren()
  for(const group of ['Face & eyes','Hair','Framing','Lighting & effects','Rendering','Setting','Subject & other']){
   const rows=shown.filter(r=>groupTag(r.tag)===group)
@@ -1580,7 +1583,7 @@ async function analyzeItem(r,crop,identify=false){
   const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
   saved[key]=pair.raw||pair
   ;(r.characterScores??={})[key]=pair.characters||{}
-  if(!crop){corrections.set(r,pair.scores||saved[key]);r.localMatches=pair.learned||[]}
+  if(!crop){corrections.set(r,pair.scores||saved[key]);r.localMatches=pair.learned||[];r.visualFeatures=pair.visualFeatures}
   scans.set(r,saved)
  }finally{URL.revokeObjectURL(url)}
 }
@@ -1630,7 +1633,10 @@ function comparePost(warn){
  const item=selectedRef()
  if(warn){
   let raw=val('truth').trim()
-  if(raw.startsWith('{'))raw=JSON.parse(raw).tag_string_general
+  if(raw.startsWith('{')){
+   const post=JSON.parse(raw)
+   raw=[post.tag_string_general||'',...(post.tag_string_meta||'').split(/\s+/).filter(t=>visualLabels.has(t))].join(' ').trim()
+  }
   if(typeof raw!=='string'||!raw.trim())throw Error('Paste general tags or JSON with tag_string_general.')
   item.answer=[...new Set(raw.split(/[,\s]+/).filter(Boolean).map(canon))]
  }
@@ -2337,7 +2343,7 @@ function reportPost(){
  function line(s){const p=document.createElement('p');p.textContent=s;box.append(p)}
  line('Post '+post+' · Cutoff '+cut.toFixed(2)+' · Scored before learning')
  line('Original · '+a.line);line('With prior corrections · '+b.line)
- for(const [name,list] of [['Matched',b.matched],['Missed',b.missed],['Extra',b.extra],['Unsupported · excluded',truth.filter(t=>!vocabulary.has(t))],['Changed decisions',Object.keys(raw).filter(t=>(raw[t]>=cut)!==(scores[t]>=cut))]]){
+ for(const [name,list] of [['Visual metadata · scored',postResult.visualMeta||[]],['Other metadata · reference only',postResult.otherMeta||[]],['Matched',b.matched],['Missed',b.missed],['Extra',b.extra],['Unsupported · excluded',truth.filter(t=>!vocabulary.has(t))],['Changed decisions',Object.keys(raw).filter(t=>(raw[t]>=cut)!==(scores[t]>=cut))]]){
   const info=document.createElement('details'),summary=document.createElement('summary')
   summary.textContent=name+' ('+list.length+')';info.append(summary)
   info.append(document.createTextNode(list.map(t=>raw[t]===undefined?t:t+' '+raw[t].toFixed(3)+' → '+scores[t].toFixed(3)).join(', ')));box.append(info)

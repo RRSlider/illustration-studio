@@ -421,6 +421,7 @@ def action(d):
                 with postcheck.database() as db:
                     return dict(
                         raw=raw,
+                        visualFeatures=prediction.get("visualFeatures") if identify else None,
                         scores=postcheck.adjusted(db, raw),
                         learned=postcheck.rank_profiles(
                             postcheck.descriptor(prediction["profile"]), profiles
