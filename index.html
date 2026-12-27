@@ -64,7 +64,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button data-jump="mixer">LoRA mixer</button><button data-jump="training">Prepare LoRA</button>
 <button data-jump="gpuGuide">GPU training guide</button>
 </div><small>Display</small><button id="theme">Light / dark</button><button id="touchMode">Handheld</button><button id="wide">Toggle wide view</button><div class="promptFiles"><small>Prompt text only</small><button id="readPrompts">Open prompts</button><button id="writePrompts">Save prompts</button><input hidden style="display:none" type="file" accept=".json" id="promptFile"></div><small class="presetLabel">Presets</small><button id="importBtn">Open preset</button><input hidden type="file" id="presetFile" accept=".json" style="display:none"><button id="exportBtn">Save preset</button></div></details></div></header>
-<div class="row bar"><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
+<div class="row bar"><button id="watchAlert" hidden>Gallery matches</button><span id="status" role="status">Connecting…</span><button id="run" class="primary" disabled>Review batch</button><button id="pause" hidden disabled>Pause</button><button id="stop" hidden disabled>Stop after current</button><button id="tourOpen" aria-controls="tourPanel" aria-expanded="false">Quick tour</button>
 <aside id="tourPanel" hidden aria-label="Quick tour">
 <div class="row"><select id="tourTopic" aria-label="Choose a tutorial"><option>Tag a local image</option><option>Check a Danbooru link</option><option>Test accuracy on new art</option><option>Build a prompt</option><option>Compare illustration styles</option><option>Prepare a LoRA project</option></select>
 <button id="tourBack">Back</button><button id="tourNext">Next</button><button id="tourShow">Show me</button><button id="tourClose">Close</button></div>
@@ -271,6 +271,24 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <button id="applyMix" class="primary">Apply draft to editor</button> <small>Replaces Subject and setting. Undo settings restores it. Choose Review batch separately to generate.</small>
 </div></details>
 <details id="analyzer"><summary>Danbooru image analyzer · Local CPU</summary>
+<details id="watchPanel">
+<summary>Gallery watchlist · E-Hentai titles <span id="watchBadge"></span></summary>
+<p>Check public gallery titles for new matches. The first scan records existing galleries silently. The next checks highlight new gallery IDs.</p>
+<div id="watchRules"></div>
+<p id="watchMsg" role="status"></p>
+<div id="watchResults" hidden></div>
+<details id="watchForm"><summary>Add a title watch</summary>
+<label>Required title words<input id="watchWords" placeholder="Artist name or series" maxlength="120"></label>
+<label><input type="checkbox" id="watchPhrase"> Match words together in this order</label>
+<label>Exclude titles containing<input id="watchExclude" placeholder="Separate exclusions with commas" maxlength="240"></label>
+<div class="grid"><label>Search pages per check<input type="number" id="watchDepth" min="1" max="20" value="2"></label>
+<label>Hours between checks<input type="number" id="watchHours" min="1" max="168" value="6"></label></div>
+<label>When new galleries appear<select id="watchMode"><option value="notify">Notify only</option><option value="study">Queue Artist study</option><option value="dataset">Queue caption drafts</option></select></label>
+<label id="watchLimit" hidden>Gallery index pages per match<input id="watchImages" type="number" min="1" max="100" value="1"></label>
+<small>Searches send your title words to E-Hentai. Exclusions are filtered locally. Automatic scans use public previews and wait for an empty batch queue. They never save tagger lessons. Leave Dev open for image analysis.</small>
+<button class="primary" id="watchAdd">Save and check now</button>
+</details>
+</details>
 <details id="batchPanel">
 <summary>Batch learning · Artists, searches and galleries</summary>
 <p>Paste public links, one per line. The scan starts at the linked page and stops at your limit or the end of the results.</p>
@@ -1427,6 +1445,88 @@ function openBatch(links){
  setTimeout(()=>$('batchPanel').scrollIntoView({block:'start'}),100)
 }
 if(location.hash==='#batch')openBatch()
+let watchView=null, watchOffset=0, watchLast='', watchUnread=null
+const watchButton=(name,fn)=>{
+ const b=document.createElement('button');b.textContent=name
+ b.onclick=async()=>{try{await fn()}catch(e){$('watchMsg').textContent=e.message}}
+ return b
+}
+function openWatches(){
+ $('refPane').open=true;$('analyzer').open=true;$('watchPanel').open=true
+ setTimeout(()=>$('watchPanel').scrollIntoView({block:'start'}),100)
+}
+async function listTitles(rule,offset=0){
+ const items=await api('watchList',{id:rule.id,offset})
+ watchView=rule.id;watchOffset=offset
+ const box=$('watchResults');box.hidden=false;box.replaceChildren()
+ const row=document.createElement('div');row.className='row'
+ const name=document.createElement('b');name.textContent=rule.words+' · '+(items.length?offset+1:0)+'–'+(offset+items.length)+' of '+rule.total
+ row.append(name)
+ if(offset)row.append(watchButton('Previous',()=>listTitles(rule,offset-25)))
+ if(offset+items.length<rule.total)row.append(watchButton('Next',()=>listTitles(rule,offset+25)))
+ row.append(watchButton('Close list',()=>{box.hidden=true;watchView=null}))
+ box.append(row)
+ for(const item of items){
+  const entry=document.createElement('div');entry.style.cssText='padding:10px 0;border-bottom:1px solid #64748b66;overflow-wrap:anywhere'
+  const title=document.createElement('p')
+  title.textContent=(item.unread?'New · ':'')+(item.pending?'Waiting for batch · ':'')+item.title
+  entry.append(title,watchButton('Use in batch',()=>{
+   if(batchKnown)throw Error('Export and clear the previous batch before adding a gallery.')
+   const current=val('batchLinks').trim().split('\n').filter(Boolean)
+   openBatch([...new Set([...current,item.link])].join('\n'))
+   $('batchMode').value='study';batchHint()
+  }),watchButton('Copy link',async()=>{await navigator.clipboard.writeText(item.link);$('watchMsg').textContent='Gallery link copied.'}))
+  box.append(entry)
+ }
+}
+async function watches(op='watchState',args={}){
+ const data=await api(op,args)
+ if(!data?.rules)return
+ if(op!=='watchState')$('watchMsg').textContent=''
+ if($('batchPanel').open&&!batchKnown&&!batchBusy&&data.rules.some(r=>r.enabled&&r.mode!=='notify'))batchAction('batchState')
+ const token=JSON.stringify(data.rules)
+ if(token===watchLast)return
+ watchLast=token
+ const unread=data.rules.reduce((n,r)=>n+r.unread,0)
+ $('watchBadge').textContent=unread?'· '+unread+' new':''
+ $('watchAlert').hidden=!unread
+ $('watchAlert').textContent=unread+' new gallery matches'
+ if(watchUnread!==null&&unread>watchUnread&&window.Notification?.permission==='granted'&&$('notify').checked)new Notification('Studio · New gallery matches',{body:'Open the gallery watchlist to review.'})
+ watchUnread=unread
+ const box=$('watchRules');box.replaceChildren()
+ if(!data.rules.length)$('watchForm').open=true
+ if(watchView&&!data.rules.some(r=>r.id===watchView)){watchView=null;$('watchResults').hidden=true}
+ for(const r of data.rules){
+  const card=document.createElement('div'),title=document.createElement('b'),status=document.createElement('p'),row=document.createElement('div')
+  row.className='row';card.style.cssText='padding:12px 0;border-top:1px solid #64748b66;overflow-wrap:anywhere'
+  title.textContent=r.words+' · '+r.total+' found · '+r.unread+' new'
+  const action={notify:'Notify only',study:'Artist study',dataset:'Caption drafts'}[r.mode]
+  const timing=!r.enabled?'Paused':r.searching?'Checking…':!r.due?'Check scheduled': 'Next check '+new Date(r.due*1000).toLocaleString()
+  status.textContent=[timing,r.checked?'Last checked '+new Date(r.checked*1000).toLocaleString():'',r.depth+' pages every '+r.hours+'h',action,r.phrase?'Phrase':'',r.exclude?'Exclude '+r.exclude:'',r.pending?r.pending+' waiting for empty batch queue':'',r.error].filter(Boolean).join(' · ')
+  const command=op=>watches(op,{id:r.id})
+  row.append(watchButton('View matches',()=>listTitles(r)))
+  if(r.enabled&&!r.searching)row.append(watchButton('Check now',()=>command('watchNow')))
+  row.append(watchButton(r.enabled?'Pause':'Resume',()=>command('watchToggle')))
+  if(r.unread)row.append(watchButton('Mark read',()=>command('watchRead')))
+  row.append(watchButton('Remove',()=>{if(confirm('Remove this watch and its match list? Saved projects and batches stay intact.'))return command('watchRemove')}))
+  card.append(title,status,row);box.append(card)
+  if(watchView===r.id)await listTitles(r,Math.min(watchOffset,Math.max(0,r.total-1)))
+ }
+}
+$('watchAlert').onclick=openWatches
+$('watchMode').onchange=()=>{$('watchLimit').hidden=val('watchMode')==='notify'}
+$('watchAdd').onclick=async()=>{
+ try{
+  await watches('watchAdd',{words:val('watchWords'),exclude:val('watchExclude'),depth:num('watchDepth'),hours:num('watchHours'),images:num('watchImages'),phrase:$('watchPhrase').checked,mode:val('watchMode')})
+  $('watchForm').open=false;$('watchWords').value='';$('watchExclude').value=''
+ }catch(e){$('watchMsg').textContent=e.message}
+}
+const pollWatches=()=>watches().catch(e=>{$('watchMsg').textContent=e.message})
+$('watchPanel').ontoggle=()=>{if($('watchPanel').open)pollWatches()}
+if(location.hash==='#watch')openWatches()
+setInterval(()=>{if(!document.hidden)pollWatches()},8000)
+pollWatches()
+
 let postResult=null,postBusy=false
 function postStats(output,truth,cut){
  const p=Object.keys(output).filter(t=>output[t]>=cut)

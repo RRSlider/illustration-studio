@@ -245,3 +245,202 @@ def scan_index(value, index):
                 indexes.pop(next(iter(indexes)))
             indexes[k] = (now, listing.links)
         return {"numbers": sorted(indexes[k][1])}
+
+
+# Title watches use a separate table from the image queue and never store images.
+import unicodedata
+from postcheck import database as watch_db
+
+
+class TitleResults(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows = {}
+        self.cursor = self.link = self.title = None
+
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        if tag == "a":
+            href = d.get("href") or ""
+            self.link = re.fullmatch(r"https://e-hentai\.org/g/([1-9]\d{0,11})/([a-f0-9]{10})/", href)
+            if d.get("id") == "unext":
+                cursor = parse.parse_qs(parse.urlsplit(href).query).get("next", [""])[0]
+                if re.fullmatch(r"[1-9]\d{0,11}", cursor):
+                    self.cursor = cursor
+        if tag == "div" and self.link and "glink" in (d.get("class") or "").split():
+            self.title = []
+
+    def handle_data(self, data):
+        if self.title is not None:
+            self.title.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self.title is not None and self.link:
+            title = "".join(self.title).strip()
+            if title:
+                self.rows[int(self.link[1])] = (self.link[0], title[:1024])
+            self.title = None
+        if tag == "a":
+            self.link = self.title = None
+
+
+def fold(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def search_titles(rule):
+    terms = [rule["words"]] if rule["phrase"] else rule["words"].split()
+    omitted = [fold(x) for x in rule["exclude"].split(",") if x.strip()]
+    query = " ".join('title:"' + t + '"' if " " in t else "title:" + t for t in terms)
+    results, visited = {}, set()
+    cursor = None
+    for _ in range(rule["depth"]):
+        params = {"f_search": query}
+        if cursor:
+            params["next"] = cursor
+        with guard:
+            text = fetch("https://e-hentai.org/?" + parse.urlencode(params), markup=True)
+        page = TitleResults()
+        page.feed(text)
+        if not page.rows:
+            if "No hits found" in text:
+                break
+            raise ValueError("No readable gallery list. The site may be limiting requests.")
+        for gid, row in page.rows.items():
+            title = fold(row[1])
+            if all(fold(t) in title for t in terms) and not any(x in title for x in omitted):
+                results[gid] = row
+        cursor = page.cursor
+        if not cursor:
+            break
+        if cursor in visited:
+            raise ValueError("Repeated search page. Retry later.")
+        visited.add(cursor)
+    return results
+
+
+def watch_init(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS title_rules(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, config TEXT UNIQUE, enabled INTEGER DEFAULT 1,
+        due INTEGER DEFAULT 0, checked INTEGER DEFAULT 0, lease INTEGER DEFAULT 0,
+        error TEXT DEFAULT '')""")
+    db.execute("""CREATE TABLE IF NOT EXISTS title_hits(
+        rule INTEGER, gid INTEGER, link TEXT, title TEXT, stamp INTEGER,
+        unread INTEGER, pending INTEGER, PRIMARY KEY(rule,gid))""")
+
+
+def watch_config(d):
+    words = " ".join(d["words"].split())
+    exclude = d.get("exclude","").strip()
+    if not 1 <= len(words) <= 120 or len(exclude)>240 or any(c in words for c in '":|\n') or any(t.startswith("-") for t in words.split()):
+        raise ValueError("Enter plain title words. Use the separate field for exclusions.")
+    for k, limit in (("depth",20),("hours",168),("images",100)):
+        if type(d[k]) is not int or not 1 <= d[k] <= limit:
+            raise ValueError(f"Choose a value from 1 to {limit} for {k}.")
+    if d["mode"] not in ("notify","study","dataset"):
+        raise ValueError("Choose an action for new matches.")
+    return dict(words=words, exclude=exclude, phrase=d.get("phrase") is True,
+                depth=d["depth"], hours=d["hours"], mode=d["mode"], images=d["images"])
+
+
+def search_due():
+    now = int(time.time())
+    with watch_db() as db:
+        watch_init(db)
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("""SELECT id,config,checked FROM title_rules
+            WHERE enabled=1 AND due<=? AND lease<=? ORDER BY due,id LIMIT 1""",(now,now)).fetchone()
+        if not row:
+            return None
+        rid, raw, checked = row
+        lease = now + 900
+        db.execute("UPDATE title_rules SET lease=? WHERE id=?", (lease,rid))
+    rule = json.loads(raw)
+    try:
+        hits = search_titles(rule)
+    except Exception as exc:
+        msg = str(exc) if isinstance(exc, ValueError) else "Search failed. Retrying later."
+        with watch_db() as db:
+            db.execute("UPDATE title_rules SET error=?,lease=0,due=? WHERE id=? AND lease=?",
+                       (msg[:180],int(time.time())+3600,rid,lease))
+        return 0
+    now = int(time.time())
+    with watch_db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM title_rules WHERE id=? AND enabled=1 AND lease=?", (rid,lease)).fetchone():
+            return 0
+        count = 0
+        for gid,(link,title) in hits.items():
+            new = bool(checked)
+            count += db.execute("INSERT OR IGNORE INTO title_hits VALUES(?,?,?,?,?,?,?)",
+                                (rid,gid,link,title,now,new,new and rule["mode"]!="notify")).rowcount
+        db.execute("UPDATE title_rules SET due=?,checked=?,lease=0,error='' WHERE id=?",
+                   (now+rule["hours"]*3600,now,rid))
+        return count if checked else 0
+
+
+def dispatch_watch(st):
+    import batch
+    with batch.mutex:
+        if batch.load() or (batch.worker and batch.worker.is_alive()):
+            return
+        with watch_db() as db:
+            rows = db.execute("""SELECT rule,link,config FROM title_hits JOIN title_rules ON rule=id
+                 WHERE pending=1 AND enabled=1 ORDER BY stamp,rule LIMIT 50""").fetchall()
+        if not rows:
+            return
+        rid,_,raw = rows[0]
+        rule = json.loads(raw)
+        links = list(dict.fromkeys(link for r,link,_ in rows if r==rid))
+        batch.action(st,dict(action="batchStart", links="\n".join(links),
+                             pages=rule["images"], mode=rule["mode"]))
+        with watch_db() as db:
+            db.executemany("UPDATE title_hits SET pending=0 WHERE link=?", [(x,) for x in links])
+
+
+def watch_loop(st, halted):
+    while not halted.is_set():
+        try:
+            if search_due() is not None:
+                continue
+            dispatch_watch(st)
+        except Exception:
+            # Leave the delivery pending if the model or queue is unavailable.
+            pass
+        halted.wait(15)
+
+
+def watch_action(d):
+    op = d["action"]
+    rid = d.get("id")
+    now = int(time.time())
+    with watch_db() as db:
+        watch_init(db)
+        if op == "watchAdd":
+            rule = watch_config(d)
+            if not db.execute("INSERT OR IGNORE INTO title_rules(config) VALUES(?)", (json.dumps(rule),)).rowcount:
+                raise ValueError("This watch already exists.")
+        elif op == "watchRemove":
+            db.execute("DELETE FROM title_rules WHERE id=?", (rid,))
+            db.execute("DELETE FROM title_hits WHERE rule=?", (rid,))
+        elif op == "watchToggle":
+            db.execute("UPDATE title_rules SET enabled=1-enabled,lease=0 WHERE id=?", (rid,))
+        elif op == "watchNow":
+            db.execute("UPDATE title_rules SET due=0 WHERE id=? AND enabled=1 AND lease<=?",(rid,now))
+        elif op == "watchRead":
+            db.execute("UPDATE title_hits SET unread=0 WHERE rule=?", (rid,))
+        elif op == "watchList":
+            offset = d.get("offset",0)
+            if type(offset)!=int or offset<0 or offset>10000000:
+                raise ValueError("Invalid page.")
+            return [dict(link=link,title=title,unread=new,pending=pending) for link,title,new,pending in
+                    db.execute("""SELECT link,title,unread,pending FROM title_hits WHERE rule=?
+                       ORDER BY unread DESC,stamp DESC,gid DESC LIMIT 25 OFFSET ?""",(rid,offset))]
+        elif op != "watchState":
+            raise ValueError("Unknown watch action.")
+        rules = []
+        for i,raw,on,due,checked,lease,err in db.execute("SELECT * FROM title_rules ORDER BY id DESC"):
+            total,unread,pending=db.execute("SELECT count(*),sum(unread),sum(pending) FROM title_hits WHERE rule=?",(i,)).fetchone()
+            rules.append(dict(id=i,**json.loads(raw),enabled=on,due=due,checked=checked,
+                              searching=lease>now,error=err,total=total,unread=unread or 0,pending=pending or 0))
+        return dict(rules=rules)

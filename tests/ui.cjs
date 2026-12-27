@@ -35,6 +35,21 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(el('batchReport').textContent.includes('sky (10)'))
  go('renderBatch({})')
  console.log('Multi-page tagger defaults and resume controls passed')
+ const watchFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  if(!d.action.startsWith('watch'))return watchFetch(url,opts)
+  requests.push(d)
+  const rules=[{id:1,words:'Example',unread:1,total:1,depth:2,hours:6,enabled:1,mode:'notify'}]
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>d.action==='watchList'?[{link:'https://e-hentai.org/g/1/abcdef1234/',title:'Example gallery'}]:{rules}}
+ }
+ el('watchWords').value='Example';el('watchAdd').click();await tick()
+ assert(requests.some(d=>d.action==='watchAdd'&&d.hours===6&&d.depth===2&&d.mode==='notify'))
+ assert(!el('watchAlert').hidden)
+ el('watchRules').querySelector('button').click();await tick()
+ assert(el('watchResults').textContent.includes('Example gallery'))
+ w.fetch=watchFetch
+ console.log('Watchlist defaults, notifications and match review passed')
  const ids=Array.from(w.document.querySelectorAll('[id]'),n=>n.id)
  assert.equal(ids.length,new Set(ids).size,'Every control needs a unique ID')
  for(const button of w.document.querySelectorAll('[data-jump]')){

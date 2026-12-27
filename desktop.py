@@ -69,7 +69,7 @@ if smoke:
         print("Studio endpoints:", sorted(observed), flush=True)
         app.exit(
             0
-            if ok and "state" in observed and (not connected() or "options" in observed)
+            if ok and "state" in observed and "watchState" in observed and (not connected() or "options" in observed)
             else 1
         )
 
@@ -364,7 +364,11 @@ if (
                     break
                 time.sleep(0.15)
             waiting.close()
-window = Window("#batch" if "--batch" in sys.argv else "")
+watch_stop = threading.Event()
+if not smoke:
+    import gallery_sources
+    threading.Thread(target=gallery_sources.watch_loop,args=(studio,watch_stop),daemon=True).start()
+window = Window("#watch" if "--watch" in sys.argv else "#batch" if "--batch" in sys.argv else "")
 if updates_enabled:
     QTimer.singleShot(4000, check_updates)
     update_timer = QTimer()
@@ -373,6 +377,7 @@ if updates_enabled:
 if smoke:
     QTimer.singleShot(20000, lambda: app.exit(2))
 code = app.exec()
+watch_stop.set()
 batch.stop.set()
 server.shutdown()
 server.server_close()

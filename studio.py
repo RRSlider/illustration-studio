@@ -342,6 +342,9 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
+    if a in ("watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
+        import gallery_sources
+        return gallery_sources.watch_action(d)
     if a in ("batchStart", "batchState", "batchPause", "batchResume", "batchClear", "batchExport"):
         import batch
         return batch.action(sys.modules[__name__], d)
@@ -580,6 +583,8 @@ if __name__ == "__main__":
     if not args.no_browser:
         webbrowser.open(url)
     try:
+        import gallery_sources
+        threading.Thread(target=gallery_sources.watch_loop, args=(sys.modules[__name__], threading.Event()),daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         server.server_close()

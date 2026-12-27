@@ -13,6 +13,14 @@ The desktop window has been tested on Linux. Windows x64 dependencies resolved f
 
 ![Illustration Studio on first launch](docs/workspace.png)
 
+## Gallery watchlist
+
+In **Image tagger → Gallery watchlist**, add required title words, an optional exact phrase and comma-separated exclusions. Each saved search checks the first 1–20 public E-Hentai result pages every 1–168 hours. Initial matches form a silent baseline. New gallery IDs trigger a badge. Updates to the same ID do not count. Only matches inside the chosen depth and visible to the public search are discoverable. Search words go to E-Hentai. Exclusions and saved titles stay local.
+
+Choose **Notify only**, **Artist study** or **Caption drafts**. The last two queue previews of newly discovered galleries when Dev is open and the batch queue is empty. Export and clear a finished batch to allow the next one. Use **View matches → Use in batch** to scan existing galleries manually. This feature does not save training lessons.
+
+Checks resume on launch. On Linux, optionally run `sh enable-title-watch-linux.sh` after installing Dev for title checks while signed in with Studio closed. The user timer polls for due watches every five minutes. Stop it with `systemctl --user disable --now illustration-dev-titles.timer`. Pause individual watches inside the app.
+
 ## Batch learning in Dev
 
 Open **Image tagger → Batch learning**. Run Setup Tagger once if the model is missing. Paste up to 50 public links, one per line. Try **Test only** with two pages. Each link starts on its own page and scans up to 100 pages per pass. Results can move when sites receive new posts. Watch repeats your chosen range every six hours while open. Pause and resume are available between items. On restart, reopen the panel and resume manually.
