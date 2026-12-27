@@ -98,3 +98,31 @@ class GalleryTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 g.image_url(x)
+
+    def test_same_page_recovery(self):
+        gallery = "https://e-hentai.org/g/22/abcdef1234/"
+        link = "https://e-hentai.org/s/abcdef1234/22-1"
+        listing = f'<a href="{link}">'
+        first = """<img id="img" src="https://a.hath.network/h/1.jpg">
+            <a id="loadfail" onclick="return nl('123-abc')">"""
+        second = first.replace("a.hath", "b.hath")
+        failure = g.PreviewConnectionError("HTTPS failed")
+        with patch.dict(g.indexes, {}, clear=True), patch.object(
+            g, "fetch", side_effect=[listing, first, failure, second, b"\xff\xd8\xfftest"]
+        ) as read:
+            self.assertEqual(g.public_page(gallery, 1)["number"], 1)
+            self.assertEqual(read.call_args_list[3].args[0], link + "?nl=123-abc")
+            self.assertEqual(read.call_args.args[0], "https://b.hath.network/h/1.jpg")
+        for replacement in [second, second.replace("123-abc", "bad&url=other")]:
+            with patch.dict(g.indexes, {}, clear=True), patch.object(
+                g, "fetch", side_effect=[listing, first, failure, replacement, failure]
+            ) as read:
+                with self.assertRaises(g.PreviewConnectionError):
+                    g.public_page(gallery, 1)
+                self.assertEqual(read.call_count, 5)
+        with patch.dict(g.indexes, {}, clear=True), patch.object(
+            g, "fetch", side_effect=[listing, first, ValueError("HTTP 429")]
+        ) as read:
+            with self.assertRaisesRegex(ValueError, "429"):
+                g.public_page(gallery, 1)
+            self.assertEqual(read.call_count, 3)

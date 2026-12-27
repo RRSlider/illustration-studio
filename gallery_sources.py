@@ -57,6 +57,7 @@ def fetch(url, body=None, key=None, image=False, markup=False):
             return data.decode("utf-8", "replace")
         return data if image else json.loads(data)
     except error.HTTPError as e:
+        e.close()
         if e.code == 429:
             last[host] = time.monotonic() + 60
         raise ValueError(
@@ -162,10 +163,19 @@ class GalleryHTML(HTMLParser):
         self.gid = gid
         self.links = {}
         self.image = None
+        self.retry_token = None
 
     def handle_starttag(self, tag, attrs):
         d = dict(attrs)
         if tag == "a":
+            if d.get("id") == "loadfail":
+                # Read only the site's same-page retry token. Never execute script.
+                retry = re.fullmatch(
+                    r"""\s*(?:return\s+)?nl\(['"]([a-zA-Z0-9_-]{1,80})['"]\);?\s*""",
+                    d.get("onclick") or "",
+                )
+                if retry:
+                    self.retry_token = retry[1]
             href = d.get("href") or ""
             m = re.fullmatch(
                 r"https://e-hentai\.org/s/[a-f0-9]{10}/"
@@ -219,10 +229,23 @@ def public_page(value, number):
             raise ValueError(
                 "Page is unavailable in the public gallery. Check access or attach local images."
             )
-        page = gallery_html(links[number], gid)
+        page_url = links[number]
+        page = gallery_html(page_url, gid)
         if not page.image:
             raise ValueError("No public preview on this page. Attach a local copy.")
-        data = fetch(image_url(page.image), image=True)
+        attempted = set()
+        while True:
+            try:
+                data = fetch(image_url(page.image), image=True)
+                break
+            except PreviewConnectionError:
+                token = page.retry_token
+                if not token or token in attempted or len(attempted) >= 2:
+                    raise
+                attempted.add(token)
+                page = gallery_html(page_url + "?" + parse.urlencode({"nl": token}), gid)
+                if not page.image:
+                    raise
         ext = (
             "jpg"
             if data.startswith(b"\xff\xd8\xff")
