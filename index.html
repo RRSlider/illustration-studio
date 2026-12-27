@@ -326,6 +326,10 @@ body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk
 <div class="row"><button id="artistStudyOpen">Open Artist study</button><button id="artistForget">Forget project findings</button></div></details>
 <small id="artistApplied" hidden></small>
 <label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
+<details id="finalPreview" class="box"><summary>Final prompts · <span id="promptBadge">Review influences</span></summary>
+<small>Toggle contributions for new Generate plans. Trigger switches leave the LoRA weights loaded. Your text stays editable. Manual changes to a loaded leader become editor text.</small>
+<div id="influences" class="grid"></div><button id="restoreInfluences">Enable all</button>
+<div id="finalText" style="overflow-wrap:anywhere;white-space:pre-wrap"></div></details>
 <div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
 <section><h2>Canvas</h2>
 <div class="row"><button id="refresh">Refresh models</button><button id="reset">Reset settings</button><button id="undo">Undo settings</button></div>
@@ -1025,7 +1029,7 @@ function artistSuggestions(text,negative,lighting){
  return rows
 }
 function artistPrompt(text,negative,lighting){
- if(!$('artistAuto').checked||!text.trim())return text
+ if(!$('artistAuto').checked||!$('include_artist').checked||!text.trim())return text
  const extra=artistSuggestions(text,negative,lighting).map(([t])=>tagMode()?spelling(t):t.replaceAll('_',' '))
  return [text,...extra,...visualExtras(text,negative,lighting,num('artistLimit')-extra.length)].join(', ')
 }
@@ -1038,7 +1042,7 @@ function artistPreview(){
  $('artistBadge').textContent=on?(rows.length?rows.length+' active tags':'Waiting for matching tags'):'Off'
  $('artistStats').textContent=summary+' '+(tags||'A tag must appear on at least two images, meet the frequency threshold and be absent from your prompts.')
  $('artistStudyNote').textContent=summary+' '+(on?'New prompts use matching tags after each completed scan.':'Turn on to use the findings in Generate.')
- $('artistApplied').hidden=!on||!tags
+ $('artistApplied').hidden=!on||!tags||!$('include_artist').checked
  $('artistApplied').textContent=on&&tags?'Artist study adds · '+tags:''
  const cues=visualCues()
  $('visualNotes').textContent=cues.map(x=>x.label).join(' · ')
@@ -1077,12 +1081,53 @@ bind('artistForget',async()=>{
  await localRequest('forgetArtist/'+owner+'/'+projectRev)
  if(owner===workspaceID){resetArtist();update();scheduleProject()}
 })
+const sourcesUI={scene:'Subject',framing:'Framing',lighting:'Lighting',style:'Rendering',styleTrigger:'Style trigger',characterTrigger:'Character trigger',artist:'Artist study',leader:'Loaded optimizer edits',negative:'Negative prompt'}
+let loadedEdits=null
+for(const [k,name] of Object.entries(sourcesUI)){
+ const label=document.createElement('label'),b=document.createElement('input'),t=document.createElement('small')
+ b.id='include_'+k;b.type='checkbox';b.checked=true;t.id='from_'+k
+ label.style.borderLeft='3px solid '+({artist:'#bf94f2',leader:'#e49e53',negative:'#d76581',characterTrigger:'#68a4da',styleTrigger:'#68a4da'}[k]||'var(--tabInk)')
+ label.style.paddingLeft='8px';label.style.overflowWrap='anywhere';label.append(b,' '+name,document.createElement('br'),t);$('influences').append(label)
+}
+function editorSignature(){return JSON.stringify(['scene','framing','lighting','style','negative'].map(val))}
+function leaderActive(){return loadedEdits&&loadedEdits.signature===editorSignature()}
+function promptValue(k){
+ if(!$('include_'+k).checked)return ''
+ if(leaderActive()&&!$('include_leader').checked&&Object.hasOwn(loadedEdits.original,k))return loadedEdits.original[k]
+ return val(k)
+}
+function plainEditor(){
+ return ['scene','framing','lighting','style'].map(k=>tagMode()?promptValue(k).trim().replace(/,+$/,''):promptValue(k).trim()).filter(Boolean).join(', ')
+}
+function promptPreview(){
+ const skipped=Object.keys(sourcesUI).filter(k=>!$('include_'+k).checked&&(k!=='leader'||leaderActive()))
+ $('promptBadge').textContent=skipped.length?skipped.length+' muted':'Review influences'
+ if(!$('finalPreview').open)return
+ const p=base(),text=withTriggers(p,plainEditor())
+ for(const k of Object.keys(sourcesUI)){
+  let value
+  if(k==='leader')value=leaderActive()?'Loaded in the editor':''
+  else if(k==='artist')value=artistPrompt(text,p.negative,promptValue('lighting')).slice(text.length).replace(/^, /,'')
+  else if(k.endsWith('Trigger'))value=(k==='styleTrigger'?p.lora:p.characterLora)?val(k):''
+  else value=promptValue(k)
+  $('from_'+k).textContent=!$('include_'+k).checked?'Muted':value||'Inactive'
+ }
+ const box=$('finalText');box.replaceChildren()
+ for(const row of plans()){
+  const entry=document.createElement('p')
+  entry.textContent=row.label+' · Seed '+row.seed+'\n'+row.positive+'\nNegative · '+(row.negative||'None')
+  box.append(entry)
+ }
+}
+$('finalPreview').ontoggle=promptPreview
+$('restoreInfluences').onclick=()=>{for(const k of Object.keys(sourcesUI))$('include_'+k).checked=true;update()}
 function base(){
  let p={};for(let [k] of fields)p[k]=num(k)
  for(let k of ['model','sampler','scheduler','lora','characterLora','styleTrigger','characterTrigger','vae','negative'])p[k]=val(k)
+ for(const k of ['styleTrigger','characterTrigger','negative'])p[k]=promptValue(k)
  if(tagMode())p.negative=p.negative.trim().replace(/,+$/,'')
- p.positive=['scene','framing','lighting','style'].map(k=>tagMode()?val(k).trim().replace(/,+$/,''):val(k).trim()).filter(Boolean).join(', ')
- return {...p,positive:artistPrompt(withTriggers(p,p.positive),p.negative,val('lighting')),label:'Single image'}
+ p.positive=plainEditor()
+ return {...p,positive:artistPrompt(withTriggers(p,p.positive),p.negative,promptValue('lighting')),label:'Single image'}
 }
 function plans(){
  const p=base(),mode=$('mode').selectedIndex
@@ -1095,10 +1140,10 @@ function plans(){
  }
  if(mode===2)return Array.from({length:Math.min(17,num('count'))},(_,i)=>({...p,seed:p.seed+i,label:'Seed '+(p.seed+i)}))
  if(mode===7){
-  const plain=['scene','framing','lighting','style'].map(k=>tagMode()?val(k).trim().replace(/,+$/,''):val(k).trim()).filter(Boolean).join(', ')
+  const plain=plainEditor()
   return ['Checkpoint','Style only','Character only','Both'].map((label,i)=>{
    const q={...p,label,lora:i&1?p.lora:'',characterLora:i&2?p.characterLora:''}
-   q.positive=artistPrompt(withTriggers(q,plain),q.negative,val('lighting'));return q
+   q.positive=artistPrompt(withTriggers(q,plain),q.negative,promptValue('lighting'));return q
   })
  }
  if(mode>=3){
@@ -1211,6 +1256,7 @@ function update(){
  $('overviewName').textContent=(val('projectTitle')||'Untitled')+' · '+refs.length+' references · '+results.size+' results'
  artistPreview()
  tagUpdate()
+ promptPreview()
  const mix=base()
  $('mixSummary').textContent=mix.lora&&mix.lora===mix.characterLora?'Choose a different file for each slot.':mixLabel(mix)
  let i=$('mode').selectedIndex
@@ -5333,8 +5379,10 @@ $('exitLab').onclick=()=>$('lab').close()
 $('haltLab').onclick=()=>{if(checking){checking=false;return}if(opt.running)$('stop').click()}
 $('copyLeader').onclick=()=>{
  const s=opt.study
+ const original=Object.fromEntries(['scene','style','lighting','negative','framing'].map(k=>[k,s.editorPrompt?.[k]??val(k)]))
  const winner=s.leaderPrompt
  apply({...s.base,cfg:s.best.cfg,negative:winner?.negative??s.base.negative,scene:winner?.positive??s.base.positive,framing:'',lighting:'',style:s.best.tags.map(i=>s.lines[i]).join(', '),mode:'Single image',frame:'Custom',light:'Custom'})
+ loadedEdits={original,signature:editorSignature()};$('include_leader').checked=true;update()
  $('lab').close();switchWorkspace('generate');window.scrollTo(0,0)
 }
 $('restoreLab').onclick=()=>{
