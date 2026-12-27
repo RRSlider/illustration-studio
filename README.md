@@ -95,6 +95,14 @@ Open **Learning → Batch learning**. Run Setup Tagger once if the model is miss
 
 In **Learning → Batch learning → Search E-Hentai by gallery title**, search once with optional phrase and exclusion filters. **Scan all pages** opens Page matches. **Add to batch** fills Source links. New gallery batches scan from the first image through the end unless you clear **Scan all E-Hentai pages**. Existing saved limits stay in effect. The search depth limits title results only.
 
+### Use Artist study in future generations
+
+In Desktop Studio, open **Learning → Batch learning → Artist study**. Enable **Automatically use Artist study** to include findings in new Generate prompts for this project. Each completed pass saves visual tag counts to the project that started the scan. Archiving leaves those counts in place. To link an older or unassigned scan, choose **Archived predictions → Use in this project**. Importing the same archive twice counts it once. Separate scans can include overlapping images.
+
+Open **Generate → Artist study** to see additions, change frequency and tag limits, or switch it off. The default adds up to four rendering tags found on at least two images and 30% of studied images. Percentages describe frequency. Exact tags already present in positive or negative prompts are skipped. Eye details are optional. Lighting is optional and only fills an empty lighting field. Review the actual prompt before generation. Manual prompt fields, queued jobs, Quality Lab tests and LoRA weights stay unchanged.
+
+New projects and copies start without findings. Unassigned watchlist scans stay separate. Forgetting findings clears the project's counts, including for previous revisions. Saved archives remain available. A running study can add findings again after its next pass.
+
 Artist study counts recurring predictions. To reuse an E-Hentai style, pick representative pages under Gallery links, choose **Use as reference**, then **Analyze all references** in the tagger. In **Across analyzed images**, select recurring rendering tags. Choose **Append selected tags to → Style** and **Append selected**. Repeat separately for lighting. Save the prompt for later generations. Prepare captions and Save predictions export a JSON review list with source IDs, link numbers, draft captions and confidence scores. No images or model weights are exported. Scores use a fixed 35% cutoff. Dev shares one queue across projects. Its local tagger database stores links, IDs, fingerprints, predictions and progress until you clear the queue. Learned corrections stay separate. Use one Dev instance per scan.
 
 ## Automatic desktop updates

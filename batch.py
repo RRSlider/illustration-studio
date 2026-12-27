@@ -16,6 +16,7 @@ DB = postcheck.database
 
 def init(db):
     postcheck.profile_tables(db)
+    db.execute("CREATE TABLE IF NOT EXISTS artist_archives(archive INTEGER PRIMARY KEY, scan TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_tests(digest TEXT PRIMARY KEY, labels TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_media(tag TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_pages(tag TEXT PRIMARY KEY, page INTEGER)")
@@ -542,11 +543,23 @@ def process(s, src, pid, auth):
         db.execute(
             "INSERT INTO queue_results VALUES (?,?,?)", (key, digest, json.dumps(row))
         )
+    if s.get("artistProject"):
+        # Count each image at most once per tag, including verified media labels.
+        visual = Counter(s.get("artistCounts", {}))
+        visual.update((set(tags) | set(row.get("visualMeta", []))) & ARTIST_TAGS)
+        s["artistCounts"] = dict(visual)
     s["checked"] += 1
     counts = Counter(s["top"])
     counts.update(tags)
     s["top"] = dict(counts)
     s["recent"] = [row] + s["recent"][:3]
+
+
+ARTIST_TAGS = tagger.VISUAL | set((
+    "colorful color_trace pixel_art retro_artstyle linear_hatching watercolor "
+    "painting hatching_(texture) eyelashes long_eyelashes eye_reflection "
+    "eyeshadow thick_eyelashes shaded_face rim_lighting volumetric_lighting"
+).split())
 
 
 def save(s, completed=False):
@@ -555,6 +568,10 @@ def save(s, completed=False):
         if not s.get("gaps") and not s["checked"] and not s["scanned"]:
             db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
         if completed:
+            if s.get("artistProject") and s["mode"] == "study":
+                import projects
+                projects.record_artist(s["artistProject"], s["artistScan"],
+                                       s["checked"], s.get("artistCounts", {}))
             if s["mode"] == "character":
                 postcheck.rebuild_profiles(db, s["character"])
             finish_evaluation(db, s)
@@ -687,6 +704,23 @@ def action(st, d):
                 db.execute("DELETE FROM character_examples WHERE name=?", (d["name"],))
                 postcheck.rebuild_profiles(db, d["name"])
             return {}
+        if op == "artistImport":
+            if not getattr(st, "desktop_mode", False):
+                raise ValueError("Open this project in Desktop Studio.")
+            import projects
+            with DB() as db:
+                row = db.execute("""SELECT results, scan FROM scan_archives
+                    LEFT JOIN artist_archives ON archive=id WHERE id=? AND mode='study'""",
+                    (d["archive"],)).fetchone()
+            if not row:
+                raise ValueError("Choose an archived Artist study.")
+            rows = json.loads(row[0])
+            counts = Counter()
+            for item in rows:
+                counts.update((set(item["tags"]) | set(item.get("visualMeta", []))) & ARTIST_TAGS)
+            scan = row[1] or hashlib.sha256(("archived-study-"+str(d["archive"])).encode()).hexdigest()[:32]
+            projects.record_artist(d["project"], scan, len(rows), dict(counts))
+            return {}
         if op == "batchArchives":
             with DB() as db:
                 return dict(
@@ -720,6 +754,8 @@ def action(st, d):
                     "INSERT INTO scan_archives(stamp,mode,checked,results) VALUES(?,?,?,?)",
                     (int(time.time()), s["mode"], s["checked"], results),
                 )
+                if s.get("artistScan"):
+                    db.execute("INSERT INTO artist_archives VALUES(last_insert_rowid(),?)", (s["artistScan"],))
                 if not s.get("gaps"):
                     db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
                 preferred = db.execute("SELECT mode FROM scan_preference WHERE id=1").fetchone()
@@ -763,6 +799,9 @@ def action(st, d):
                 if s:
                     raise ValueError("Export or clear the previous queue first.")
                 s = create(d)
+                if s["mode"] == "study" and d.get("project") and getattr(st,"desktop_mode",False):
+                    import projects, uuid
+                    s.update(artistProject=projects.key(d["project"]), artistScan=uuid.uuid4().hex)
             if not s or s["finished"]:
                 raise ValueError("Start a new queue.")
             auth = credentials(s, d)

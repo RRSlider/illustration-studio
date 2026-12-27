@@ -798,6 +798,32 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  w.fetch=tabFetch
  console.log('Auto-import runs only on single full-image scans and preserves tab focus')
  console.log('Tab navigation, retained drafts, delayed scan, render and background batch polling passed')
+ {
+  const before=go('snapshot()'),id=go('workspaceID')
+  go("workspaceID='a'.repeat(32);artistData={owner:workspaceID,images:10,scans:1,counts:{lineart:7,anime_coloring:6,sketch:2,eyelashes:8,candlelight:9,monochrome:5,sky:10}}")
+  el('scene').value='landscape';el('lighting').value='daylight';el('style').value='lineart';el('negative').value='monochrome'
+  el('promptMode').value='Danbooru tags';el('tagFormat').value='Underscores'
+  const plain=go('base().positive')
+  el('artistStudyUse').click()
+  assert.equal(go('base().positive'),plain+', anime_coloring')
+  assert.equal(el('style').value,'lineart')
+  assert(el('artistApplied').textContent.includes('60%'))
+  el('artistEyes').checked=el('artistLight').checked=true
+  assert(go('base().positive').includes('eyelashes'))
+  assert(!go('base().positive').includes('candlelight'))
+  el('lighting').value=''
+  assert(go('base().positive').includes('candlelight'))
+  el('mode').selectedIndex=7
+  assert(go('plans().every(p=>p.positive.includes("anime_coloring"))'))
+  go("workspaceID='b'.repeat(32)")
+  assert(!go('base().positive').includes('anime_coloring'))
+  go("workspaceID='a'.repeat(32)")
+  el('artistAuto').click()
+  assert(!go('base().positive').includes('anime_coloring'))
+  w.artistBefore=before;w.artistOwner=id
+  go('workspaceID=window.artistOwner;resetArtist();apply(window.artistBefore)')
+  console.log('Project artist opt-in, prompt filters, light priority, LoRA comparison and owner isolation passed')
+ }
  // Exercise the actual desktop project serializer without touching a user library.
  const persistence=fs.readFileSync('projects.js','utf8').split('async function showLibrary')[0]
  const report=await go(persistence+`

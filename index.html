@@ -277,6 +277,16 @@ body[data-space=references] #refPane{grid-column:2}
 <label>Framing prompt<textarea id="framing" rows="2"></textarea></label>
 <label>Lighting prompt<textarea id="lighting" rows="2"></textarea></label>
 <div id="lightHints" hidden></div><label>Style and rendering<textarea id="style" rows="4"></textarea></label>
+<details id="artistPanel" hidden><summary>Artist study · <span id="artistBadge">Off</span></summary>
+<label><input id="artistAuto" type="checkbox"> Apply recurring rendering tags to new prompts in this project</label>
+<p id="artistStats" role="status"></p>
+<small>Start Artist study under Learning. Completed studies in this desktop project contribute tag counts. Your written prompts stay intact. Switching off keeps the findings.</small>
+<div class="grid"><label>Minimum frequency<select id="artistMin"><option value="15">15%</option><option value="30" selected>30%</option><option value="50">50%</option><option value="75">75%</option></select></label>
+<label>Maximum tags<select id="artistLimit"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label></div>
+<label><input type="checkbox" id="artistEyes"> Include eye details such as eyelashes</label>
+<label><input type="checkbox" id="artistLight"> Include lighting when the Lighting prompt is empty</label>
+<div class="row"><button id="artistStudyOpen">Open Artist study</button><button id="artistForget">Forget project findings</button></div></details>
+<small id="artistApplied" hidden></small>
 <label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
 <div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
 <section><h2>Canvas</h2>
@@ -671,6 +681,8 @@ body[data-space=references] #refPane{grid-column:2}
 <small>Leave Source links blank to search by character tag. For an outfit, paste a filtered search and name the group. The group name alone does not filter images. Scan specific outfits first because duplicates are skipped. Only solo posts qualify. If Danbooru lists a second character tag for an outfit, include it in the search and use that exact tag as the group name. Searches can include all public ratings.</small>
 <button id="studyProfiles">Open character profiles</button></div>
 <p id="batchHint"></p>
+<div id="artistOption" hidden><label><input id="artistStudyUse" type="checkbox"> Automatically use Artist study in this project's future generations</label>
+<small id="artistStudyNote" role="status"></small> <button data-jump="artistPanel">Review settings in Generate</button></div>
 <label><input id="batchWatch" type="checkbox"> Check for new posts every six hours while open</label>
 <details id="ruleAuth"><summary>Rule34.xxx access</summary>
 <label>User ID<input id="ruleUser" inputmode="numeric" autocomplete="off"></label>
@@ -871,12 +883,87 @@ bind('compareMix',()=>{
  if(!p.lora||!p.characterLora)throw Error('Choose both a style and a character LoRA first.')
  $('mode').value='Compare LoRA mix';update();switchWorkspace('generate');$('run').focus()
 })
+let artistData=null, artistRequest=0
+const eyeStyleTags=new Set(['eyelashes','long_eyelashes','eye_reflection','eyeshadow','thick_eyelashes'])
+function resetArtist(){
+ artistRequest++;artistData=null
+ for(const k of ['artistAuto','artistEyes','artistLight','artistStudyUse'])$(k).checked=false
+ $('artistMin').value='30';$('artistLimit').value='4'
+ artistPreview()
+}
+function artistSuggestions(text,negative,lighting){
+ const profile=artistData
+ if(!profile||profile.owner!==workspaceID||!profile.images)return []
+ const taken=new Set([text,negative].join(',').split(',').map(t=>canon(t).replace(/^\((.+?)(?::[\d.]+)?\)$/,'$1')))
+ const groups=[['lineart','no_lineart'],['colorful','monochrome','greyscale','grayscale','sepia'],['long_eyelashes','eyelashes','thick_eyelashes'],['night','sunlight','dusk','sunset','twilight','moonlight']]
+ const rows=[]
+ for(const [tag,count] of Object.entries(profile.counts).sort(([a,x],[b,y])=>y-x||a.localeCompare(b))){
+  if(count<2||100*count<profile.images*num('artistMin')||taken.has(tag))continue
+  const ok=eyeStyleTags.has(tag)?$('artistEyes').checked:
+    lightingTag.test(tag)?$('artistLight').checked&&!lighting.trim():renderingTag.test(tag)||visualMetadata.has(tag)
+  if(!ok||groups.some(g=>g.includes(tag)&&g.some(x=>taken.has(x))))continue
+  rows.push([tag,count]);taken.add(tag)
+  if(rows.length>=num('artistLimit'))break
+ }
+ return rows
+}
+function artistPrompt(text,negative,lighting){
+ if(!$('artistAuto').checked||!text.trim())return text
+ const extra=artistSuggestions(text,negative,lighting).map(([t])=>tagMode()?spelling(t):t.replaceAll('_',' '))
+ return [text,...extra].join(', ')
+}
+function artistPreview(){
+ const on=$('artistAuto').checked, p=artistData?.owner===workspaceID?artistData:null
+ $('artistStudyUse').checked=on
+ const rows=artistSuggestions(['scene','style','lighting','framing','styleTrigger','characterTrigger'].map(val).join(','),val('negative'),val('lighting'))
+ const tags=rows.map(([k,n])=>k+' '+Math.round(n*100/p.images)+'%').join(' · ')
+ const summary=p?.images?p.scans+(p.scans===1?' study':' studies')+' · '+p.images+' images':'No completed studies in this project yet.'
+ $('artistBadge').textContent=on?(rows.length?rows.length+' active tags':'Waiting for matching tags'):'Off'
+ $('artistStats').textContent=summary+' '+(tags||'A tag must appear on at least two images, meet the frequency threshold and be absent from your prompts.')
+ $('artistStudyNote').textContent=summary+' '+(on?'New prompts use matching tags after each completed scan.':'Turn on to use the findings in Generate.')
+ $('artistApplied').hidden=!on||!tags
+ $('artistApplied').textContent=on&&tags?'Artist study adds · '+tags:''
+ $('artistForget').disabled=!p?.images
+}
+async function saveArtistOwner(){
+ const owner=workspaceID
+ if(!readyProject||openingProject)throw Error('Wait for the project to open.')
+ await persistProject(true)
+ if(owner!==workspaceID||!projectRev)throw Error('Save the project and try again.')
+ return owner
+}
+async function refreshArtist(){
+ if(!desktopProjects)return
+ const owner=workspaceID,request=++artistRequest
+ const data=await localRequest('artist/'+owner+'/0')
+ if(owner!==workspaceID||request!==artistRequest)return
+ artistData={...data,owner}
+ artistPreview()
+}
+$('artistPanel').hidden=!desktopProjects
+$('artistStudyUse').onchange=()=>{
+ $('artistAuto').checked=$('artistStudyUse').checked
+ update()
+}
+$('artistPanel').onchange=()=>update()
+$('artistStudyOpen').onclick=()=>{
+ openSection('batchPanel')
+ if(!$('batchMode').disabled){preferenceLoaded=true;$('batchMode').value='study';batchHint()}
+}
+bind('artistForget',async()=>{
+ if(!confirm('Forget all Artist study findings for this project? Archived scans stay available. A running scan can add findings again.'))return
+ const owner=workspaceID
+ await persistProject(true)
+ if(owner!==workspaceID)return
+ await localRequest('forgetArtist/'+owner+'/'+projectRev)
+ if(owner===workspaceID){resetArtist();update();scheduleProject()}
+})
 function base(){
  let p={};for(let [k] of fields)p[k]=num(k)
  for(let k of ['model','sampler','scheduler','lora','characterLora','styleTrigger','characterTrigger','vae','negative'])p[k]=val(k)
  if(tagMode())p.negative=p.negative.trim().replace(/,+$/,'')
  p.positive=['scene','framing','lighting','style'].map(k=>tagMode()?val(k).trim().replace(/,+$/,''):val(k).trim()).filter(Boolean).join(', ')
- return {...p,positive:withTriggers(p,p.positive),label:'Single image'}
+ return {...p,positive:artistPrompt(withTriggers(p,p.positive),p.negative,val('lighting')),label:'Single image'}
 }
 function plans(){
  const p=base(),mode=$('mode').selectedIndex
@@ -892,7 +979,7 @@ function plans(){
   const plain=['scene','framing','lighting','style'].map(k=>tagMode()?val(k).trim().replace(/,+$/,''):val(k).trim()).filter(Boolean).join(', ')
   return ['Checkpoint','Style only','Character only','Both'].map((label,i)=>{
    const q={...p,label,lora:i&1?p.lora:'',characterLora:i&2?p.characterLora:''}
-   q.positive=withTriggers(q,plain);return q
+   q.positive=artistPrompt(withTriggers(q,plain),q.negative,val('lighting'));return q
   })
  }
  if(mode>=3){
@@ -1002,6 +1089,7 @@ setInterval(()=>{
  if(hardwareReport&&$('performancePanel').open&&!document.hidden)api('performance').then(r=>showPerformance(r)).catch(()=>{})
 },10000)
 function update(){
+ artistPreview()
  tagUpdate()
  const mix=base()
  $('mixSummary').textContent=mix.lora&&mix.lora===mix.characterLora?'Choose a different file for each slot.':mixLabel(mix)
@@ -2064,7 +2152,21 @@ async function showArchives(){
   const b=document.createElement('button')
   b.textContent='Download · '+new Date(a.stamp*1000).toLocaleString()+' · '+a.mode+' · '+a.count+' results'
   b.onclick=async()=>{try{save('studio-scan-'+a.id+'.json',await api('batchExport',{archive:a.id}))}catch(e){note(e.message)}}
-  return b
+  if(!desktopProjects||a.mode!=='study'||!a.count)return b
+  const row=document.createElement('div'),add=document.createElement('button')
+  add.textContent='Use in this project'
+  add.onclick=async()=>{
+   add.disabled=true
+   try{
+    const owner=await saveArtistOwner()
+    await api('artistImport',{archive:a.id,project:owner})
+    if(owner!==workspaceID)return
+    await refreshArtist()
+    openSection('artistPanel')
+    $('artistStats').textContent='Study linked. '+$('artistStats').textContent
+   }catch(e){note(e.message)}finally{add.disabled=false}
+  }
+  row.append(b,add);return row
  }))
 }
 bind('archiveScan',async()=>{
@@ -2080,12 +2182,13 @@ bind('archiveScan',async()=>{
 let batchTimer, batchBusy=false, batchKnown=false, preferenceLoaded=false
 function batchHint(){
  const mode=val('batchMode')
+ $('artistOption').hidden=!desktopProjects||mode!=='study'
  $('characterOptions').hidden=mode!=='character'
  $('batchHint').textContent=({
   character:'Save local visual profiles, face details when detected and draft captions. About 1 in 5 images is kept for testing. Images are fetched again only when you import a dataset.',
   test:'Compare predictions at 35% confidence with supported post tags. No lessons saved.',
   learn:'Danbooru only. Reserve roughly 1 in 5 unseen images for testing. Save corrections from the rest.',
-  study:'Artist study finds recurring tags. Archiving alone leaves Generate unchanged. Add representative gallery pages as references, then Analyze all references. Select rendering or lighting tags and use Append selected to influence your prompt.',
+  study:'Artist study finds recurring tags. Desktop scans started here save visual tag counts in this project. Archiving keeps the findings. Watchlist scans without a project stay separate.',
   dataset:'Prepare a JSON manifest of source identifiers, suggested captions and confidence scores. Images are not saved.'
  })[mode]
 }
@@ -2382,6 +2485,7 @@ function renderBatch(r){
    line(tag+' · '+stats.checked+' checked · '+stats.positives+' usable positives · '+(stats.held?stats.misses+'/'+stats.held+' held-out misses':'No held-out checks yet'))
   }
  }
+ if(q.mode==='study'&&desktopProjects)line(q.artistProject===workspaceID?'Linked to this project. Findings update after each pass.':q.artistProject?'This scan belongs to another project.':'This scan has no project link.')
  if(q.mode==='character')line(q.character+' · '+q.look+' · Open character profiles to check recognition and prepare a LoRA dataset.')
  if(q.top.length)line('Recurring predictions · '+q.top.map(([k,v])=>k+' ('+v+')').join(', '))
  for(const [name,[hits,predicted,truth]] of Object.entries(q.metrics)){
@@ -2406,10 +2510,17 @@ async function batchAction(op){
    args={character:canon(val('studyCharacter')),look:val('studyLook'),links:val('batchLinks'),pages:num('batchPages'),allGallery:$('batchAllGallery').checked,mode:val('batchMode'),watch:$('batchWatch').checked,
     uid:val('ruleUser'),secret:val('ruleSecret')}
    $('ruleSecret').value=''
+   if(op==='batchStart'&&args.mode==='study'&&desktopProjects){
+    args.project=await saveArtistOwner()
+   }
   }
   const r=await api(op,args)
   active=r.active
   renderBatch(r)
+  if(desktopProjects&&r.queue?.artistProject===workspaceID&&r.queue.cycles&&(!active||r.queue.cycles!==artistData?.cycle||r.queue.artistScan!==artistData?.scan)){
+   await refreshArtist()
+   if(artistData?.owner===r.queue.artistProject)Object.assign(artistData,{cycle:r.queue.cycles,scan:r.queue.artistScan})
+  }
   if(op==='gapStart')$('batchPanel').open=true
   if(!active&&currentSpace==='learning'&&r.queue?.finished)refreshLearning()
   if(!active||op==='batchStart'||r.queue?.mode==='learn')showArchives().catch(e=>note(e.message))
@@ -4118,7 +4229,7 @@ function modulePlans(){
  for(let i=0;i<count;i++){
   const parts=resolvedParts(i),text=Object.values(parts).filter(Boolean).join(', ')
   if(!text)throw Error('Add a subject or other prompt text.')
-  const positive=withTriggers(p,text)
+  const positive=artistPrompt(withTriggers(p,text),p.negative,parts.lighting||'')
   if(!used.has(positive))rows.push({...p,positive,label:'Variation '+(i+1)})
   used.add(positive)
  }

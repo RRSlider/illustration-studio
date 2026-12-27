@@ -33,6 +33,9 @@ def database():
             project TEXT, revision INTEGER, id TEXT, PRIMARY KEY(project,revision,id))"""
         )
         db.execute("CREATE TABLE IF NOT EXISTS batches(project TEXT PRIMARY KEY, plans TEXT)")
+        db.execute("""CREATE TABLE IF NOT EXISTS artist_studies(
+            project TEXT, scan TEXT, images INTEGER, counts TEXT,
+            PRIMARY KEY(project,scan))""")
         with db:
             yield db
     finally:
@@ -43,6 +46,15 @@ def latest(db, pid):
     return db.execute(
         "SELECT coalesce(max(revision),0) FROM revisions WHERE project=?", (pid,)
     ).fetchone()[0]
+
+
+def record_artist(pid, scan, images, counts):
+    """One cumulative snapshot per scan, including repeated watch passes."""
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if images and latest(db, key(pid)):
+            db.execute("INSERT OR REPLACE INTO artist_studies VALUES(?,?,?,?)",
+                       (pid, key(scan), images, json.dumps(counts)))
 
 
 def dispatch(route, data):
@@ -59,6 +71,17 @@ def dispatch(route, data):
     op, pid, arg = route.split("/")
     key(pid)
     with database() as db:
+        if op == "artist":
+            from collections import Counter
+            totals = Counter()
+            images = scans = 0
+            for n, counts in db.execute(
+                "SELECT images,counts FROM artist_studies WHERE project=?", (pid,)
+            ):
+                totals.update(json.loads(counts))
+                images += n
+                scans += 1
+            return dict(images=images, scans=scans, counts=dict(totals))
         if op == "put":
             db.execute(
                 "INSERT INTO assets VALUES(?,?,?,?)", (pid, key(arg), time.time(), data)
@@ -85,8 +108,11 @@ def dispatch(route, data):
             raise ValueError(
                 "Another window changed this project. Save a copy to keep your edits."
             )
+        if op == "forgetArtist":
+            db.execute("DELETE FROM artist_studies WHERE project=?", (pid,))
+            return True
         if op == "delete":
-            for table in ("links", "assets", "revisions", "batches"):
+            for table in ("links", "assets", "revisions", "batches", "artist_studies"):
                 db.execute(f"DELETE FROM {table} WHERE project=?", (pid,))
             return True
         if op not in ("save", "close"):

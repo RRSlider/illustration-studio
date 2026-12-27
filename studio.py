@@ -357,7 +357,7 @@ def action(d):
     if a == "learningDashboard":
         import batch
         return batch.dashboard()
-    if a in ("batchArchive","batchArchives","characterForget"):
+    if a in ("batchArchive","batchArchives","characterForget","artistImport"):
         import batch
         return batch.action(sys.modules[__name__],d)
     if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):

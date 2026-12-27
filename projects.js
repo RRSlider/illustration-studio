@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -119,6 +119,7 @@ async function readProject(id,rev,copy=false){
   }
   $('projectTitle').value=(data.title+(copy?' · recovered':'')).slice(0,80)
   if(data.fields.targetLab==='local'&&!Array.from($('targetLab').options).some(o=>o.value==='local'))$('targetLab').add(new Option('Local measurement profile','local'))
+  resetArtist()
   $('autoGenerateTags').checked=false
   $('projectMemory').checked=true
   for(const key of Object.values(draftGroup))$(key+'Floor').value=15
@@ -127,6 +128,8 @@ async function readProject(id,rev,copy=false){
    if($(k).type==='checkbox')$(k).checked=data.fields[k]
    else $(k).value=data.fields[k]
   }
+  if(!copy)await refreshArtist()
+  else resetArtist()
   savedQueries=data.savedQueries||[]
   restoreParts(data.modules)
   if(data.training)selectTraining(data.training.target,data.training.recipes)
@@ -222,7 +225,7 @@ async function saveWorkspace(copy=false){
   if(projectRev){
    try{await localRequest('close/'+workspaceID+'/'+projectRev,committed)}catch{/* A stale window can still fork its edits. */}
   }
-  workspaceID=newKey();projectRev=0;storedAssets.clear();committed=''
+  workspaceID=newKey();resetArtist();projectRev=0;storedAssets.clear();committed=''
   if(val('libraryName')===val('projectTitle'))$('libraryName').value=(projectName().slice(0,72)+' · copy')
  }
  if($('library').open)$('projectTitle').value=val('libraryName').trim()||'Untitled'

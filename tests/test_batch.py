@@ -70,6 +70,40 @@ class Batch(unittest.TestCase):
                 db.execute("SELECT COUNT(*) FROM lessons").fetchone()[0], 0
             )
 
+    def test_project_study_archive_and_reuse(self):
+        import projects
+        pid, other = "a"*32, "b"*32
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+            projects, "root", Path(folder)
+        ), patch.object(studio, "desktop_mode", True), patch.object(
+            batch, "listing", return_value=([1, 2], True)
+        ), patch.object(batch, "retrieve", side_effect=[(b"a", set()), (b"b", set())]), patch.object(
+            batch.tagger, "analyze_bytes",
+            return_value={"raw": {"sky": .9, "lineart": .8, "candlelight": .6, "sketch": .1}}
+        ):
+            for owner in (pid, other):
+                projects.dispatch("save/"+owner+"/0", b'{"version":1,"title":"Test","assets":[]}')
+            def stats(owner):
+                return projects.dispatch("artist/"+owner+"/0", b"")
+            s = batch.create(dict(links=SEARCH, pages=1, mode="study"))
+            s.update(artistProject=pid, artistScan="d"*32)
+            while not s["finished"]:
+                self.assertEqual(stats(pid)["images"], 0)
+                batch.step(s, {})
+                s = batch.load()
+            expected = dict(images=2, scans=1, counts=dict(lineart=2, candlelight=2))
+            self.assertEqual(stats(pid), expected)
+            self.assertEqual(stats(other)["images"], 0)
+            batch.action(studio, dict(action="batchArchive"))
+            for owner in (pid, other, other):
+                batch.action(studio, dict(action="artistImport", project=owner, archive=1))
+                self.assertEqual(stats(owner), expected)
+            projects.dispatch("forgetArtist/"+pid+"/1", b"")
+            self.assertEqual(stats(pid)["images"], 0)
+            self.assertEqual(stats(other), expected)
+            projects.dispatch("delete/"+other+"/1", b"")
+            self.assertEqual(stats(other)["images"], 0)
+
     def test_gallery_not_labels(self):
         s = batch.create(dict(links=EH, mode="study", pages=1))
         self.assertTrue(s["sources"][0]["allGallery"])
