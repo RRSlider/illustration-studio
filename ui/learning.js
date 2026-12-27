@@ -285,6 +285,7 @@ function gallerySummary(g){
 function renderLearning(d){
  $('galleryHealth').textContent=gallerySummary(d.galleryLearning)
  renderProfiles(d.profiles||[])
+ if(!$('autoGaps').disabled)$('autoGaps').checked=d.autoGaps!==false
  const fit=d.visualFit, results=$('visualResults')
  results.replaceChildren()
  $('visualHealth').textContent='Local visual training · '+(fit?.count?fit.count.toLocaleString()+' lessons':'Waiting for 100 lessons and an idle queue')
@@ -293,6 +294,11 @@ function renderLearning(d){
   const line=document.createElement('p')
   line.textContent=group+' · '+(r.enabled?'Trained scoring':'Existing scoring')+score
   results.append(line)
+  if(r.enabled&&r.trained?.length){
+   const tags=document.createElement('small')
+   tags.textContent=r.trained.length+' trained tags · '+r.trained.join(', ').replaceAll('_',' ')
+   results.append(tags)
+  }
  }
  const latest=d.runs[0], pct=v=>v==null?'—':v.toFixed(1)+'%'
  const metrics=([hit,pred,truth])=>[pred?100*hit/pred:null,truth?100*hit/truth:null,pred+truth?200*hit/(pred+truth):null]
@@ -347,6 +353,12 @@ function renderLearning(d){
  for(const [tag,t,w,l] of d.paused)add(paused,'div',tag+' · '+l+' of '+(w+l)+' changes wrong · '+date(t))
  if(d.events.length)add(log,'h4','Recent decisions')
  for(const [t,tag,action,w,l] of d.events)add(log,'div',action+' · '+tag+' · '+w+' right, '+l+' wrong · '+date(t))
+}
+$('autoGaps').onchange=async function(){
+ this.disabled=true
+ try{await api('gapPolicy',{enabled:this.checked})}
+ catch(e){this.checked=!this.checked;$('learnNotice').textContent=e.message}
+ finally{this.disabled=false;learningVersion=''}
 }
 let gapVersion=0
 function gapSettings(){return {group:val('gapGroup'),size:num('gapSize'),rounds:num('gapRounds')}}
@@ -415,16 +427,16 @@ function renderBatch(r){
  }
  if(!batchKnown||q.gaps&&$('batchLinks').dataset.round!==String(q.cycles)){
   $('batchLinks').dataset.round=String(q.cycles)
-  $('batchLinks').value=q.sources.map(x=>{
+  $('batchLinks').value=(q.originalSources||q.sources).map(x=>{
    if(x.site==='eh')return x.url+(x.start>1?'?p='+(x.start-1):'')
    if(x.site==='r34')return 'https://rule34.xxx/index.php?page=post&'+(x.post?'s=view&id='+x.post:'s=list&tags='+encodeURIComponent(x.tags)+'&pid='+x.offset)
    return 'https://danbooru.donmai.us/'+(x.post?'posts/'+x.post:x.artist?'artists/'+x.artist:'posts?tags='+encodeURIComponent(x.tags)+'&page='+x.start)
   }).join('\n')
   $('characterHits').replaceChildren();$('characterHint').textContent=''
   preferenceLoaded=true;$('studyCharacter').value=q.character||'';$('studyLook').value=q.look||''
-  $('batchAllDanbooru').checked=q.sources.some(x=>x.allDanbooru)
+  $('batchAllDanbooru').checked=(q.originalSources||q.sources).some(x=>x.allDanbooru)
   if(q.sources.some(x=>x.site==='eh'))$('batchAllGallery').checked=q.sources.some(x=>x.allGallery)
-  $('batchPages').value=q.pages;$('batchMode').value=q.mode;$('batchWatch').checked=q.watch
+  $('batchPages').value=q.originalPages||q.pages;$('batchMode').value=q.mode;$('batchWatch').checked=q.watch
   $('ruleAuth').open=!active&&q.sources.some(x=>x.site==='r34')
   batchHint();batchKnown=true
  }
@@ -445,6 +457,7 @@ function renderBatch(r){
  $('batchCounts').textContent=[q.scanned+' pages read',q.checked+' analyzed',q.duplicates+' duplicates',q.skipped+' skipped',q.learned+' learned',q.held+' held out'].join(' · ')
  const line=t=>{const p=document.createElement('p');p.textContent=t;box.append(p)}
  if(q.gaps){
+  if(q.autoDone)line('Automatic follow-up · '+q.originalSources.length+' original searches retained. Counts include both passes.')
   $('batchProgress').max=q.sources.length*q.gaps.rounds
   $('batchProgress').value=q.cycles*q.sources.length+q.index
   line('Gap learning · '+q.gaps.group+' · Round '+Math.min(q.cycles+1,q.gaps.rounds)+' of '+q.gaps.rounds+(q.finished?'':' · '+src.target))

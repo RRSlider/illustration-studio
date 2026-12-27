@@ -395,13 +395,18 @@ def memory_suggestions(db, digest, features, raw, votes):
 
 # Only source-listed visual labels can be suggested. Context helps match a
 # composition but is never copied into the draft as a subject or identity.
+STYLE_TAGS = set("monochrome greyscale sepia colorful realistic retro_artstyle pixel_art "
+                 "limited_palette pastel_colors traditional_media faux_traditional_media mixed_media".split())
+STYLE_TAGS.update("chibi comic spot_color chromatic_aberration abstract surreal photorealistic "
+                  "multiple_monochrome 1970s_(style) 1980s_(style) 1990s_(style) 2000s_(style) "
+                  "western_comics_(style)".split())
 LOOK_TAGS = {
     "Framing": set(("portrait close-up extreme_close-up upper_body lower_body full_body cowboy_shot "
                     "wide_shot very_wide_shot from_above from_below from_side from_behind profile "
                     "dutch_angle foreshortening looking_back depth_of_field perspective pov "
                     "over_the_shoulder cropped multiple_views fisheye").split()),
     "Lighting": set(tagger.LIGHT) | set("sunrise dawn shade tree_shade glow reflection dark dim_lighting".split()),
-    "Rendering": tagger.VISUAL_META | set("colorful realistic retro_artstyle pixel_art flat_color color_trace "
+    "Rendering": STYLE_TAGS | tagger.VISUAL_META | set("colorful realistic retro_artstyle pixel_art flat_color color_trace "
                                         "limited_palette pastel_colors thick_lineart".split()),
 }
 LOOK_CONTEXT = {
@@ -488,14 +493,12 @@ def danbooru_looks(db, raw, pixels=None, exclude=""):
 
 # Local second-stage classifiers. No image data, upload feedback or batch test
 # rows enter training. Unlisted Danbooru tags can be missing annotations.
-STYLE_TAGS = set("monochrome greyscale sepia colorful realistic retro_artstyle pixel_art "
-                 "limited_palette pastel_colors traditional_media faux_traditional_media mixed_media".split())
 FIT_GROUPS = {**LOOK_TAGS, "Style": STYLE_TAGS, "Rendering": LOOK_TAGS["Rendering"] - STYLE_TAGS}
-FIT_VERSION = 1
+FIT_VERSION = 2
 
 
 def visual_model(db):
-    row = db.execute("SELECT data FROM visual_fit WHERE id=1").fetchone()
+    row = db.execute("SELECT data FROM visual_fit WHERE id=?", (FIT_VERSION,)).fetchone()
     model = json.loads(row[0]) if row else {}
     return model if model.get("version") == FIT_VERSION else {}
 
@@ -556,6 +559,7 @@ def train_visual(lessons):
     model = dict(version=FIT_VERSION, count=len(folds), groups={}, weights={})
     for group, tags in samples.items():
         before, after, weights = [], [], {}
+        diagnostics = {}
         for tag, rows in sorted(tags.items()):
             tested = len(after)
             for i, baseline in enumerate(baselines):
@@ -566,12 +570,14 @@ def train_visual(lessons):
                     if f == i:
                         before.append((y, shift(p, baseline.get(tag, 0))))
                         after.append((y, visual_predict(fit, x, p)))
+            if len(after) > tested:
+                diagnostics[tag] = visual_metrics(after[tested:])
             if len(after) > tested and (fit := fit_tag([(p,y,x) for _,p,y,x in rows])):
                 weights[tag] = fit
         old, new = visual_metrics(before), visual_metrics(after)
         enabled = bool(weights and len(after) >= 50 and sum(y for y,_ in after) >= 12
                        and new["error"] < old["error"] and new["f1"] >= old["f1"])
-        model["groups"][group] = dict(enabled=enabled, candidates=len(after), before=old, after=new)
+        model["groups"][group] = dict(enabled=enabled, trained=sorted(weights), tagMetrics=diagnostics, candidates=len(after), before=old, after=new)
         if enabled:
             model["weights"][group] = weights
     return model
@@ -587,7 +593,7 @@ def refresh_visual():
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         if [d for d, in db.execute("SELECT digest FROM lessons ORDER BY post")] == [d for d,_ in lessons]:
-            db.execute("INSERT OR REPLACE INTO visual_fit VALUES(1,?)", (json.dumps(model),))
+            db.execute("INSERT OR REPLACE INTO visual_fit VALUES(?,?)", (FIT_VERSION, json.dumps(model)))
 
 
 def upload_scores(db, pixels, raw, *, compare=False, measurements=None, source_digest=""):

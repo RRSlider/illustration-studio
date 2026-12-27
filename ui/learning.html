@@ -6,10 +6,12 @@
 <div id="visualResults"></div>
 <p>Five-fold checks compare F1 against existing corrections on Danbooru tag candidates. Higher is better. A group only switches on if probability error falls and F1 holds or improves. Applies to full-image scans with learned corrections enabled. Refreshes automatically after learning finishes.</p></details>
 <p id="galleryHealth"></p>
+<label><input type="checkbox" id="autoGaps" checked> Automatically find weak tags after Danbooru Test &amp; Learn</label>
+<small>One follow-up per completed Danbooru learning batch, up to 80 general-rated posts. Two framing searches, one style search and one lighting or rendering search. Excludes watch mode and manual gap runs. Use Batch to pause or resume.</small>
 <details id="gapPanel">
 <summary>Find learning gaps · automatic Test &amp; Learn</summary>
 <p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates priorities. Visual metadata includes watercolor and traditional media. File and moderation tags are excluded.</p>
-<label>Focus<select id="gapGroup"><option>Lighting + rendering</option><option>Lighting</option><option>Rendering</option><option>Framing</option><option>Face and eyes</option><option>All categories</option></select></label>
+<label>Focus<select id="gapGroup"><option>Lighting + rendering</option><option>Lighting</option><option>Rendering</option><option>Framing</option><option>Style</option><option>Framing first</option><option>Face and eyes</option><option>All categories</option></select></label>
 <div class="grid"><label>Searches per round<select id="gapSize"><option>2</option><option selected>4</option><option>8</option></select></label>
 <label>Rounds<select id="gapRounds"><option selected>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label></div>
 <div class="row"><button id="gapRefresh">Recheck gaps</button><button id="gapRun" class="primary" disabled>Start automatic learning</button></div>

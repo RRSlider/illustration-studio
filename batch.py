@@ -17,6 +17,7 @@ DB = postcheck.database
 def init(db):
     postcheck.profile_tables(db)
     db.execute("CREATE TABLE IF NOT EXISTS artist_archives(archive INTEGER PRIMARY KEY, scan TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS gap_policy(id INTEGER PRIMARY KEY, enabled INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_tests(digest TEXT PRIMARY KEY, labels TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_media(tag TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS gap_pages(tag TEXT PRIMARY KEY, page INTEGER)")
@@ -133,6 +134,7 @@ def dashboard():
             return sorted(pairs, key=lambda row: (-abs(row[1] - row[2]), row[0]))[:5]
 
         return dict(
+            autoGaps=automatic_enabled(db),
             visualFit={k:v for k,v in postcheck.visual_model(db).items() if k != "weights"},
             galleryLearning=postcheck.gallery_status(db),
             profiles=postcheck.profile_list(db),
@@ -147,8 +149,8 @@ def dashboard():
 GAP_GROUPS = {
     "Lighting": " ".join(tagger.LIGHT),
     "Rendering": " ".join(tagger.RENDER),
-    "Framing": "full_body cowboy_shot portrait upper_body close-up from_above "
-               "from_below wide_shot depth_of_field",
+    "Framing": " ".join(sorted(postcheck.LOOK_TAGS["Framing"])),
+    "Style": " ".join(sorted(postcheck.STYLE_TAGS)),
     "Face and eyes": "eyelashes half-closed_eyes purple_eyes eyes_visible_through_hair smile blush",
 }
 GAP_TAGS = {t for text in GAP_GROUPS.values() for t in text.split()}
@@ -161,7 +163,9 @@ def gap_plan(db, config):
     if (type(size) is not int or size not in (2, 4, 8)
             or type(rounds) is not int or not 1 <= rounds <= 10):
         raise ValueError("Choose 2, 4 or 8 searches and 1–10 rounds.")
-    if group == "Lighting + rendering":
+    if group == "Framing first":
+        groups = ["Framing", "Style", "Lighting", "Rendering"]
+    elif group == "Lighting + rendering":
         groups = ["Lighting", "Rendering"]
     elif group == "All categories":
         groups = list(GAP_GROUPS)
@@ -186,6 +190,8 @@ def gap_plan(db, config):
             missed[t] += int(miss)
     paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
     pages = dict(db.execute("SELECT tag,page FROM gap_pages"))
+    metrics = {tag: stats for group_data in postcheck.visual_model(db).get("groups", {}).values()
+               for tag, stats in group_data.get("tagMetrics", {}).items()}
     buckets = []
     for category in groups:
         rows = []
@@ -201,11 +207,22 @@ def gap_plan(db, config):
             if retry:
                 pages[tag] = 0
             score = (2 * retry + max(0, 1 - n / 20) + risk + .4 * (tag in paused)) / (1 + .25 * pages.get(tag, 0))
+            if group == "Framing first":
+                # Prioritize demonstrated misses and labels near the fitting
+                # threshold, while still exploring previously unseen styles.
+                quality = metrics.get(tag, {}).get("f1")
+                weakness = (1-quality) if quality is not None else .4
+                score = (2*risk + weakness + .6*(0 < n < 12) + .3*(n == 0)
+                         + .5*(tag in paused)) / (1 + .35*pages.get(tag, 0))
             rows.append(dict(tag=tag, group=category, positives=n, tests=total,
                              misses=errors, paused=tag in paused, page=pages.get(tag, 0)+1,
                              priority=round(score, 4)))
         buckets.append(sorted(rows, key=lambda x: -x["priority"]))
     ranked = []
+    if group == "Framing first":
+        frame, style, light, render = buckets
+        other = sorted(light + render, key=lambda row: -row["priority"])
+        buckets = [frame, style, frame, other]
     while any(buckets):
         for bucket in buckets:
             if bucket:
@@ -213,6 +230,37 @@ def gap_plan(db, config):
     if not ranked:
         raise ValueError("No matching general tags in this tagger vocabulary.")
     return dict(targets=ranked[:size], group=group, rounds=rounds, size=size)
+
+
+def automatic_enabled(db):
+    row = db.execute("SELECT enabled FROM gap_policy WHERE id=1").fetchone()
+    return row is None or bool(row[0])
+
+
+def automatic_followup(st):
+    # Keep the same result table and duplicate checks. Only extend a completed
+    # user learning pass once, never a test, watch, paused or manual gap run.
+    global worker, message
+    with mutex:
+        if worker and worker.is_alive():
+            return
+        s = load()
+        if (not s or not s["finished"] or s["mode"] != "learn" or s.get("gaps")
+                or s.get("watch") or not s["learned"] or s.get("autoDone")
+                or not all(src["site"] == "dan" for src in s["sources"])):
+            return
+        with DB() as db:
+            if not automatic_enabled(db):
+                return
+            plan = gap_plan(db, dict(group="Framing first", size=4))
+        s.update(autoDone=True, originalSources=s["sources"], originalPages=s["pages"],
+                 originalCycles=s["cycles"], sources=gap_sources(plan), gaps=plan,
+                 gapHistory=[], pages=1, cycles=0, finished=False, index=0, page=0, todo=[])
+        save(s)
+        stop.clear()
+        message = "Finding more examples"
+        worker = threading.Thread(target=run, args=(st, s, {}), daemon=True)
+        worker.start()
 
 
 def gap_sources(plan):
@@ -522,7 +570,7 @@ def process(s, src, pid, auth):
     tags = sorted((k for k, v in raw.items() if v >= 0.35), key=raw.get, reverse=True)
     row = dict(
         source=key,
-        link=s["index"] + 1,
+        link=len(s.get("originalSources", [])) + s["index"] + 1,
         tags=tags,
         caption=", ".join(tags),
         confidence={k: raw[k] for k in tags},
@@ -737,6 +785,12 @@ def action(st, d):
         op = d["action"]
         active = bool(worker and worker.is_alive())
         s = load()
+        if op == "gapPolicy":
+            if type(d.get("enabled")) is not bool:
+                raise ValueError("Choose automatic learning on or off.")
+            with DB() as db:
+                db.execute("INSERT OR REPLACE INTO gap_policy VALUES(1,?)", (int(d["enabled"]),))
+            return dict(enabled=d["enabled"])
         if op == "gapPlan":
             with DB() as db:
                 return gap_plan(db, d)
@@ -1344,6 +1398,7 @@ def page_loop(st, halt):
             if time.monotonic() >= next_fit and not st.state["busy"]:
                 next_fit = time.monotonic() + 30
                 refresh_after_learning()
+                automatic_followup(st)
         except Exception:
             delay = 15
         halt.wait(delay)

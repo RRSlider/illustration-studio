@@ -813,12 +813,19 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  let gapRequest
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)
-  if(!['gapPlan','gapStart'].includes(d.action))return origGapNet(url,opts)
+  if(!['gapPlan','gapStart','gapPolicy'].includes(d.action))return origGapNet(url,opts)
   gapRequest=d
   const data=d.action==='gapPlan'?{rounds:2,targets:[{tag:'candlelight',group:'Lighting',page:1,positives:0,tests:3,misses:2}]}:{}
   return {ok:true,headers:{get:()=> 'application/json'},json:async()=>data}
  }
  go('renderBatch({})')
+ assert(el('autoGaps').checked)
+ el('autoGaps').checked=false
+ await el('autoGaps').onchange()
+ assert.equal(gapRequest.action,'gapPolicy')
+ assert.equal(gapRequest.enabled,false)
+ assert.equal(go("groupTag('spot_color')"),'Rendering')
+ assert.equal(go("groupTag('chibi')"),'Rendering')
  el('gapRounds').value='2'
  await el('gapRefresh').onclick()
  assert.match(el('gapTargets').textContent,/candlelight.*2\/3/)
