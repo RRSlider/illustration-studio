@@ -45,6 +45,14 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 #parts{width:min(740px,96vw);max-height:94vh;overflow:auto}#parts h2{margin:0 auto 0 0}.partRow{display:grid;grid-template-columns:minmax(115px,30%) 1fr;gap:12px;align-items:center;margin:8px 0}.partRow textarea[hidden]{display:none}.partRow textarea[readonly]{opacity:.75}#partPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:23vh;overflow:auto;background:var(--field);padding:12px;margin:10px 0}
 #reportHealth{max-height:45vh;overflow:auto;overflow-wrap:anywhere}#reportHealth p{border-bottom:1px solid var(--line);padding-bottom:8px}#reportHealth button{padding:4px}
 #compareView{width:min(1520px,97vw);max-height:96vh;overflow:auto}#compareView h2{margin:0 auto 0 0}#compareGrid{display:grid;gap:8px;overflow-x:auto;margin:10px 0}#compareGrid article{padding:10px;min-width:0;overflow-wrap:anywhere}#compareGrid canvas{display:block;width:100%;height:auto;background:#101419;cursor:default}#compareGrid small{display:block;margin:8px 0}#compareList{max-height:24vh;overflow:auto}#compareList label{display:block;overflow-wrap:anywhere}#compareGrid label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px}#compareGrid select{max-width:105px}
+#artistList:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px;margin:8px 0}
+#artistList [role=option]{display:grid;grid-template-columns:68px minmax(0,1fr);gap:0 10px;border:1px solid var(--line);background:var(--field);border-radius:10px;padding:7px;cursor:pointer;align-items:center}
+#artistList [role=option]:hover,#artistList [aria-selected=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#artistList strong{overflow-wrap:anywhere;align-self:end}
+#artistList small{align-self:start}
+.artistThumb{grid-row:1/3;display:grid;place-items:center;font-size:11px;text-align:center;border-radius:6px;color:var(--sub);background:var(--panel);height:68px;overflow:hidden}
+.artistThumb img{width:68px;height:68px;object-fit:contain}
+#artistMsg{font-size:13px;color:var(--accent);margin:6px 0}
 </style>
 <dialog id="library" aria-label="Local projects">
 <div class="row"><h2>Projects</h2><button id="dismissLibrary">Close</button></div>
@@ -313,7 +321,14 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 </details>
 <details id="batchPanel">
 <summary>Batch learning · Artists, searches and galleries</summary>
-<p>Paste public links, one per line. The scan starts at the linked page and stops at your limit or the end of the results.</p>
+<p>Find an artist or paste public links, one per line. The scan starts at the linked page and stops at your limit or the end of the results.</p>
+<label for="findArtist">Find a Danbooru artist</label>
+<div class="row"><input style="flex:1;min-width:140px" type="search" id="findArtist" placeholder="Type an artist tag…" autocomplete="off" spellcheck="false" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="artistList" aria-expanded="false" aria-describedby="artistHelp"><button id="artistSearchBtn">Search</button></div>
+<small id="artistHelp">Two or more characters search Danbooru. Previews use general-rated posts only. Scans use the artist’s public posts across ratings.</small>
+<div id="artistMsg" role="status"></div>
+<div id="artistList" role="listbox" aria-label="Danbooru artists" hidden></div>
+<div class="row"><button id="archiveScan" hidden>Archive completed scan and start fresh</button><small id="savedLessons"></small></div>
+<details id="savedScans" hidden><summary>Archived predictions</summary><div id="scanDownloads"></div></details>
 <label>Source links<textarea id="batchLinks" rows="3" autocomplete="off" spellcheck="false" placeholder="https://danbooru.donmai.us/posts?tags=landscape"></textarea></label>
 <div class="grid">
 <label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
@@ -336,7 +351,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 </details>
 <section id="postCard" style="overflow-wrap:anywhere">
 <h3>Learn from a Danbooru post</h3>
-<small>Paste a public link to start. Studio contacts Danbooru for the original and general tags. Analysis runs locally and leaves your reference set unchanged.</small>
+<small>Paste a public link to start. Studio requests the original or a public sample and general tags from Danbooru. Analysis runs locally and leaves your reference set unchanged.</small>
 <label>Action<select id="postMode"><option>Check and learn</option><option>Test only</option></select></label>
 <label>Post link<input type="url" id="postUrl" autocomplete="off" placeholder="https://danbooru.donmai.us/posts/…"></label>
 <div class="row"><button id="checkPost">Check link</button><button id="forgetPost" hidden>Forget this post</button></div>
@@ -1385,6 +1400,122 @@ function comparePost(warn){
 }
 bind('compareTruth',()=>comparePost(true))
 $('truth').oninput=()=>{if(selectedRef())delete selectedRef().answer;$('comparison').replaceChildren();reliability()}
+let artistSeq=0,artistDelay,artistOptions=[],artistIndex=-1,artistWaiting=null
+const artistInput=$('findArtist'),artistList=$('artistList')
+function closeArtists(){
+ clearTimeout(artistDelay);artistSeq++;artistIndex=-1;artistOptions=[]
+ artistList.hidden=true;artistList.replaceChildren()
+ artistInput.setAttribute('aria-expanded','false');artistInput.removeAttribute('aria-activedescendant')
+}
+function chooseArtist(row){
+ if(!row)return
+ closeArtists()
+ if($('batchLinks').disabled||batchBusy){
+  artistWaiting=row
+  $('artistMsg').textContent=row.name+' selected. '+($('archiveScan').hidden?'Finish or clear the current queue before adding this artist.':'Archive the completed scan below to add this artist to a fresh batch.')
+  return
+ }
+ const links=val('batchLinks').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ if(links.includes(row.link)){
+  $('artistMsg').textContent=row.name+' is already in Source links.'
+ }else if(links.length>=50){
+  $('artistMsg').textContent='Remove a link first. Each batch holds up to 50 sources.'
+  return
+ }else{
+  $('batchLinks').value=[...links,row.link].join('\n')
+  $('artistMsg').textContent='Added '+row.name+'. Choose an action and pages, then Start scan.'
+ }
+ artistInput.value='';artistInput.focus();artistWaiting=null
+}
+function focusArtist(i){
+ if(!artistOptions.length)return
+ artistIndex=(i+artistOptions.length)%artistOptions.length
+ Array.from(artistList.children).forEach((item,j)=>item.setAttribute('aria-selected',String(j===artistIndex)))
+ const active=artistList.children[artistIndex]
+ artistInput.setAttribute('aria-activedescendant',active.id)
+ active.scrollIntoView({block:'nearest'})
+}
+async function searchArtists(immediate=false){
+ closeArtists();artistWaiting=null
+ const query=artistInput.value.trim(),seq=artistSeq
+ $('artistMsg').textContent=query.length===1?'Type one more character.':''
+ if(query.length<2)return
+ const request=async()=>{
+  $('artistMsg').textContent='Searching artists…'
+  try{
+   const {artists}=await api('artistFind',{query})
+   if(seq!==artistSeq)return
+   if(!artists?.length){
+    $('artistMsg').textContent='No matching artist tag. Try another spelling or paste a post or search link below.'
+    return
+   }
+   artistOptions=artists
+   $('artistMsg').textContent='Select an artist to add. ↑ ↓ to browse · Enter to choose · Esc to close.'
+   const tiles=artists.map((row,i)=>{
+    const opt=document.createElement('div'),thumb=document.createElement('span'),name=document.createElement('strong'),count=document.createElement('small')
+    opt.id='artistOption'+i;opt.setAttribute('role','option');opt.setAttribute('aria-selected','false')
+    opt.setAttribute('aria-label',row.name+' · '+row.count+' posts')
+    thumb.className='artistThumb';thumb.textContent='…'
+    name.textContent=row.name;count.textContent=row.count.toLocaleString()+' posts'
+    opt.append(thumb,name,count)
+    opt.onclick=()=>chooseArtist(row)
+    artistList.append(opt)
+    return thumb
+   })
+   artistList.hidden=false;artistInput.setAttribute('aria-expanded','true')
+   for(const [i,row] of artists.entries()){
+    if(seq!==artistSeq)return
+    try{
+     const {jpeg}=await api('artistPreview',{name:row.name})
+     if(seq!==artistSeq)return
+     if(!jpeg){tiles[i].textContent='No preview';continue}
+     const im=document.createElement('img');im.alt='';im.src='data:image/jpeg;base64,'+jpeg
+     tiles[i].replaceChildren(im)
+    }catch(e){
+     tiles[i].textContent='Unavailable'
+     if(e.message.includes('429')){for(const tile of tiles.slice(i+1))tile.textContent='Unavailable';break}
+    }
+   }
+  }catch(e){if(seq===artistSeq)$('artistMsg').textContent=e.message}
+ }
+ if(immediate)return request()
+ artistDelay=setTimeout(request,380)
+}
+artistInput.oninput=e=>{if(!e.isComposing)searchArtists()}
+artistInput.onkeydown=e=>{
+ if(e.isComposing)return
+ if(e.key==='Escape'){e.preventDefault();closeArtists();$('artistMsg').textContent='';return}
+ if(e.key==='Enter'){
+  e.preventDefault()
+  if(artistOptions.length)chooseArtist(artistOptions[Math.max(0,artistIndex)])
+  else searchArtists(true)
+ }
+ if(artistOptions.length&&['ArrowDown','ArrowUp'].includes(e.key)){
+  e.preventDefault();focusArtist(artistIndex<0?(e.key==='ArrowDown'?0:-1):artistIndex+(e.key==='ArrowDown'?1:-1))
+ }
+}
+bind('artistSearchBtn',()=>searchArtists(true))
+async function showArchives(){
+ const data=await api('batchArchives')
+ if(!data?.archives)return
+ $('savedLessons').textContent=data.lessons+' saved lessons on this PC · Kept when Dev closes'
+ $('savedScans').hidden=!data.archives.length
+ $('scanDownloads').replaceChildren(...data.archives.map(a=>{
+  const b=document.createElement('button')
+  b.textContent='Download · '+new Date(a.stamp*1000).toLocaleString()+' · '+a.mode+' · '+a.count+' results'
+  b.onclick=async()=>{try{save('studio-scan-'+a.id+'.json',await api('batchExport',{archive:a.id}))}catch(e){note(e.message)}}
+  return b
+ }))
+}
+bind('archiveScan',async()=>{
+ if(batchBusy)return
+ const r=await api('batchArchive')
+ renderBatch(r)
+ $('batchLinks').value='';$('batchMode').value='test';$('batchWatch').checked=false;batchHint()
+ $('artistMsg').textContent='Previous predictions saved under Archived predictions.'
+ if(artistWaiting)chooseArtist(artistWaiting)
+ await showArchives()
+})
 let batchTimer, batchBusy=false, batchKnown=false
 function batchHint(){
  const mode=val('batchMode')
@@ -1402,6 +1533,7 @@ $('batchLinks').oninput=()=>{
 }
 function renderBatch(r){
  const q=r.queue,active=!!r.active
+ $('archiveScan').hidden=!q?.finished||active
  for(const id of ['batchLinks','batchPages','batchMode','batchWatch'])$(id).disabled=!!q
  $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
  $('batchGo').hidden=!!q;$('batchPause').hidden=!active
@@ -1436,7 +1568,8 @@ function renderBatch(r){
   line((q.mode==='learn'?'Held out · ':'')+name+' · Precision '+pct(hits,predicted)+' · Recall '+pct(hits,truth)+' · F1 '+pct(2*hits,predicted+truth))
  }
  for(const row of q.recent)line(row.source+' · '+row.tags.slice(0,7).map(t=>t+' '+Math.round(100*row.confidence[t])+'%').join(', '))
- for(const issue of q.issues)line(issue)
+ for(const [reason,count] of Object.entries(q.skipReasons||{}))line(count+' skipped · '+reason)
+ for(const issue of q.issues)line(issue.replace('A public original PNG, JPEG or WebP is required.','Previous scan · no supported public original returned.'))
 }
 async function batchAction(op){
  if(batchBusy)return
@@ -1452,13 +1585,17 @@ async function batchAction(op){
   const r=await api(op,args)
   active=r.active
   renderBatch(r)
+  if(!active||op==='batchStart'||r.queue?.mode==='learn')showArchives().catch(e=>note(e.message))
+  if(!r.queue&&artistWaiting&&op==='batchClear'){
+   const row=artistWaiting;setTimeout(()=>chooseArtist(row),0)
+  }
  }catch(e){$('batchStatus').textContent=e.message}
  finally{
   batchBusy=false
   if(active&&$('batchPanel').open)batchTimer=setTimeout(()=>batchAction('batchState'),2500)
  }
 }
-$('batchPanel').addEventListener('toggle',()=>{if($('batchPanel').open)batchAction('batchState')})
+$('batchPanel').addEventListener('toggle',()=>{if($('batchPanel').open)batchAction('batchState');else closeArtists()})
 for(const op of ['batchStart','batchPause','batchResume'])bind(op==='batchStart'?'batchGo':op,()=>batchAction(op))
 bind('batchClear',()=>{if(confirm('Clear the queue and predictions? Saved lessons will stay.'))return batchAction('batchClear')})
 bind('batchExport',async()=>save('studio-captions.json',await api('batchExport')))
@@ -1467,7 +1604,8 @@ function openBatch(links){
  if(links&&!batchKnown){$('batchLinks').value=links;$('batchLinks').oninput()}
  setTimeout(()=>$('batchPanel').scrollIntoView({block:'start'}),100)
 }
-if(location.hash==='#batch')openBatch()
+if(location.hash==='#batch'||location.hash==='#artists')openBatch()
+if(location.hash==='#artists')setTimeout(()=>artistInput.focus({preventScroll:true}),200)
 let matchOffset=0,matchStamp='',matchRequest=0,matchDebounce
 const matchParams=()=>({gid:num('matchGallery'),query:val('matchQuery'),filter:val('matchFilter'),cut:Math.min(100,Math.max(0,num('matchCut'))),offset:matchOffset})
 function matchControl(title,fn){
@@ -1713,7 +1851,7 @@ async function checkPost(){
   postResult=result
   $('postStatus').textContent=(result.learned?'Learned after scoring.':result.duplicate?'Already learned. Excluded this example from scoring.':'Test only. No changes.')+' '+result.count+' saved lessons.'
   $('forgetPost').hidden=!(result.learned||result.duplicate)
-  reportPost()
+  reportPost();showArchives().catch(()=>{})
  }catch(e){$('postStatus').textContent=e.message}finally{togglePost(false)}
 }
 bind('checkPost',checkPost)
@@ -1732,6 +1870,7 @@ bind('forgetPost',async()=>{
  togglePost(true)
  try{
   const count=await api('forgetPost',{post:postResult.lesson})
+  showArchives().catch(()=>{})
   $('postStatus').textContent='Lesson removed. '+count+' saved lessons. Displayed scores are from the previous check.'
   $('forgetPost').hidden=true
  }finally{togglePost(false)}
@@ -3257,9 +3396,9 @@ const tours=[
  ],
  [
  ['postMode','Choose before you paste','Test only leaves your lessons alone. Check and learn stores a local correction after scoring.'],
- ['batchLinks','Scan multiple pages','Paste a search, artist, post or gallery link per line. Start with Test only and two pages. Artist study summarizes predictions without saving lessons.'],
- ['batchPages','Choose your stopping point','Each link starts at its own page. Progress is saved after every image. Pause, export predictions or resume here.'],
- ['postUrl','Paste one public post link','Pasting starts the check immediately. Studio requests the post and original from Danbooru. The prediction uses only the image.'],
+ ['findArtist','Find an artist','Type two letters, then choose an artist by thumbnail and post count. Selecting a result adds its link. You decide when to start.'],
+ ['batchLinks','Scan multiple pages','Add one public link per line. Start with Test only and two pages per source. Choose Check and learn to keep lessons after closing Dev.'],
+ ['postUrl','Paste one public post link','Pasting starts the check immediately. Studio requests a public original or sample from Danbooru. The prediction uses only the image.'],
  ['postReport','Compare the scores','Precision asks how many predictions match. Recall asks how many known labels were found. F1 balances both. The adjusted score excludes lessons from this same post.'],
  ['postMode','Test on a fresh example','Try Test only on another post. One result can be misleading. Corrections change future tag scores and leave generation weights untouched.']
  ],

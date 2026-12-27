@@ -16,6 +16,9 @@ DB = postcheck.database
 
 def init(db):
     db.execute(
+        "CREATE TABLE IF NOT EXISTS scan_archives(id INTEGER PRIMARY KEY, stamp INTEGER, mode TEXT, checked INTEGER, results TEXT)"
+    )
+    db.execute(
         "CREATE TABLE IF NOT EXISTS queue_state(id INTEGER PRIMARY KEY, data TEXT)"
     )
     db.execute(
@@ -293,7 +296,7 @@ def step(s, auth):
             process(s, src, pid, auth)
         except ValueError as exc:
             # Only skip known per-image failures. Pause for connectivity and setup errors.
-            if not str(exc).startswith(
+            if not isinstance(exc, postcheck.SkipPost) and not str(exc).startswith(
                 (
                     "Post is unavailable",
                     "A public original",
@@ -309,6 +312,9 @@ def step(s, auth):
             ):
                 raise
             s["skipped"] += 1
+            if isinstance(exc, postcheck.SkipPost):
+                counts = s.setdefault("skipReasons", {})
+                counts[str(exc)] = counts.get(str(exc), 0) + 1
             s["issues"] = [f"{pid} · {exc}"] + s["issues"][:4]
         s["todo"].pop(0)
     if not s["todo"]:
@@ -367,8 +373,52 @@ def action(st, d):
         op = d["action"]
         active = bool(worker and worker.is_alive())
         s = load()
+        if op == "batchArchives":
+            with DB() as db:
+                return dict(
+                    lessons=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
+                    archives=[
+                        dict(id=i, stamp=t, mode=m, count=c)
+                        for i, t, m, c in db.execute(
+                            "SELECT id,stamp,mode,checked FROM scan_archives ORDER BY id DESC"
+                        )
+                    ],
+                )
+        if op == "batchArchive":
+            if active or not s or not s["finished"]:
+                raise ValueError("Only a completed scan can be archived.")
+            with DB() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT data FROM queue_state WHERE id=1").fetchone()
+                if not row or json.loads(row[0]) != s:
+                    raise ValueError("Scan changed. Refresh before archiving.")
+                results = (
+                    "["
+                    + ",".join(
+                        r[0]
+                        for r in db.execute(
+                            "SELECT data FROM queue_results ORDER BY rowid"
+                        )
+                    )
+                    + "]"
+                )
+                db.execute(
+                    "INSERT INTO scan_archives(stamp,mode,checked,results) VALUES(?,?,?,?)",
+                    (int(time.time()), s["mode"], s["checked"], results),
+                )
+                db.execute("DELETE FROM queue_results")
+                db.execute("DELETE FROM queue_state")
+            message = ""
+            return {}
         if op == "batchExport":
             with DB() as db:
+                if d.get("archive"):
+                    row = db.execute(
+                        "SELECT results FROM scan_archives WHERE id=?", (d["archive"],)
+                    ).fetchone()
+                    if not row:
+                        raise ValueError("Archive not found.")
+                    return json.loads(row[0])
                 return [
                     json.loads(r[0])
                     for r in db.execute("SELECT data FROM queue_results ORDER BY rowid")

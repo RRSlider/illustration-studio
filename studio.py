@@ -342,6 +342,12 @@ inference = threading.Lock()
 
 def action(d):
     a = d["action"]
+    if a in ("artistFind","artistPreview"):
+        import postcheck
+        return postcheck.artist_action(d)
+    if a in ("batchArchive","batchArchives"):
+        import batch
+        return batch.action(sys.modules[__name__],d)
     if a in ("pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
         import batch
         return batch.page_action(d)

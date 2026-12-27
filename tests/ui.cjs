@@ -35,6 +35,27 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(el('batchReport').textContent.includes('sky (10)'))
  go('renderBatch({})')
  console.log('Multi-page tagger defaults and resume controls passed')
+ const artistFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body);requests.push(d)
+  const results={artistFind:{artists:[{name:'sample_artist',count:45,link:'https://danbooru.donmai.us/artists/23'}]},artistPreview:{jpeg:'YWJj'},batchArchives:{archives:[],lessons:3}}
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>results[d.action]||{}}
+ }
+ const prior=requests.length
+ el('findArtist').value='sample'
+ await go('searchArtists(true)')
+ assert(el('artistList').querySelector('img').src.startsWith('data:image/jpeg;base64,'))
+ const artistKey=key=>el('findArtist').dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))
+ artistKey('ArrowDown');artistKey('Enter')
+ assert(el('batchLinks').value.endsWith('/artists/23'))
+ el('findArtist').value='sample';await go('searchArtists(true)')
+ el('artistList').firstChild.click()
+ assert.equal(el('batchLinks').value.split('/artists/23').length,2)
+ assert(!requests.slice(prior).some(d=>d.action==='batchStart'))
+ await go('showArchives()')
+ assert(el('savedLessons').textContent.includes('3 saved lessons'))
+ w.fetch=artistFetch
+ console.log('Artist preview, keyboard selection, duplicate prevention and lesson counter passed')
  const watchFetch=w.fetch
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)

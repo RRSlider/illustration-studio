@@ -35,6 +35,10 @@ The local page library retains titles, gallery links, image fingerprints and mat
 
 ## Batch learning in Dev
 
+Use **Find a Danbooru artist** under **Image tagger → Batch learning**. Typing two or more characters sends the name to Danbooru. Suggestions use artist tags, with post counts and general-rated thumbnails where available. A missing thumbnail does not prevent selection. Use the arrow keys and Enter or click a result. The selected artist link is added without starting a scan. The scan covers accessible posts across ratings. For a narrower search, paste a filtered search link instead.
+
+**Archive completed scan and start fresh** keeps the previous predictions locally for JSON download. It leaves lessons intact. The lesson counter shows how many saved corrections are available in Dev. Test only saves no corrections. Check and learn persists each accepted lesson locally between launches. The scanner skips deleted posts and missing public images, and can use a public sample if the original is missing or too large. Tiny thumbnails are for the picker only.
+
 Open **Image tagger → Batch learning**. Run Setup Tagger once if the model is missing. Paste up to 50 public links, one per line. Try **Test only** with two pages. Each link starts on its own page and scans up to 100 pages per pass. Results can move when sites receive new posts. Watch repeats your chosen range every six hours while open. Pause and resume are available between items. On restart, reopen the panel and resume manually.
 
 - Danbooru searches, artist profiles and individual posts support testing or learning. Check and learn reserves roughly 20% of new images by fingerprint and scores those against supported general tags. The comparison uses the current corrections at each step, so it is an online estimate. Previously learned images are excluded.
