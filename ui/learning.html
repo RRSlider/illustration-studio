@@ -1,0 +1,114 @@
+<div id="spaceLearning" role="tabpanel" aria-labelledby="learningTab" hidden>
+<details class="box" id="learningPanel">
+<summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
+<div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<p id="galleryHealth"></p>
+<details id="gapPanel">
+<summary>Find learning gaps · automatic Test &amp; Learn</summary>
+<p>Studio finds tags with few positive examples or frequent misses on held-out images. Each round searches general-rated Danbooru posts and updates priorities. Visual metadata includes watercolor and traditional media. File and moderation tags are excluded.</p>
+<label>Focus<select id="gapGroup"><option>Lighting + rendering</option><option>Lighting</option><option>Rendering</option><option>Framing</option><option>Face and eyes</option><option>All categories</option></select></label>
+<div class="grid"><label>Searches per round<select id="gapSize"><option>2</option><option selected>4</option><option>8</option></select></label>
+<label>Rounds<select id="gapRounds"><option selected>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label></div>
+<div class="row"><button id="gapRefresh">Recheck gaps</button><button id="gapRun" class="primary" disabled>Start automatic learning</button></div>
+<p id="gapNotice" role="status"></p>
+<p id="gapBudget"></p><div id="gapTargets"></div>
+<small>Positives count labeled examples with a usable model score. Misses use new held-out checks at the 0.35 cutoff. A dash means no tests yet. Targeted scans can overrepresent the chosen tags.</small>
+
+</details>
+<details id="characterPanel">
+<summary id="profileSummary">Character profiles</summary>
+<p>Learn a character from solo Danbooru posts. For a new image choose Analyze reference → Possible characters. Suggestions always need your confirmation.</p>
+<button id="newCharacter">Start a character study</button>
+<div id="profilePicker" hidden>
+<label>Saved character<select id="profileName"></select></label>
+<p id="profileStats"></p>
+<small id="profileTraits"></small>
+<p id="profileResults"></p>
+<small>Test results show how often the top local match was correct at 0.70 similarity. A single profile cannot measure confusion with other characters. Similarity is not a probability.</small>
+<details><summary>Prepare a character LoRA dataset</summary>
+<p>Fetch the matching images again from Danbooru into this project. Review the suggested captions and training split before exporting. Only import images you have permission to use.</p>
+<div class="grid"><label>Appearance<select id="profileLook"></select></label>
+<label>Maximum new images<input id="profileLimit" type="number" min="1" step="1" value="24"></label></div>
+<div class="row"><button id="profilePrepare" class="primary">Import for LoRA</button><button id="profileStop" hidden>Stop after image</button><button id="profileReview" hidden>Review and export</button></div>
+<p id="profileProgress" role="status"></p></details>
+<div class="row"><button id="extendCharacter">Add more examples</button><button id="forgetCharacter">Forget profile</button></div>
+</div>
+<p id="profileNotice" role="status"></p>
+</details>
+<div id="learnStats"></div>
+<p id="learnSummary"></p>
+<div id="learnCompare"></div>
+<div id="learnRanks" class="grid"></div>
+<details id="learnHistory"><summary>F1 history</summary>
+<small>Original and adjusted scores at a 35% cutoff. Higher F1 means better agreement with the labels. Different scans can have very different images.</small>
+<div id="learnGraph"></div>
+</details>
+<details><summary id="learnGuard">Automatic rollback · On</summary>
+<p>After each Check and learn pass, Studio tests the final corrections on at least 20 held-out images. If a tag changes at least 8 decisions and 90% or more of those changes are wrong, new scans use its original score. A later pass can restore it using the same rule for correct changes.</p>
+<small>Lessons stay saved. Reanalyze existing images to refresh their scores. Test only adds no lessons. Independent checks can activate or roll back gallery adjustments. Danbooru labels can be incomplete.</small>
+<div id="learnPaused"></div><div id="learnLog"></div>
+</details>
+<div class="row"><button id="learnScan">Open batch learning</button><small id="learnNotice"></small></div>
+</details>
+<div><details class="box" id="batchPanel">
+<summary>Batch learning · Artists, searches and galleries</summary>
+<p>Find an artist or paste public links, one per line. E-Hentai scans start at the beginning of each gallery by default. Other sources start at the linked page and follow the page limit.</p>
+<label for="findArtist">Find a Danbooru artist</label>
+<div class="row"><input style="flex:1;min-width:140px" type="search" id="findArtist" placeholder="Type an artist tag…" autocomplete="off" spellcheck="false" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="artistList" aria-expanded="false" aria-describedby="artistHelp"><button id="artistSearchBtn">Search</button></div>
+<small id="artistHelp">Two or more characters search Danbooru. Previews use general-rated posts only. Scans use the artist’s public posts across ratings.</small>
+<div id="artistMsg" role="status"></div>
+<div id="artistList" role="listbox" aria-label="Danbooru artists" hidden></div>
+<div class="row"><button id="archiveScan" hidden>Archive completed scan and start fresh</button><small id="savedLessons"></small></div>
+<details id="savedScans" hidden><summary>Archived predictions</summary><div id="scanDownloads"></div></details>
+<details id="ehFinder"><summary>Search E-Hentai by gallery title</summary>
+<label>Title words<input type="search" maxlength="120" autocomplete="off" id="ehQuery" placeholder="Artist, series or title"></label>
+<div class="grid"><label>Exclude words (comma separated)<input id="ehExclude" maxlength="240"></label>
+<label>Search result pages<input type="number" min="1" max="20" value="1" id="ehDepth"></label></div>
+<label><input type="checkbox" id="ehPhrase"> Exact phrase</label>
+<button id="ehSearch">Search E-Hentai</button> <small id="ehNote" role="status">Search public titles once without creating a watch.</small>
+<div id="ehHits" style="max-height:340px;overflow:auto"></div></details>
+<label>Source links · Danbooru, Rule34.xxx or E-Hentai galleries<textarea id="batchLinks" rows="3" autocomplete="off" spellcheck="false" placeholder="https://e-hentai.org/g/…/ or https://danbooru.donmai.us/posts?tags=landscape"></textarea></label>
+<div class="grid">
+<label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="character">Character Learning</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
+<label>Pages per source<input id="batchPages" type="number" min="1" max="100" value="2"></label>
+</div>
+<label><input type="checkbox" checked id="batchAllGallery"> Scan all E-Hentai pages, ignoring the page limit for galleries</label>
+<small>Clear this to sample a gallery from the linked page. Each gallery index page covers up to 20 images.</small>
+<div id="characterOptions" hidden>
+<div class="grid"><label>Exact character tag<input id="studyCharacter" maxlength="150" placeholder="vex_(league)" spellcheck="false"></label>
+<label>Appearance group (optional)<input id="studyLook" maxlength="60" placeholder="Default"></label></div>
+<div class="row"><button id="findCharacter">Find matching character tags</button><small id="characterHint" role="status"></small></div>
+<div class="row" id="characterHits"></div>
+<small>Leave Source links blank to search by character tag. For an outfit, paste a filtered search and name the group. The group name alone does not filter images. Scan specific outfits first because duplicates are skipped. Only solo posts qualify. If Danbooru lists a second character tag for an outfit, include it in the search and use that exact tag as the group name. Searches can include all public ratings.</small>
+<button id="studyProfiles">Open character profiles</button></div>
+<p id="batchHint"></p>
+<div id="artistOption" hidden><label><input id="artistStudyUse" type="checkbox"> Automatically use Artist study in this project's future generations</label>
+<label><input id="studyVisual" type="checkbox"> Measure visual style on this scan · uses extra CPU</label>
+<small id="artistStudyNote" role="status"></small> <button data-jump="artistPanel">Review settings in Generate</button></div>
+<label><input id="batchWatch" type="checkbox"> Check for new posts every six hours while open</label>
+<details id="ruleAuth"><summary>Rule34.xxx access</summary>
+<label>User ID<input id="ruleUser" inputmode="numeric" autocomplete="off"></label>
+<label>API key<input id="ruleSecret" type="password" autocomplete="off"></label>
+<small>Use the key from your account options. Enter it here, never in a link. Credentials are needed again to resume.</small></details>
+<details><summary>Supported links and privacy</summary>
+<p>Danbooru artist profiles, searches or posts. Rule34.xxx lists or posts with your own API key. Public E-Hentai gallery links use accessible preview pages. One page means up to 20 search results or one gallery index. A single post runs once.</p>
+<p>Danbooru batches teach corrections. Enable gallery learning separately in Tagger → Page matches. Rule34.xxx scores use exact tag overlaps. E-Hentai gallery tags are checked against independent page scores. Predictions are drafts. Review captions before use.</p>
+<p>One queue is shared across Dev projects. This PC keeps queue settings, source identifiers, predictions and counts until cleared. Images are processed in memory. Clearing the queue keeps learned corrections. Closing Dev pauses the scan. Reopen and resume to continue.</p></details>
+<div class="row"><button id="batchGo" class="primary">Start scan</button><button id="batchPause" hidden>Pause after current</button><button id="batchResume" hidden>Resume</button><button id="batchExport" hidden>Save predictions</button><button id="batchClear" hidden>Clear queue</button></div>
+<p id="batchStatus" role="status">Ready</p>
+<progress id="batchProgress" hidden style="width:100%"></progress>
+<p id="batchCounts"></p><div id="batchReport"></div><button id="browseMatches" hidden>Review page matches</button>
+</details>
+<section id="postCard" style="overflow-wrap:anywhere">
+<h3>Learn from a Danbooru post</h3>
+<small>Paste a public link to start. Studio requests the original or a public sample and general tags plus supported visual metadata from Danbooru. Analysis runs locally and leaves your reference set unchanged.</small>
+<label>Action<select id="postMode"><option>Check and learn</option><option>Test only</option></select></label>
+<label>Post link<input type="url" id="postUrl" autocomplete="off" placeholder="https://danbooru.donmai.us/posts/…"></label>
+<div class="row"><button id="checkPost">Check link</button><button id="forgetPost" hidden>Forget this post</button></div>
+<p id="postStatus" role="status"></p><div id="postReport"></div>
+<small>Learning adjusts individual tag scores for future full images. Labels can be incomplete. Local history stores post IDs, image fingerprints and correction values. It does not store the image or change the model weights.</small>
+</section>
+</div></div>
+<dialog id="pairDialog" aria-label="Review similar references"><div class="row"><button id="pairPrevious">Previous</button><strong id="pairTitle"></strong><button id="closePairs">Close</button></div>
+<div id="pairImages" class="grid"></div><div id="pairActions"><button data-choice="Same image">Same image</button> <button data-choice="Alternate">Alternate</button> <button data-choice="Unrelated">Unrelated</button> <button>Skip</button></div>
+<small>Swipe right for Same image or left for Unrelated. Review up to 200 pairs at a time. Reopen for more. Keep expressions and outfit variations as alternates. No files are removed.</small></dialog>

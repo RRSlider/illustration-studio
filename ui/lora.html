@@ -1,0 +1,105 @@
+<div id="spaceLora" role="tabpanel" aria-labelledby="loraTab" hidden>
+<details class="box" id="mixer"><summary>LoRA mixer and VAE</summary>
+<p>Use either slot or both. Choose files made for the same checkpoint family. Enter each trigger here once. Studio adds it only when its slot is active. CLIP controls the text encoder if the file includes those weights.</p>
+<h3>Art style</h3><label>Style LoRA<select id="lora"></select></label>
+<label>Style trigger<input id="styleTrigger" maxlength="80" placeholder="Optional"></label>
+<div id="weights" class="grid"></div>
+<h3>Character</h3><label>Character LoRA<select id="characterLora"></select></label>
+<label>Character trigger<input id="characterTrigger" maxlength="80" placeholder="Optional"></label>
+<div id="characterWeights" class="grid"></div>
+<p id="mixSummary" role="status"></p><button id="compareMix">Set up four-way comparison</button>
+<p><small>Compare the same seed with no LoRA, style only, character only and both. Review batch before rendering. Save preset keeps this mix.</small></p>
+<label>VAE<select id="vae"></select></label></details>
+<details class="box" id="qualityLab"><summary>LoRA Quality Lab <span id="qualityBadge"></span></summary>
+<p>Compare training checkpoints against original artwork. In Prepare a LoRA project, choose Art style or Character and mark clear original images as Hold out. Use at least three different originals with visible eyes.</p>
+<div class="row"><strong id="qualitySet"></strong><button id="qualityAssign">Assign originals</button></div>
+<label>Test method<select id="qualityMethod"><option value="render">Render installed LoRAs</option><option value="import">Compare existing sample images</option></select></label>
+<div id="qualityRender">
+<p>Copy the saved LoRA files into ComfyUI/models/loras. Use the same base model you trained with. The lab tests one LoRA at a time, with the other mixer slot disabled.</p>
+<button id="qualityRefresh">Refresh installed LoRAs</button><div id="qualityFiles"></div>
+<label><input id="qualityBase" type="checkbox" checked> Include the base model without a LoRA</label>
+<label>Test prompts · one complete prompt per line<textarea rows="3" id="qualityPrompts" placeholder="Leave blank for the current Generate prompt"></textarea></label>
+<div class="row"><button id="qualityExamples">Use two example scenes</button><button id="qualityCurrent">Use Generate prompt</button></div>
+<div class="grid"><label>Seeds per prompt<input type="number" min="1" max="8" id="qualitySeeds" value="2"></label><label>Trigger override<input id="qualityTrigger" maxlength="80" placeholder="Uses training or mixer trigger"></label></div>
+<small>Include a new setting or expression to test consistency. All candidates share prompts, trigger text, seeds, strengths and Generate settings. Up to 16 images per batch.</small>
+</div>
+<div hidden id="qualityImport">
+<p>Add one group per checkpoint. Use the same prompts and seeds in each group. Files pair by filename order, with numbers sorted naturally. Studio cannot verify external settings.</p>
+<div id="qualityGroups"></div><button id="qualityAdd">Add checkpoint group</button>
+</div>
+<details><summary>Scoring preferences</summary>
+<div class="grid"><label>Eyes weight<input id="qualityEyes" type="number" min="0" max="100" value="55"></label><label>Face weight<input id="qualityFace" type="number" min="0" max="100" value="35"></label><label>Full image weight<input id="qualityFrame" type="number" min="0" max="100" value="10"></label></div>
+<p>Each region compares edges, contrast, color, highlights, fine detail and their positions. Eye crops compare lid darkness, iris-area color and shading, highlights and proportions. Face crops compare eye size, spacing, alignment and shading when detected. These are estimates. Missing regions score zero. The lab checks the largest face unless you draw boxes in References. Similar layouts are flagged for inspection. They cannot establish memorization.</p></details>
+<p id="qualityPlan"></p>
+<div class="row"><button class="primary" id="qualityStart">Run comparison</button><button hidden id="qualityPause">Pause</button><button hidden id="qualityStop">Stop</button><button hidden id="qualityRetry">Rescore</button><button hidden id="qualitySave">Export report</button></div>
+<progress hidden id="qualityProgress"></progress>
+<p id="qualityStatus" role="status"></p><div id="qualityOutput"></div>
+<small>Scores are relative visual measurements, not accuracy percentages. Inspect results for anatomy, character identity and prompt adherence before choosing a file. Rescore uses the latest holdouts, marked regions and weights without rendering again. A new run replaces this report and keeps the images in Results.</small>
+</details>
+<details class="box" open id="training"><summary>Prepare a LoRA project</summary>
+<details id="loraGuide" open><summary>Guided setup · <span id="guideTarget"></span></summary>
+<div class="row" id="guideStages"></div><article class="softCard"><strong id="guideHeading"></strong>
+<p id="guideText"></p><small id="guideReady"></small>
+<div class="row"><button id="guidePrev">Back</button><button class="primary" id="guideAction">Show me</button><button id="guideNext">Next</button></div></article></details>
+<label>Training target<select id="trainTarget"><option value="style">Art style</option><option value="character">Character</option></select></label>
+<p id="targetAdvice"></p>
+<small>Each target keeps separate assignments, captions, triggers and settings. Use a distinct trigger for each. Export one target at a time and train each on the same compatible base checkpoint in separate folders. The desktop app prepares the dataset. Training runs through the GPU guide.</small>
+<details id="gpuGuide"><summary>Run LoRA training on a GPU machine</summary>
+<p>1. Save training project. Extract it on the GPU machine. Use a trusted sd-scripts installation with its Python environment and a compatible base checkpoint. This launcher checks for CUDA. Choose SDXL for an XL checkpoint.</p>
+<p>2. Enter the paths on that machine. These fields only prepare commands. Studio does not run them or upload files.</p>
+<label>Shell<select id="shellType"><option>Linux · Bash</option><option>Windows · PowerShell</option></select></label>
+<label>Path to the trainer environment’s Python executable<input id="trainPy" placeholder="/home/me/sd-scripts/venv/bin/python"></label>
+<label>Extracted folder containing train_project.py<input id="trainRoot"></label>
+<label>sd-scripts folder<input id="trainCode"></label>
+<label>Base checkpoint file (.safetensors)<input id="trainModel"></label>
+<div id="atGuide" hidden><label>ComfyUI folder on the GPU machine<input id="trainComfy"></label>
+<small>Start ComfyUI with an empty queue. Choose a checkpoint inside its models/checkpoints folder. In the trainer environment run <code>python -m pip install onnxruntime Pillow numpy</code>. The check downloads verified anime detectors on first use.</small></div>
+<button id="buildCommand">Prepare commands</button><p id="guideMessage"></p>
+<div id="gpuCommands" hidden>
+<label>3. Run this check first in the chosen shell<textarea id="dryCommand" readonly rows="4"></textarea></label>
+<label>4. After checks pass, run this to train<textarea id="goCommand" readonly rows="4"></textarea></label>
+<p>If CUDA is unavailable, check the GPU and trainer environment. If memory runs out, reduce batch size or resolution and export again. A successful check cannot guarantee memory fit.</p>
+<p>5. Look under runs in the extracted project for your output folder. For adaptive runs, open report.json below to identify the winning file. Copy the desired .safetensors LoRA into ComfyUI/models/loras. Refresh models here, open LoRA mixer and VAE, and compare the same seed with and without the LoRA.</p></div></details>
+
+<details id="nightPrep"><summary>Overnight preparation · draft missing captions</summary>
+<p>Add original files or choose Use as reference for gallery pages. Run Setup Tagger once. Connect power, keep the computer awake and leave Studio open. Analysis runs locally, one image at a time, using the analyzer cutoff. Changing it later will not rewrite saved captions.</p>
+<p>Only unassigned originals without captions are processed. Existing captions and assignments are preserved. No weights are trained. On desktop, check the autosave status. In a browser, save the style project before closing. Reopen it and resume to skip completed captions. Unsaved edits are lost if this tab closes.</p>
+<div class="row"><button id="startPrep" class="primary">Start or resume captions</button><button id="pausePrep" disabled>Pause after image</button><progress hidden id="prepMeter"></progress></div><p id="prepInfo" role="status">Review drafts below. Choose Train &amp; next for accepted examples or Hold out &amp; next for evaluation. Save training project exports files for the separate GPU launcher.</p>
+</details>
+<p>Choose a reference above. Review its caption and assign it to training or hold it out for visual evaluation. Only assigned files are exported.</p>
+<div class="row"><button id="projectPrev">← Previous</button><button id="projectNext">Next →</button><strong id="projectName"></strong></div>
+<label>Use this image for<select id="roleChoice"><option value="skip">Skip</option><option value="train">Training</option><option value="holdout">Holdout</option></select></label>
+<label>Caption for this image<textarea id="trainCaption" rows="3" placeholder="Describe the content, expression, framing and lighting"></textarea></label>
+<div class="row"><button id="useTags">Append selected tags</button><button id="keepTrain">Train &amp; next</button><button id="keepHold">Hold out &amp; next</button></div>
+<small id="projectCount" role="status"></small>
+<details id="datasetHealth"><summary>Dataset health</summary>
+<p>Checks both targets locally. Review likely duplicates, shared holdouts and recurring tags. Findings use captions, full-image predictions above your cutoff and confirmed names. Missing tags do not prove missing variety.</p>
+<label><input type="checkbox" id="healthFaces"> Detect faces and eyes on assigned images · slower</label>
+<div class="row"><button id="checkHealth">Check both sets</button><button hidden id="stopHealth">Stop</button></div>
+<small id="healthMessage" role="status"></small><div id="reportHealth"></div></details>
+<label>Optional trigger for all training captions<input id="trigger" maxlength="80" placeholder="Leave blank or enter your trigger"></label>
+<details id="trainingOptions"><summary>Training settings</summary>
+<p>Starting values only. Use a compatible base checkpoint on the training machine. Larger batches and resolutions can require more GPU memory.</p>
+<div class="grid" id="trainFields"><label>Model family<select id="trainFamily"><option>SDXL</option><option>SD 1.5</option></select></label><label>Precision<select id="trainPrecision"><option>fp16</option><option>bf16</option></select></label></div></details>
+<p>Exports original files including embedded metadata, captions, settings and a Python launcher in a private ZIP. Check permissions for your training images. No training starts here.</p>
+<details id="adaptiveTraining"><summary>Adaptive LoRA Training · optional</summary>
+<label><input type="checkbox" id="atEnabled"> Run Quality Lab after each training round on the GPU machine</label>
+<div id="atPanel" hidden>
+<p>Hold out at least two distinct originals with visible eyes. The last holdout is reserved for a final check. Earlier holdouts guide retries. Every round trains from the same base. Start with Quick to check time and memory.</p>
+<label>Preset<select id="atPreset"><option>Quick</option><option selected>Balanced</option><option>Maximum fidelity</option><option>Faces and eyes</option><option>Custom</option></select></label>
+<label>Evaluation prompts · one per line, up to eight<textarea id="atPrompts" rows="2" placeholder="Leave blank to use Quality Lab prompts or the current Generate prompt"></textarea></label>
+<small>Uses the Generate negative prompt at export. Include different expressions and views. Scores estimate visual similarity and can miss anatomy errors.</small>
+<div id="atLimits" class="grid"></div>
+<details><summary>Scoring, resource limits and allowed changes</summary>
+<div class="grid" id="atDetails"></div>
+<p>Allow the runner to adjust</p><div id="atTune" class="grid"></div>
+<label><input type="checkbox" id="atRollback" checked> Retry from the best settings after a setback</label>
+<label><input type="checkbox" id="atResume" checked> Resume completed rounds when rerunning the same command</label>
+<small>Only retained checkpoints survive each round. Time includes the final check. At timeout the last completed results remain available. A submitted preview may finish later.</small>
+</details></div>
+<label>Review a GPU run · open report.json<input type="file" id="atReport" accept=".json"></label>
+<div id="atSummary" role="status" style="overflow-wrap:anywhere;white-space:pre-wrap"></div>
+</details>
+<button id="projectExport">Save training project</button> <small id="projectMessage" role="status"></small>
+</details>
+</div></div>

@@ -1,0 +1,146 @@
+let artistData=null, artistRequest=0,visualBusy=false,visualStop=false
+const visualWeights={Eyes:100,Face:90,Rendering:80,Linework:80,Hair:70,Colors:60,Composition:30,Lighting:0}
+for(const [name,n] of Object.entries(visualWeights)){
+ const l=document.createElement('label'),input=document.createElement('input'),output=document.createElement('span')
+ input.type='range';input.id='vis'+name;input.value=n;input.step=5
+ output.id='val'+name;l.append(name+' ',output,input);$('visualSliders').append(l)
+}
+function visualCues(){
+ const profile=artistData?.owner===workspaceID?artistData?.profile:null
+ const cues=[]
+ for(const k of Object.keys(visualWeights)){
+  const group=profile?.[k],weight=num('vis'+k)
+  $('val'+k).textContent=weight+'% · '+(group?.n||0)+' samples'
+  if(!group)continue
+  const v=group.values
+  const label={Eyes:v[0]>.22?'bold upper lashes':v[8]>.04?'bright eye highlights':'soft iris shading',
+   Face:v[7]>.27?'large expressive eyes':v[3]>.24?'strong facial shading':'soft facial shading',
+   Rendering:v[0]>.55?'flat color areas':'detailed shading',Linework:v[0]>.14?'dense linework':'sparse linework',
+   Colors:v[0]<.07?'muted palette':v[2]-v[4]>.06?'warm palette':'colorful palette',
+   Hair:v[3]>.06?'bright hair highlights':'subtle hair highlights',
+   Composition:v[18]>.38?'close-up portrait':v[18]!=null?'environmental portrait':'balanced composition',
+   Lighting:v[0]<.36?'low key lighting':v[0]>.68?'high key lighting':'balanced lighting'}[k]
+  if(weight)cues.push({k,label,weight,n:group.n})
+ }
+ return cues.sort((a,b)=>b.weight-a.weight)
+}
+function visualExtras(text,negative,lighting,slots){
+ if(!slots||!$('visualPrompts').checked||tagMode())return []
+ const used=(text+', '+negative).toLowerCase()
+ return visualCues().filter(x=>x.n>=2&&!used.includes(x.label)&&
+  (x.k!=='Eyes'||$('artistEyes').checked)&&(x.k!=='Lighting'||($('artistLight').checked&&!lighting.trim()))&&
+  (x.k!=='Composition'||!val('framing').trim())).slice(0,slots).map(x=>x.label)
+}
+function profileScore(sample,profile){
+ let sum=0,total=0;const parts=[]
+ for(const [key,group] of Object.entries(profile)){
+  const weight=num('vis'+key)
+  if(!weight)continue
+  const diff=group.values.flatMap((x,i)=>x==null||sample[key]?.[i]==null?[]:[Math.abs(x-sample[key][i])])
+  const score=diff.length?100/(1+qMean(diff)*10):0
+  sum+=weight*score;total+=weight;parts.push(key+' '+(diff.length?Math.round(score):'missing'))
+ }
+ if(!total)throw Error('Study references and enable at least one weight.')
+ return Math.round(sum/total)+' / 100 · '+parts.join(' · ')
+}
+async function runVisual(compare){
+ if(visualBusy)return
+ const owner=workspaceID,items=compare?[...results.values()].slice(-1):groupRefs().filter(x=>x.file)
+ if(!items.length)throw Error(compare?'Generate or import a result first.':'Add reference images first.')
+ visualBusy=true;visualStop=false;$('stopVisual').hidden=false
+ const msg=$('visualMessage')
+ try{
+  if(!compare)await saveArtistOwner()
+  let done=0
+  for(const r of items){
+   if(visualStop||workspaceID!==owner)break
+   msg.textContent='Measuring '+(done+1)+' of '+items.length
+   const sample=await qMeasure(r,null,true)
+   if(compare){msg.textContent=profileScore(sample.styleFeatures,artistData?.profile||{});return}
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('')
+   await localRequest('measure/'+owner+'/0',JSON.stringify({[digest]:sample.styleFeatures}));done++
+  }
+  msg.textContent=(visualStop?'Stopped · ':'')+done+' references measured. Exact duplicates count once.'
+ }finally{visualBusy=false;$('stopVisual').hidden=true;if(!compare)await refreshArtist()}
+}
+for(const [id,compare] of [['measureRefs',false],['scoreLatest',true]])$(id).onclick=()=>runVisual(compare).catch(e=>$('visualMessage').textContent=e.message)
+$('stopVisual').onclick=()=>{visualStop=true}
+const eyeStyleTags=new Set(['eyelashes','long_eyelashes','eye_reflection','eyeshadow','thick_eyelashes'])
+function resetArtist(){
+ artistRequest++;artistData=null
+ for(const [name,n] of Object.entries(visualWeights))$('vis'+name).value=n
+ $('visualPrompts').checked=$('studyVisual').checked=false
+ $('visualMessage').textContent=''
+ for(const k of ['artistAuto','artistEyes','artistLight','artistStudyUse'])$(k).checked=false
+ $('artistMin').value='30';$('artistLimit').value='4'
+ artistPreview()
+}
+function artistSuggestions(text,negative,lighting){
+ const profile=artistData
+ if(!profile||profile.owner!==workspaceID||!profile.images)return []
+ const taken=new Set([text,negative].join(',').split(',').map(t=>canon(t).replace(/^\((.+?)(?::[\d.]+)?\)$/,'$1')))
+ const groups=[['lineart','no_lineart'],['colorful','monochrome','greyscale','grayscale','sepia'],['long_eyelashes','eyelashes','thick_eyelashes'],['night','sunlight','dusk','sunset','twilight','moonlight']]
+ const rows=[]
+ for(const [tag,count] of Object.entries(profile.counts).sort(([a,x],[b,y])=>y-x||a.localeCompare(b))){
+  if(count<2||100*count<profile.images*num('artistMin')||taken.has(tag))continue
+  const ok=eyeStyleTags.has(tag)?$('artistEyes').checked:
+    lightingTag.test(tag)?$('artistLight').checked&&!lighting.trim():renderingTag.test(tag)||visualMetadata.has(tag)
+  if(!ok||groups.some(g=>g.includes(tag)&&g.some(x=>taken.has(x))))continue
+  rows.push([tag,count]);taken.add(tag)
+  if(rows.length>=num('artistLimit'))break
+ }
+ return rows
+}
+function artistPrompt(text,negative,lighting){
+ if(!$('artistAuto').checked||!$('include_artist').checked||!text.trim())return text
+ const extra=artistSuggestions(text,negative,lighting).map(([t])=>tagMode()?spelling(t):t.replaceAll('_',' '))
+ return [text,...extra,...visualExtras(text,negative,lighting,num('artistLimit')-extra.length)].join(', ')
+}
+function artistPreview(){
+ const on=$('artistAuto').checked, p=artistData?.owner===workspaceID?artistData:null
+ $('artistStudyUse').checked=on
+ const rows=artistSuggestions(['scene','style','lighting','framing','styleTrigger','characterTrigger'].map(val).join(','),val('negative'),val('lighting'))
+ const tags=rows.map(([k,n])=>k+' '+Math.round(n*100/p.images)+'%').join(' · ')
+ const summary=p?.images?p.scans+(p.scans===1?' study':' studies')+' · '+p.images+' images':'No completed studies in this project yet.'
+ $('artistBadge').textContent=on?(rows.length?rows.length+' active tags':'Waiting for matching tags'):'Off'
+ $('artistStats').textContent=summary+' '+(tags||'A tag must appear on at least two images, meet the frequency threshold and be absent from your prompts.')
+ $('artistStudyNote').textContent=summary+' '+(on?'New prompts use matching tags after each completed scan.':'Turn on to use the findings in Generate.')
+ $('artistApplied').hidden=!on||!tags||!$('include_artist').checked
+ $('artistApplied').textContent=on&&tags?'Artist study adds · '+tags:''
+ const cues=visualCues()
+ $('visualNotes').textContent=cues.map(x=>x.label).join(' · ')
+ $('artistForget').disabled=!p?.images&&!p?.profile
+}
+async function saveArtistOwner(){
+ const owner=workspaceID
+ if(!readyProject||openingProject)throw Error('Wait for the project to open.')
+ await persistProject(true)
+ if(owner!==workspaceID||!projectRev)throw Error('Save the project and try again.')
+ return owner
+}
+async function refreshArtist(){
+ if(!desktopProjects)return
+ const owner=workspaceID,request=++artistRequest
+ const data=await localRequest('artist/'+owner+'/0')
+ if(owner!==workspaceID||request!==artistRequest)return
+ artistData={...data,owner}
+ artistPreview()
+}
+$('artistPanel').hidden=!desktopProjects
+$('artistStudyUse').onchange=()=>{
+ $('artistAuto').checked=$('artistStudyUse').checked
+ update()
+}
+$('artistPanel').onchange=()=>update()
+$('artistStudyOpen').onclick=()=>{
+ openSection('batchPanel')
+ if(!$('batchMode').disabled){preferenceLoaded=true;$('batchMode').value='study';batchHint()}
+}
+bind('artistForget',async()=>{
+ if(!confirm('Forget all Artist study findings for this project? Archived scans stay available. A running scan can add findings again.'))return
+ const owner=workspaceID
+ await persistProject(true)
+ if(owner!==workspaceID)return
+ await localRequest('forgetArtist/'+owner+'/'+projectRev)
+ if(owner===workspaceID){resetArtist();update();scheduleProject()}
+})

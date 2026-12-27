@@ -1,0 +1,89 @@
+<section id="spaceReview" role="tabpanel" aria-labelledby="reviewTab" hidden>
+<h2>Review and improve</h2><p id="reviewSummary"></p>
+<div class="studioGrid">
+<article><strong>Compare</strong><p>Inspect the same face or eye region across results.</p><button id="reviewCompare">Compare faces</button></article>
+<article><strong>Choose favorites</strong><p>Swipe right to keep or left to pass. Add a reason to guide future experiments.</p><button id="openCards">Swipe review</button></article>
+<article><strong>Refine prompts</strong><p>Compare changes with matching seeds while keeping the model fixed.</p><button id="optOpen">Generation optimizer</button></article>
+<article><strong>Evaluate weights</strong><p>Compare LoRA checkpoints against artwork held out from training.</p><button data-jump="qualityLab">Open Quality Lab</button></article>
+</div><div id="reviewThumbs" class="studioGrid"></div></section>
+<main id="spaceGenerate" role="tabpanel" aria-labelledby="generateTab"><div>
+<section><h2>Design the shot</h2>
+<label>Subject, outfit and setting<textarea id="scene" rows="4"></textarea></label>
+<label>Checkpoint<select id="model"></select></label>
+<div class="grid"><label>Prompt mode<select id="promptMode"><option>Free text</option><option>Danbooru tags</option></select></label><label style="align-self:center"><input type="checkbox" id="suggestLight"> Suggest lighting</label></div>
+<div id="tagOptions" hidden><div class="row"><label>Insert tags with<select id="tagFormat"><option>Underscores</option><option>Spaces</option></select></label><label>Suggestions<select id="tagScope"><option value="all">All tags</option><option value="0">General</option><option value="4">Characters</option><option value="3">Series &amp; franchises</option></select></label><button id="normalizeTags">Format known tags</button></div>
+<small>81,191 offline tags · Search either name. A character tag guides the model. Likeness depends on the checkpoint and LoRA. Type two letters after a comma or on a new line. Use ↑ ↓ and Enter, Tab for the first match, or Esc to dismiss. Formatting affects all prompt fields and preserves custom phrases.</small></div>
+<div hidden id="tagMenu" role="listbox" aria-label="Danbooru suggestions"></div>
+<div class="grid"><label>Framing<select id="frame"><option>Head and shoulders</option><option>Waist up</option><option>Full body</option><option>Wide scene</option><option>Character-led landscape</option><option>Custom</option></select></label>
+<label>Lighting<select id="light"><option>Neutral daylight</option><option>Golden hour</option><option>Cool moonlight</option><option>Soft studio</option><option>Window light</option><option>Custom</option></select></label></div>
+<label>Framing prompt<textarea id="framing" rows="2"></textarea></label>
+<label>Lighting prompt<textarea id="lighting" rows="2"></textarea></label>
+<div id="lightHints" hidden></div><label>Style and rendering<textarea id="style" rows="4"></textarea></label>
+<details id="artistPanel" hidden><summary>Artist study · <span id="artistBadge">Off</span></summary>
+<label><input id="artistAuto" type="checkbox"> Apply recurring rendering tags to new prompts in this project</label>
+<p id="artistStats" role="status"></p>
+<small>Start Artist study under Learning. Completed studies in this desktop project contribute tag counts. Your written prompts stay intact. Switching off keeps the findings.</small>
+<div class="grid"><label>Minimum frequency<select id="artistMin"><option value="15">15%</option><option value="30" selected>30%</option><option value="50">50%</option><option value="75">75%</option></select></label>
+<label>Maximum tags<select id="artistLimit"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label></div>
+<label><input type="checkbox" id="artistEyes"> Include eye details such as eyelashes</label>
+<label><input type="checkbox" id="artistLight"> Include lighting when the Lighting prompt is empty</label>
+<details id="visualStudy"><summary>Visual profile · faces, eyes and artwork</summary>
+<p>Measure your filtered reference set or enable visual measurement before a study. A marked hair region is preferred. Otherwise Studio samples above the face. Scores estimate similarity, not identity or accuracy.</p>
+<div class="row"><button id="measureRefs">Study references</button><button id="scoreLatest">Compare latest result</button><button id="stopVisual" hidden>Stop</button></div>
+<p id="visualMessage" role="status"></p>
+<div class="grid" id="visualSliders"></div>
+<label><input type="checkbox" id="visualPrompts"> Include measured cues in free text when Artist study is on</label>
+<small>Weights control similarity and the order of measured cues. Zero excludes a region. Eye and lighting options above still apply. Danbooru mode uses tag predictions only.</small>
+<p id="visualNotes"></p></details>
+<div class="row"><button id="artistStudyOpen">Open Artist study</button><button id="artistForget">Forget project findings</button></div></details>
+<small id="artistApplied" hidden></small>
+<label>Negative prompt<textarea id="negative" rows="3"></textarea></label>
+<details id="finalPreview" class="box"><summary>Final prompts · <span id="promptBadge">Review influences</span></summary>
+<small>Toggle contributions for new Generate plans. Trigger switches leave the LoRA weights loaded. Your text stays editable. Manual changes to a loaded leader become editor text.</small>
+<div id="influences" class="grid"></div><button id="restoreInfluences">Enable all</button>
+<div id="finalText" style="overflow-wrap:anywhere;white-space:pre-wrap"></div></details>
+<div class="row"><button id="openParts">Prompt builder</button><button id="copy">Copy positive prompt</button><button id="download">Save first workflow</button></div></section>
+<section><h2>Canvas</h2>
+<div class="row"><button id="refresh">Refresh models</button><button id="reset">Reset settings</button><button id="undo">Undo settings</button></div>
+<p id="connection">Start ComfyUI on this computer, then refresh.</p>
+<details id="performancePanel"><summary>Hardware &amp; performance · <span id="profileBadge">Checking…</span></summary>
+<p id="machine" role="status"></p><p id="speedTest"></p>
+<p id="proven"></p><button id="useProven" hidden>Use tested size and steps</button>
+<label>Performance profile<select id="perfMode"><option>Auto</option><option>Eco</option><option>Conservative</option><option>Balanced</option><option>Performance</option><option>Workstation</option><option>Custom</option></select></label>
+<div id="perfCustom" hidden>
+<label>Minimum available RAM (MiB)<input type="number" id="perfMemory" min="512" max="65536"></label>
+<label>Tagger threads<input type="number" id="perfThreads" min="1" max="16"></label>
+<label>Pause at CPU temperature (°C)<input type="number" id="perfTemp" min="60" max="90"></label>
+</div>
+<p id="perfLimits"></p>
+<label><input type="checkbox" id="perfPlug"> Require external power for regular batches</label>
+<label><input type="checkbox" id="perfLearn"> Update time estimates after successful renders</label>
+<p><small>Checks run between images. Overnight studies also keep their power and temperature checks. Auto uses Eco on battery. Profiles leave image settings and ComfyUI launch options alone.</small></p>
+<div class="row"><button id="perfSave">Save on this PC</button><button id="perfTest">Re-run benchmark</button></div>
+<p id="perfNote" role="status"></p>
+<small>Tests basic image analysis and reads up to 32 recent local ComfyUI jobs. Timing data stays on this device. No test images are queued.</small>
+<div id="resumeBox" hidden><p id="resumeLabel"></p><button id="resumePlans">Review unfinished batch</button> <button id="dropPlans">Dismiss remaining plans</button></div>
+</details>
+
+<div class="row"><button data-size="768,768">Square</button><button data-size="640,960">Portrait</button><button data-size="960,640">Landscape</button><button id="swap">Swap sides</button></div><p id="pixels"></p>
+<details id="sampling"><summary>Size, seed and sampling</summary><div class="grid" id="numbers"></div>
+<div class="grid"><label>Sampler<select id="sampler"></select></label><label>Scheduler<select id="scheduler"></select></label></div>
+<div class="row"><button id="dice">Randomize seed</button><button id="again">Use last seed</button></div>
+</details><button id="jumpMixer">LoRA mixer and VAE →</button></section>
+<section id="planSection"><h2>Plan the run</h2>
+<label>Experiment<select id="mode"><option>Single image</option><option value="Style study">Prompt comparison</option><option>Seed series</option><option>CFG sweep</option><option>Step sweep</option><option value="LoRA sweep">Style LoRA sweep</option><option>Character LoRA sweep</option><option>Compare LoRA mix</option></select></label>
+<div id="variants"><label>One prompt addition per line<textarea rows="7" id="styles"></textarea></label>
+<label><input type="checkbox" id="combined"> Add a final image combining all lines</label>
+<label><input type="checkbox" id="baseline"> Include an unchanged baseline first</label></div>
+<label id="series">Number of consecutive seeds<input id="count" type="number" min="1" max="16"></label>
+<label id="sweep">Values separated by commas<input id="values"></label>
+<p id="estimate"></p><label><input type="checkbox" id="notify"> Show a desktop notification when the batch ends</label><small>Up to 16 images, one at a time. Pause and stop take effect between images. Keep this server open, plugged in and awake. This portable edition has no automatic battery or thermal checks. Use one ComfyUI client at a time.</small></section>
+</div><div>
+<section><div class="row"><h2>Results</h2><button id="openCompare">Compare faces</button><button id="addResults">Import results</button><input type="file" id="resultFiles" style="display:none" multiple accept="image/png,image/jpeg,image/webp"><button id="csv">Save CSV</button></div><label>Order<select id="sort"><option>Newest first</option><option>Reference score</option><option>Favorites first</option></select></label>
+<p id="empty"><strong>No results yet</strong>Choose Import results or review a batch to generate new images.<br>ComfyUI saves PNGs with workflows in <code>output/IllustrationStudioDev</code>.</p>
+<div id="gallery"></div></section>
+<details class="box"><summary>Quick guide and privacy</summary>
+<p>Choose a checkpoint and start with one image. Framing presets change prompt wording and dimensions. Adjust either afterward. A full-body prompt can still produce a crop. Increase resolution only if your hardware supports it.</p>
+<p>Tools → Save prompts stores prompt text separately. Open prompts loads it without changing the model, seed or sampler. Review batch shows every planned job. Saving settings or a workflow does not render. Presets include prompts, seed and model names. Check them before sharing. Desktop projects save images, crops, notes and settings locally. In the browser, export your files before closing the tab.</p>
+<p>For an exact rerun, open a saved PNG in ComfyUI with the same models and environment. This app supports standard text-to-image checkpoints with CLIP and VAE. Training projects run separately on a compatible computer. Optional tagger setup downloads its own model.</p></details>
+</div></main>
