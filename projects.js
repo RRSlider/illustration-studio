@@ -1,5 +1,5 @@
 // Loaded only by the desktop host. Persist a positive list of fields, never the whole DOM.
-const projectFieldsUI=('artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
+const projectFieldsUI=('density hideManga artistAuto artistEyes artistLight artistMin artistLimit partSeed partCount nameCut trigger trainFamily trainPrecision limitMode limitCount skipDuplicates lockSize region cut useLearning autoGenerateTags qualityMethod qualitySeeds qualityPrompts qualityTrigger qualityFace qualityFrame qualityEyes qualityBase sort mixPerson mixScene mixFrame mixLight choices studyName rounds hours owEye owFace owFrame cfgDelta gain influence targetLab projectMemory tagFramingFloor tagLightingFloor tagStyleFloor optMethod apPriority apLocked apAvoid apStrength apPatience apMix').split(' ').concat(projectFields.map(([k])=>'train_'+k))
 const draftKeys=['tagSubject','tagFraming','tagLighting','tagStyle','characterTags','seriesTags']
 const modelKeys=['model','sampler','scheduler','vae','lora','characterLora']
 let projectRev=0,committed='',readyProject=false,closingProject=false,openingProject=false
@@ -130,6 +130,7 @@ async function readProject(id,rev,copy=false){
   }
   if(!copy)await refreshArtist()
   else resetArtist()
+  displayMode()
   savedQueries=data.savedQueries||[]
   restoreParts(data.modules)
   if(data.training)selectTraining(data.training.target,data.training.recipes)

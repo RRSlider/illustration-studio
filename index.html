@@ -195,6 +195,11 @@ body[data-detail=Simple] #spaceGenerate .hint,body[data-detail=Simple] #helpDesk
 </aside>
 <div id="error" role="alert"></div></div>
 <div id="projectStrip" hidden><button id="projectBadge"></button><small id="saveInfo" role="status"></small><button id="quickSave">Save now</button></div>
+<details id="overview" class="box"><summary>Project dashboard · <span id="overviewName"></span></summary>
+<div class="studioGrid" id="projectStats"></div>
+<h3>Learning center</h3><small>Project settings follow your saved workspace. Computer settings are shared by all projects. Experiments keep their own settings.</small>
+<div id="systems" class="studioGrid"></div>
+<small id="overviewTime" role="status"></small></details>
 <details id="helpDesk"><summary>Start here · What would you like to do?</summary>
 <p>The tabs share one project. A dot means work is running. Switching tabs keeps it going. In the desktop app, Ctrl+Tab cycles through tabs and Ctrl+1 to Ctrl+7 selects one directly.</p>
 <p>Pick a walkthrough. Each step highlights a control. Show me returns to it. Close the tour with Escape.</p>
@@ -1117,6 +1122,7 @@ setInterval(()=>{
  if(hardwareReport&&$('performancePanel').open&&!document.hidden)api('performance').then(r=>showPerformance(r)).catch(()=>{})
 },10000)
 function update(){
+ $('overviewName').textContent=(val('projectTitle')||'Untitled')+' · '+refs.length+' references · '+results.size+' results'
  artistPreview()
  tagUpdate()
  const mix=base()
@@ -1453,7 +1459,8 @@ async function poll(){
    try{let im=await getImage(url);item.f={0:features(im)}}catch{item.f={}}
    results.set(item.id,{...item,url,boxes:{}});mgArrival(results.get(item.id));$('result').add(new Option(item.settings.label+' · '+item.file,item.id));changed=true
   }
-  if(changed){gallery();draw()}
+  if(changed){gallery();draw();if(currentSpace==='review')reviewResults()}
+  if($('overview').open&&!$('overview').contains(document.activeElement)&&!window.getSelection()?.toString())dashboard()
   qTick(s).catch(e=>qProgress(e.message))
   if($('lab').open&&!$('cards').open&&!checking&&(opt.running||s.busy||changed))syncOpt().catch(e=>$('labMessage').textContent=e.message)
  }catch(e){$('status').textContent='Disconnected · Check Studio terminal';$('run').disabled=true}
@@ -3968,6 +3975,38 @@ function displayMode(){
 $('density').onchange=displayMode
 $('hideManga').onchange=displayMode
 $('reviewCompare').onclick=()=>$('openCompare').click()
+function panelCard(host,title,text,action,fn){
+ const card=document.createElement('article'),label=document.createElement('strong'),desc=document.createElement('p')
+ label.textContent=title;desc.textContent=text;card.append(label,desc)
+ if(action){const button=document.createElement('button');button.textContent=action;button.onclick=fn;card.append(button)}
+ $(host).append(card);return card
+}
+function dashboard(){
+ $('overviewName').textContent=(val('projectTitle')||'Untitled')+' · '+refs.length+' references · '+results.size+' results'
+ if(!$('overview').open)return
+ const profile=artistData?.owner===workspaceID?artistData:null
+ $('projectStats').replaceChildren();$('systems').replaceChildren()
+ const go=key=>()=>switchWorkspace(key,{focus:true})
+ const jump=key=>()=>openSection(key)
+ panelCard('projectStats','Library',refs.length+' references · '+sourceMap.size+' galleries · '+results.size+' results · '+[...results.values()].filter(x=>x.star).length+' favorites','References',go('references'))
+ panelCard('projectStats','Active model',(val('model')||'Select a checkpoint')+' · '+mixLabel(base()),'Generate',go('generate'))
+ panelCard('projectStats','Latest comparison',qualityStudy?.report?.recommendation||'Run a matched comparison with held-out artwork.','Quality Lab',jump('qualityLab'))
+ const add=(name,scope,status,description,open,action)=>panelCard('systems',name+' · '+scope,status+' · '+description,open,action)
+ if(desktopProjects)add('Artist study','Project',($('artistAuto').checked?'On':'Off')+' · '+(profile?.images||0)+' images','Adds recurring style cues to new prompts. Disable or forget findings in Generate.','Manage style',jump('artistPanel'))
+ add('Tag corrections','Computer',($('useLearning').checked?'Applied':'Bypassed')+' · '+$('learnHealth').textContent,'Calibrates future image analyses. Review rollback and accuracy history.','Accuracy',jump('learningPanel'))
+ add('Gallery learning','Computer',$('galleryBadge').textContent||'Open to check','Page votes and optional corrections. Change the mode in Page matches.','Page matches',jump('pageMatches'))
+ add('Characters','Computer',$('profileSummary').textContent,'Recognize appearances and prepare datasets. Manage saved profiles here.','Profiles',jump('characterPanel'))
+ add('Swipe feedback','Project',desktopProjects&&$('projectMemory').checked?'Share reasons':'Experiment only','Reinforce likes and avoid repeated problems. Undo votes in Swipe review.','Review',go('review'))
+ add('Optimizer','Experiment',val('optMethod')==='adaptive'?'Adaptive prompts':'Prompt variations','Compares changes with matched seeds. Load a leader or start a fresh run.','Optimize',()=>$('optOpen').click())
+ add('LoRA','Project',qOriginals('train').length+' training images · '+qOriginals('holdout').length+' held out','Training creates reusable weights on the GPU machine. Disable weights in the mixer.','Prepare',jump('training'))
+ $('overviewTime').textContent='Updated '+new Date().toLocaleTimeString()+' · '+$('saveInfo').textContent
+}
+$('overview').ontoggle=async()=>{
+ dashboard()
+ if(!$('overview').open)return
+ await Promise.allSettled([refreshLearning(),refreshArtist(),matchState(true)])
+ dashboard()
+}
 function reviewResults(){
  const items=[...results.values()]
  $('reviewSummary').textContent=items.length?items.length+' results in this project. Select a recent image to inspect it.':'Generate or import images to start your review.'
