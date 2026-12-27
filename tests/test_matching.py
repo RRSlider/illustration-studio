@@ -85,6 +85,30 @@ class Matching(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("Vote", **args, vote="yes")
 
+    def test_preview_failure_recovery(self):
+        self.call("Enqueue", link=LINK)
+        failure = g.PreviewConnectionError("Preview server HTTPS connection failed.")
+        ok = (b"a", set())
+        with patch.object(batch.hardware, "hold", return_value=""), patch.object(
+            g, "lookup", return_value=dict(META, count=5)
+        ), patch.object(g, "scan_index"), patch.object(
+            batch, "retrieve", side_effect=[failure, ok, failure, failure, failure, ok, ok, ok, ok]
+        ) as fetch, patch.object(batch.tagger, "analyze_bytes", return_value=PRED):
+            for _ in range(5):
+                self.assertTrue(batch.page_step(studio))
+            job = self.call("State")["jobs"][0]
+            self.assertEqual((job["state"], job["skipped"], job["done"]), ("paused", 3, 4))
+            self.assertIn("Resume at page 5", job["detail"])
+            self.assertEqual(self.call("List")["total"], 1)
+            self.call("Job", gid=42, command="queued")
+            self.assertTrue(batch.page_step(studio))
+            self.assertEqual(self.call("State")["jobs"][0]["state"], "complete")
+            self.call("Job", gid=42, command="rescan")
+            for _ in range(5):
+                self.assertTrue(batch.page_step(studio))
+            self.assertEqual([c.args[1] for c in fetch.call_args_list], [1,2,3,4,5,5,1,3,4])
+            self.assertEqual(self.call("List")["total"], 5)
+
     def test_new_watch_match_and_resume(self):
         rule = g.watch_action(
             dict(

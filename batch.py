@@ -1120,6 +1120,7 @@ def page_step(st):
         skipped = 0
         detail = ""
         state = "queued"
+        failures = src.pop("preview_failures", 0)
         try:
             page_info(src)
             with DB() as db:
@@ -1142,7 +1143,17 @@ def page_step(st):
                 if isinstance(exc, ValueError)
                 else "Preview or analysis failed. Retry to continue."
             )
-            if detail.startswith(
+            if isinstance(exc, gallery.PreviewConnectionError):
+                # Keep isolated failures eligible for Retry missing. Stop on outages.
+                if failures >= 2:
+                    state = "paused"
+                    detail = f"Three consecutive preview failures. {detail} Resume at page {pid}."
+                else:
+                    src["preview_failures"] = failures + 1
+                    detail = f"Skipped page {pid}. {detail} Use Retry missing after completion."
+                    pid += 1
+                    skipped = 1
+            elif detail.startswith(
                 (
                     "No public preview",
                     "Online preview unavailable",

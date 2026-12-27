@@ -1,5 +1,6 @@
 """Read public gallery metadata or user-authorized pages through official endpoints."""
 
+import ssl
 import html, json, os, re, threading, time, secrets, base64
 from urllib import request, parse, error
 from postcheck import client
@@ -22,6 +23,10 @@ def identify(value):
     raise ValueError(
         "Use an HTTPS gallery link from nhentai.net/g/ or e-hentai.org/g/."
     )
+
+
+class PreviewConnectionError(ValueError):
+    """Only the individual image transfer failed."""
 
 
 def fetch(url, body=None, key=None, image=False, markup=False):
@@ -57,10 +62,21 @@ def fetch(url, body=None, key=None, image=False, markup=False):
         raise ValueError(
             f"Gallery server returned HTTP {e.code}. Check access or retry later."
         ) from None
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        raise ValueError(
-            "Gallery source unavailable. You can still add a local folder."
-        ) from None
+    except OSError as exc:
+        reason = getattr(exc, "reason", exc)
+        target = "Preview server" if image else "Gallery server"
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise ValueError(f"{target} certificate could not be verified.") from None
+        if isinstance(reason, ssl.SSLError):
+            message = f"{target} HTTPS connection failed."
+        elif isinstance(reason, TimeoutError):
+            message = f"{target} timed out."
+        else:
+            message = f"Could not connect to the {target.lower()}."
+        failure = PreviewConnectionError if image else ValueError
+        raise failure(message + " Retry later.") from None
+    except (UnicodeError, json.JSONDecodeError):
+        raise ValueError("Gallery server returned unreadable metadata.") from None
 
 
 def lookup(value, api_key=""):

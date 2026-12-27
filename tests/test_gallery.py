@@ -7,6 +7,24 @@ import gallery_sources as g
 
 
 class GalleryTests(unittest.TestCase):
+    def test_preview_network_errors(self):
+        import ssl
+        url = "https://example.com/private"
+        with patch.dict(g.last, {}, clear=True), patch.object(g.time, "sleep"), patch.object(
+            g.client, "open", side_effect=[
+                g.error.URLError(ssl.SSLError("wrong version")),
+                g.error.URLError(ssl.SSLCertVerificationError("certificate")),
+                TimeoutError(), g.error.HTTPError(url, 429, "", {}, None),
+            ]
+        ):
+            with self.assertRaisesRegex(g.PreviewConnectionError, "HTTPS"):
+                g.fetch(url, image=True)
+            for text, image in [("certificate", True), ("timed out", False), ("429", True)]:
+                with self.assertRaisesRegex(ValueError, text) as caught:
+                    g.fetch(url, image=image)
+                self.assertNotIsInstance(caught.exception, g.PreviewConnectionError)
+                self.assertNotIn("private", str(caught.exception))
+
     def test_api_scope(self):
         entry = dict(
             id=12,
