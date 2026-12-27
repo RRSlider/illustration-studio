@@ -363,6 +363,9 @@ def action(d):
     if a in ("pageLearning","pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
         import batch
         return batch.page_action(d)
+    if a == "gallerySearch":
+        import gallery_sources
+        return gallery_sources.search_once(d)
     if a in ("watchMode","watchState","watchAdd","watchRemove","watchNow","watchRead","watchToggle","watchList"):
         import gallery_sources
         return gallery_sources.watch_action(d)

@@ -71,7 +71,10 @@ class Batch(unittest.TestCase):
             )
 
     def test_gallery_not_labels(self):
-        s = batch.create(dict(links=EH, mode="study", pages=2))
+        s = batch.create(dict(links=EH, mode="study", pages=1))
+        self.assertTrue(s["sources"][0]["allGallery"])
+        limited = batch.create(dict(links=EH, mode="study", pages=1, allGallery=False))
+        self.assertFalse(limited["sources"][0].get("allGallery"))
         with patch.object(
             batch.gallery, "lookup", return_value=dict(count=21, tags=["wrong"])
         ), patch.object(

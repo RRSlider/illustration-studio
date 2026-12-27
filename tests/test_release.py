@@ -15,6 +15,11 @@ class Release(unittest.TestCase):
             script, (root / "train_project.py").read_text(encoding="utf-8")
         )
 
+    def test_detector_export(self):
+        html = (root / "index.html").read_text(encoding="utf8")
+        script, _ = json.JSONDecoder().raw_decode(html.split("const visionScript=")[1])
+        self.assertEqual(script, (root / "vision.py").read_text(encoding="utf8"))
+
     def test_desktop_files(self):
         for name in ("Install Desktop Windows.bat", "install-desktop-linux.sh"):
             installer = (root / name).read_text(encoding="utf-8")

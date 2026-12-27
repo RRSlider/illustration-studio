@@ -139,5 +139,126 @@ def features(im):
     ]
 
 
+
+# Shared by the desktop Quality Lab and the exported GPU runner.
+def region_vector(im, region, geometry=()):
+    import numpy as np
+    a = np.asarray(im.resize((96, 96)), dtype=float) / 255
+    y = a @ [.299, .587, .114]
+    grid = y.reshape(4,24,4,24).mean(axis=(1,3)) - y.mean()
+    v = [*features(im), *a.mean(axis=(0,1)), np.log(im.width/im.height), *grid.flat]
+    if region == "eyes":
+        # Proxies for upper-lid ink, iris shading and catchlights, not segmentation.
+        core = y[18:82, 22:74]
+        chroma = np.ptp(a[18:82,22:74], axis=2)
+        dy, dx = np.gradient(y)
+        yy, xx = np.indices(y.shape)
+        ink = np.maximum(.45-y, 0)
+        mass = ink.sum()+1e-8
+        v += [(y[:36]<.22).mean(), (y[60:]<.22).mean(), abs(dy[:44]).mean(),
+              abs(dx).mean(), core.std(), core[:32].mean()-core[32:].mean(),
+              chroma.mean(), chroma.std(), (core>.9).mean(), (core<.15).mean(),
+              (ink*yy).sum()/mass/96, abs((ink*xx).sum()/mass/96-.5)]
+    elif region == "face":
+        v += [y[:32].std(), y[32:64].std(), y[64:].std(),
+              y[:,20:76].mean()-y[:,:20].mean()/2-y[:,76:].mean()/2,
+              (y[48:]<.23).mean(), abs(np.gradient(y)[0][48:]).mean(), *geometry]
+    return [round(float(x), 6) if x is not None else None for x in v]
+
+
+def inspect_art(detector, data, manual=None):
+    from PIL import Image, ImageOps
+    from math import isfinite
+    with Image.open(io.BytesIO(data)) as src:
+        if src.width*src.height > 40000000:
+            raise ValueError("Image too large for comparison.")
+        im = ImageOps.exif_transpose(src).convert("RGB")
+    im.thumbnail((1280,1280))
+    frame = detector.measure(data)
+    def marked(key):
+        box = (manual or {}).get(key)
+        if not box:
+            return None
+        x,y,w,h = box
+        if not all(isfinite(v) and 0 <= v <= 1 for v in box) or x+w>1.001 or y+h>1.001 or min(w,h)<=0:
+            raise ValueError("Redraw this region inside the image.")
+        return [x,y,x+w,y+h]
+    def rect(box):
+        return tuple(round(v*s) for v,s in zip(box, im.size*2))
+    face = marked("face") or frame.get("faceBox")
+    eyes = frame.get("boxes", [])
+    if marked("face"):
+        l,t,r,b = rect(face)
+        if min(r-l,b-t)<8:
+            raise ValueError("Mark a larger face.")
+        found = detector.boxes(im.crop((l,t,r,b)), "eye")
+        eyes = [[(x+l)/im.width,(y+t)/im.height,(X+l)/im.width,(Y+t)/im.height]
+                for x,y,X,Y in sorted(found[:2])]
+    if marked("eyes"):
+        eyes = [marked("eyes")]
+    eyes = [rect(box) for box in eyes]
+    eyes = [box for box in eyes if min(box[2]-box[0],box[3]-box[1])>=6]
+    result = dict(frame=[region_vector(im,"frame")],face=[],
+                  eyes=[region_vector(im.crop(box),"eyes") for box in eyes])
+    if face:
+        l,t,r,b = rect(face)
+        if min(r-l,b-t)>=8:
+            geometry = [None]*6
+            if eyes and not marked("eyes"):
+                from statistics import mean
+                geometry[:3] = [mean((X-x)/(r-l) for x,y,X,Y in eyes),
+                                mean((Y-y)/(b-t) for x,y,X,Y in eyes),
+                                mean(((Y+y)/2-t)/(b-t) for x,y,X,Y in eyes)]
+                if len(eyes)==2:
+                    x,y,X,Y = eyes[0]
+                    u,v,U,V = eyes[1]
+                    geometry[3:] = [abs(u+U-x-X)/2/(r-l),abs(v+V-y-Y)/2/(b-t),
+                                    abs((X-x)-(U-u))/(r-l)]
+            result["face"] = [region_vector(im.crop((l,t,r,b)), "face", geometry)]
+    frame["quality"] = result
+    frame["boxes"] = [[z/s for z,s in zip(box,im.size*2)] for box in eyes]
+    if face:
+        frame["faceBox"] = face
+    return frame
+
+
+def quality_profile(samples):
+    from statistics import median
+    out = {}
+    for key in ("eyes","face","frame"):
+        rows = [v for s in samples for v in s[key]]
+        out[key] = []
+        for i, col in enumerate(zip(*rows)):
+            vals = [v for v in col if v is not None]
+            if not vals:
+                out[key].append(None)
+                continue
+            center = median(vals)
+            floor = .22 if i==11 else .035 if i<8 or i>=28 else .07 if i<11 else .085
+            out[key].append((center, floor+median(abs(v-center) for v in vals)))
+    return out
+
+
+def quality_score(profile, sample, weights):
+    from statistics import mean
+    out = {}
+    for key in ("eyes","face","frame"):
+        values = []
+        for vec in sample[key] if profile[key] else []:
+            errors = [abs(x-p[0])/p[1] if p and x is not None else None
+                      for x,p in zip(vec,profile[key])]
+            def score(indices):
+                return 100/(1+mean(errors[i] for i in indices if errors[i] is not None))
+            line,color,detail = score([0,3,4,6]),score([1,2,8,9,10]),score([5,7])
+            base = .28*line+.22*color+.2*detail+.2*score(range(12,28))+.1*score([11])
+            if key!="frame":
+                base = .65*base+.35*score(range(28,len(vec)))
+            values.append(base)
+        out[key] = round((mean(values)+min(values))/2,2) if values else 0
+    out["visible"] = all(sample[k] or not w for k,w in zip(("eyes","face","frame"), weights))
+    out["points"] = round(sum(out[k]*w for k,w in zip(("eyes","face","frame"),weights))/sum(weights),2)
+    return out
+
+
 if __name__ == "__main__":
     setup()

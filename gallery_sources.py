@@ -340,7 +340,7 @@ def watch_config(d):
     if d["mode"] not in ("notify","study","dataset","match"):
         raise ValueError("Choose an action for new matches.")
     return dict(words=words, exclude=exclude, phrase=d.get("phrase") is True,
-                depth=d["depth"], hours=d["hours"], mode=d["mode"], images=d["images"])
+                allGallery=d.get("allGallery", True) is True, depth=d["depth"], hours=d["hours"], mode=d["mode"], images=d["images"])
 
 
 def search_due():
@@ -400,7 +400,7 @@ def dispatch_watch(st):
         rule = json.loads(raw)
         links = list(dict.fromkeys(link for r,link,_ in rows if r==rid))
         batch.action(st,dict(action="batchStart", links="\n".join(links),
-                             pages=rule["images"], mode=rule["mode"]))
+                             pages=rule["images"], allGallery=rule.get("allGallery", False), mode=rule["mode"]))
         with watch_db() as db:
             db.executemany("UPDATE title_hits SET pending=0 WHERE link=?", [(x,) for x in links])
 
@@ -417,6 +417,11 @@ def watch_loop(st, halted):
             # Leave the delivery pending if the model or queue is unavailable.
             pass
         halted.wait(15)
+
+
+def search_once(d):
+    rule = watch_config(dict(d, mode="notify", hours=1, images=1))
+    return [dict(link=url, title=title) for url,title in search_titles(rule).values()]
 
 
 def watch_action(d):

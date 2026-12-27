@@ -346,6 +346,19 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  }
  assert.equal(go('JSON.stringify(snapshot())'),before)
  assert(!requests.slice(reqCount).some(x=>!['state','options'].includes(x.action)))
+ {
+  const prev=w.fetch
+  w.fetch=async(url,opts)=>JSON.parse(opts.body).action==='gallerySearch'?{ok:true,headers:{get:()=> 'application/json'},json:async()=>[{title:'Example <b>gallery</b>',link:'https://e-hentai.org/g/4/abcdef1234/'}]}:prev(url,opts)
+  el('ehQuery').value='Example'
+  await el('ehSearch').onclick()
+  assert(!el('ehHits').querySelector('b'))
+  assert(el('batchAllGallery').checked)
+  const add=[...el('ehHits').querySelectorAll('button')].find(b=>b.textContent==='Add to batch')
+  await add.onclick()
+  assert(el('batchLinks').value.includes('/g/4/abcdef1234/'))
+  el('batchLinks').value=''
+  w.fetch=prev
+ }
  w.Blob=Blob;w.TextEncoder=TextEncoder
  el('touchMode').click();assert(w.document.body.classList.contains('handheld'))
  el('touchMode').click();assert(!w.document.body.classList.contains('handheld'))
@@ -357,6 +370,19 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert(packed.includes(Buffer.from('holdout/00002.png')));assert(packed.includes(Buffer.from('train/00001.txt')))
  assert(packed.includes(Buffer.from('my_style, blue eyes')));assert(!packed.includes(Buffer.from('private-')))
  assert(!packed.includes(Buffer.from('00003.png')))
+ assert(!packed.includes(Buffer.from('vision.py')))
+ el('atEnabled').click()
+ await assert.rejects(go('buildProject()'),/Hold out/)
+ go('projectItems.set(refs[2],{role:"holdout",caption:""})')
+ const adaptive=Buffer.from(await (await go('buildProject()')).arrayBuffer())
+ assert(adaptive.includes(Buffer.from('vision.py')))
+ assert(adaptive.includes(Buffer.from('"rollback": true')))
+ go("selectTraining('character')")
+ assert(!el('atEnabled').checked)
+ go("selectTraining('style')")
+ assert(el('atEnabled').checked)
+ el('atEnabled').click()
+ go('projectItems.delete(refs[2])')
  go("selectTraining('character')")
  assert.equal(el('trigger').value,'')
  await assert.rejects(go('buildProject()'))
@@ -709,7 +735,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  const tabFetch=w.fetch,tabRequests=[]
  let releaseScan
  const scanGate=new Promise(done=>{releaseScan=done})
- let batchChecks=0,renderChecks=0
+ let batchChecks=0,finishJobs=false
  w.fetch=async(url,opts)=>{
   const d=JSON.parse(opts.body)
   const ok=data=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>data})
@@ -717,10 +743,10 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
   if(d.action==='learningDashboard')return ok(empty)
   if(d.action==='batchState'){
    batchChecks++
-   return ok({active:batchChecks===1,queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:0,pages:1,mode:'test',scanned:1,checked:batchChecks,duplicates:0,skipped:0,learned:0,held:0,top:[],metrics:{},recent:[],issues:[],finished:batchChecks>1}})
+   return ok({active:!finishJobs,queue:{sources:[{site:'dan',start:1,tags:'sky'}],index:0,page:0,pages:1,mode:'test',scanned:1,checked:batchChecks,duplicates:0,skipped:0,learned:0,held:0,top:[],metrics:{},recent:[],issues:[],finished:finishJobs}})
   }
   if(d.action==='batchArchives')return ok({archives:[],lessons:0})
-  if(d.action==='state')return ok({busy:++renderChecks===1,items:[],msg:'Background job'})
+  if(d.action==='state')return ok({busy:!finishJobs,items:[],msg:'Background job'})
   if(d.action==='calibrated'){await scanGate;return ok({raw:{sky:.93},scores:{sky:.96}})}
   return tabFetch(url,opts)
  }
@@ -743,6 +769,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(el('mgAction').value,'Wait at the station')
  assert.equal(reference,go('selectedRef()'))
  assert(go('active && batchWorking'))
+ finishJobs=true
  tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft'}))
  assert.equal(current(),tabs[5])
  tabs[5].dispatchEvent(new w.KeyboardEvent('keydown',{key:'Home'}))

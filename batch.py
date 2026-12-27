@@ -293,6 +293,9 @@ def create(d):
     ):
         raise ValueError("Choose a mode and 1–100 pages per link.")
     sources = [source(x) for x in links]
+    for src in sources:
+        if src["site"] == "eh" and d.get("allGallery", True) is True:
+            src.update(start=1, allGallery=True)
     if mode == "character":
         for src in sources:
             if src["site"] != "dan" or "artist" in src:
@@ -616,7 +619,7 @@ def step(s, auth):
         s["todo"].pop(0)
     if not s["todo"]:
         s["page"] += 1
-        if s["end"] or s["page"] >= s["pages"]:
+        if s["end"] or (not src.get("allGallery") and s["page"] >= s["pages"]):
             s["page"] = 0
             s["index"] += 1
         if s["index"] == len(s["sources"]):
@@ -626,6 +629,7 @@ def step(s, auth):
                 s["due"] = int(time.time()) + 21600
                 for x in s["sources"]:
                     x.pop("count", None)
+                    x.pop("labels", None)
             else:
                 s["finished"] = True
     save(s, completed=s["cycles"] != cycle)
@@ -851,7 +855,7 @@ def mapped_tag(label, known):
 
 
 def page_info(src):
-    if "labels" not in src:
+    if "labels" not in src or "count" not in src:
         with gallery.guard:
             meta = gallery.lookup(src["url"])
         src.update(

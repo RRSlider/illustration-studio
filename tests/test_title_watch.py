@@ -17,6 +17,11 @@ class Watch(unittest.TestCase):
         self.cfg=dict(action="watchAdd",words="Studio Ink",exclude="draft, review",
                       phrase=True,depth=2,hours=6,images=1,mode="study")
 
+    def test_one_off(self):
+        with patch.object(g,"fetch",return_value=result(4,"Studio Ink")):
+            self.assertEqual(g.search_once(dict(words="Studio",depth=1))[0]["title"],"Studio Ink")
+        self.assertFalse(g.watch_action(dict(action="watchState"))["rules"])
+
     def test_pages(self):
         first=result(3,"STUDIO Ink &amp; Co")+result(2,"Studio draft Ink")
         first+='<a id="unext" href="https://other.example/?next=22">Next</a>'

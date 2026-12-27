@@ -701,7 +701,10 @@ def action(st, d):
         with mutex:
             if not hasattr(action, "detector"):
                 action.detector = vision.Detector()
-            return action.detector.measure(base64.b64decode(d["image"], validate=True))
+            data = base64.b64decode(d["image"], validate=True)
+            if d.get("quality"):
+                return vision.inspect_art(action.detector, data, d.get("manual"))
+            return action.detector.measure(data)
     if a == "optState":
         with database() as db:
             names = list(db.execute("SELECT id,name FROM studies ORDER BY rowid DESC"))
