@@ -15,6 +15,8 @@ DB = postcheck.database
 
 
 def init(db):
+    postcheck.profile_tables(db)
+    db.execute("CREATE TABLE IF NOT EXISTS scan_preference(id INTEGER PRIMARY KEY, mode TEXT)")
     db.execute(
         "CREATE TABLE IF NOT EXISTS scan_archives(id INTEGER PRIMARY KEY, stamp INTEGER, mode TEXT, checked INTEGER, results TEXT)"
     )
@@ -126,6 +128,7 @@ def dashboard():
             return sorted(pairs, key=lambda row: (-abs(row[1] - row[2]), row[0]))[:5]
 
         return dict(
+            profiles=postcheck.profile_list(db),
             saved=db.execute("SELECT count(*) FROM lessons").fetchone()[0],
             lifetime=db.execute("SELECT n FROM lesson_total").fetchone()[0],
             paused=db.execute("SELECT tag,stamp,wins,losses FROM paused_tags ORDER BY stamp DESC,tag").fetchall(),
@@ -180,17 +183,31 @@ def source(link):
 
 
 def create(d):
-    links = list(dict.fromkeys(x.strip() for x in d["links"].splitlines() if x.strip()))
     pages, mode = d["pages"], d["mode"]
+    links = list(dict.fromkeys(x.strip() for x in d["links"].splitlines() if x.strip()))
+    name = look = ""
+    if mode == "character":
+        name = d.get("character", "").strip().lower().replace(" ", "_")
+        look = d.get("look", "").strip() or "Default"
+        if not re.fullmatch(r"[\w][\w.()'!+-]{0,149}", name) or len(look) > 60:
+            raise ValueError("Enter one exact character tag and a look name up to 60 characters.")
+        if not links:
+            links = ["https://danbooru.donmai.us/posts?" + parse.urlencode(dict(tags=name + " solo"))]
     if not 1 <= len(links) <= 50 or any(len(x) > 2048 for x in links):
         raise ValueError("Use 1–50 public links, one per line.")
     if (
         type(pages) != int
         or not 1 <= pages <= 100
-        or mode not in ("test", "learn", "study", "dataset")
+        or mode not in ("test", "learn", "study", "dataset", "character")
     ):
         raise ValueError("Choose a mode and 1–100 pages per link.")
     sources = [source(x) for x in links]
+    if mode == "character":
+        for src in sources:
+            if src["site"] != "dan" or "artist" in src:
+                raise ValueError("Use a Danbooru character search or a public post.")
+            if "tags" in src and name not in src["tags"].lower().split():
+                raise ValueError("Include the exact character tag in each search, or leave Source links empty.")
     if mode == "learn" and any(x["site"] != "dan" for x in sources):
         raise ValueError(
             "Learning uses Danbooru only. Choose Artist study for other sources."
@@ -199,6 +216,7 @@ def create(d):
         sources=sources,
         pages=pages,
         mode=mode,
+        character=name, look=look,
         watch=d.get("watch") is True,
         index=0,
         page=0,
@@ -317,7 +335,19 @@ def process(s, src, pid, auth):
         ):
             s["duplicates"] += 1
             return
-    data, labels = retrieve(src, pid, auth)
+        if s["mode"] == "character" and db.execute(
+                "SELECT 1 FROM character_examples WHERE post=?", (pid,)).fetchone():
+            s["duplicates"] += 1
+            return
+    character = s["mode"] == "character"
+    if character:
+        # A verified solo skin may also carry a user-selected appearance tag.
+        if s["look"] in src.get("tags", "").split():
+            data, labels, ext = postcheck.load(pid, s["character"], s["look"])
+        else:
+            data, labels, ext = postcheck.load(pid, s["character"])
+    else:
+        data, labels = retrieve(src, pid, auth)
     digest = hashlib.sha256(data).hexdigest()
     with DB() as db:
         duplicate = db.execute(
@@ -329,14 +359,19 @@ def process(s, src, pid, auth):
         ):
             s["duplicates"] += 1
             return
-    prediction = tagger.analyze_bytes(data, True)
+        if character and db.execute(
+                "SELECT 1 FROM character_examples WHERE digest=?", (digest,)).fetchone():
+            s["duplicates"] += 1
+            return
+    prediction = (tagger.analyze_bytes(data, True, profile=True) if character
+                  else tagger.analyze_bytes(data, True))
     raw = prediction["raw"]
     if site == "eh":
         evidence, raw = page_record(page_info(src), pid, digest, prediction)
         if duplicate:
             s["duplicates"] += 1
             return
-    held = s["mode"] == "learn" and int(digest[:8], 16) % 5 == 0
+    held = s["mode"] in ("learn", "character") and int(digest[:8], 16) % 5 == 0
     if site == "dan" and s["mode"] in ("test", "learn"):
         result = postcheck.check(
             pid, digest, raw, labels, s["mode"] == "learn" and not held
@@ -349,7 +384,7 @@ def process(s, src, pid, auth):
         adjusted = result["scores"]
     else:
         adjusted = raw
-    if labels and (s["mode"] == "test" or held):
+    if labels and not character and (s["mode"] == "test" or held):
         truth = labels & vocabulary()
         variants = [("original", raw)]
         if site == "dan":
@@ -373,7 +408,17 @@ def process(s, src, pid, auth):
     if site == "eh":
         row["galleryMatches"] = evidence
     with DB() as db:
-        if site == "dan" and held and labels:
+        if character:
+            caption = ", ".join(t for t in tags if t in labels) or "solo"
+            row.update(character=s["character"], look=s["look"], caption=caption)
+            db.execute(
+                "INSERT INTO character_examples VALUES(?,?,?,?,?,?,?,?)",
+                (pid, digest, s["character"], s["look"], int(held),
+                 json.dumps(postcheck.descriptor(prediction["profile"])), caption, ext))
+            s["held" if held else "learned"] += 1
+            if (s["checked"]+1) % 20 == 0:
+                postcheck.rebuild_profiles(db, s["character"])
+        elif site == "dan" and held and labels:
             # Only scores in this band can cross 0.35 at the maximum ±0.8 offset.
             sample = {t: (p, t in truth) for t, p in raw.items() if 0.19 <= p <= 0.55}
             db.execute("INSERT INTO learning_samples VALUES(?,?)", (digest, json.dumps(sample)))
@@ -390,7 +435,11 @@ def process(s, src, pid, auth):
 def save(s, completed=False):
     with DB() as db:
         db.execute("BEGIN IMMEDIATE")
+        if not s["checked"] and not s["scanned"]:
+            db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
         if completed:
+            if s["mode"] == "character":
+                postcheck.rebuild_profiles(db, s["character"])
             finish_evaluation(db, s)
         db.execute("INSERT OR REPLACE INTO queue_state VALUES (1,?)", (json.dumps(s),))
 
@@ -486,6 +535,9 @@ def run(st, s, auth):
         message = "Paused · Unexpected response or storage error. Check the source and resume."
     finally:
         auth.clear()
+        if s["mode"] == "character" and not s["finished"]:
+            with DB() as db:
+                postcheck.rebuild_profiles(db, s["character"])
 
 
 def action(st, d):
@@ -494,6 +546,13 @@ def action(st, d):
         op = d["action"]
         active = bool(worker and worker.is_alive())
         s = load()
+        if op == "characterForget":
+            if active or (s and s.get("character") == d["name"]):
+                raise ValueError("Finish and archive or clear the character scan first.")
+            with DB() as db:
+                db.execute("DELETE FROM character_examples WHERE name=?", (d["name"],))
+                postcheck.rebuild_profiles(db, d["name"])
+            return {}
         if op == "batchArchives":
             with DB() as db:
                 return dict(
@@ -527,10 +586,11 @@ def action(st, d):
                     "INSERT INTO scan_archives(stamp,mode,checked,results) VALUES(?,?,?,?)",
                     (int(time.time()), s["mode"], s["checked"], results),
                 )
+                db.execute("INSERT OR REPLACE INTO scan_preference VALUES(1,?)", (s["mode"],))
                 db.execute("DELETE FROM queue_results")
                 db.execute("DELETE FROM queue_state")
             message = ""
-            return {}
+            return dict(preferred=s["mode"])
         if op == "batchExport":
             with DB() as db:
                 if d.get("archive"):
@@ -551,6 +611,8 @@ def action(st, d):
                 raise ValueError("Pause the active queue first.")
             if op == "batchClear":
                 with DB() as db:
+                    if s and s["mode"] == "character":
+                        postcheck.rebuild_profiles(db, s["character"])
                     db.execute("DELETE FROM learning_samples")
                     db.execute("DELETE FROM queue_results")
                     db.execute("DELETE FROM queue_state")
@@ -573,7 +635,9 @@ def action(st, d):
             active = True
             s = load()
         if not s:
-            return {}
+            with DB() as db:
+                pref = db.execute("SELECT mode FROM scan_preference WHERE id=1").fetchone()
+            return dict(preferred=pref[0]) if pref else {}
         if s["finished"]:
             message = "Complete"
         s.pop("evaluation", None)

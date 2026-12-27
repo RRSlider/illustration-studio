@@ -345,10 +345,16 @@ def action(d):
     if a in ("artistFind","artistPreview"):
         import postcheck
         return postcheck.artist_action(d)
+    if a == "characterFind":
+        import postcheck
+        return postcheck.character_find(d["query"])
+    if a in ("characterManifest", "characterFile"):
+        import postcheck
+        return postcheck.character_manifest(d) if a == "characterManifest" else postcheck.character_file(d)
     if a == "learningDashboard":
         import batch
         return batch.dashboard()
-    if a in ("batchArchive","batchArchives"):
+    if a in ("batchArchive","batchArchives","characterForget"):
         import batch
         return batch.action(sys.modules[__name__],d)
     if a in ("pageState","pageEnqueue","pageJob","pageVote","pageList","pageExport","pagePreview"):
@@ -403,13 +409,22 @@ def action(d):
             if a == "forgetPost":
                 return postcheck.forget(int(d["post"]))
             identify = bool(d.get("characters"))
-            prediction = tagger.analyze(d["pixels"], characters=identify)
+            profiles = {}
+            if identify and a == "calibrated":
+                with postcheck.database() as db:
+                    postcheck.profile_tables(db)
+                    profiles = postcheck.models(db)
+            prediction = tagger.analyze(d["pixels"], characters=identify,
+                                        **({"profile": True} if profiles else {}))
             raw = prediction["raw"] if identify else prediction
             if a == "calibrated":
                 with postcheck.database() as db:
                     return dict(
                         raw=raw,
                         scores=postcheck.adjusted(db, raw),
+                        learned=postcheck.rank_profiles(
+                            postcheck.descriptor(prediction["profile"]), profiles
+                        ) if profiles else [],
                         characters=prediction["characters"] if identify else {},
                     )
             if identify:

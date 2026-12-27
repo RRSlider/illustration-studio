@@ -299,6 +299,26 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <details id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>
+<details id="characterPanel">
+<summary id="profileSummary">Character profiles</summary>
+<p>Learn a character from solo Danbooru posts. For a new image choose Analyze reference → Possible characters. Suggestions always need your confirmation.</p>
+<button id="newCharacter">Start a character study</button>
+<div id="profilePicker" hidden>
+<label>Saved character<select id="profileName"></select></label>
+<p id="profileStats"></p>
+<small id="profileTraits"></small>
+<p id="profileResults"></p>
+<small>Test results show how often the top local match was correct at 0.70 similarity. A single profile cannot measure confusion with other characters. Similarity is not a probability.</small>
+<details><summary>Prepare a character LoRA dataset</summary>
+<p>Fetch the matching images again from Danbooru into this project. Review the suggested captions and training split before exporting. Only import images you have permission to use.</p>
+<div class="grid"><label>Appearance<select id="profileLook"></select></label>
+<label>Maximum new images<input id="profileLimit" type="number" min="1" step="1" value="24"></label></div>
+<div class="row"><button id="profilePrepare" class="primary">Import for LoRA</button><button id="profileStop" hidden>Stop after image</button><button id="profileReview" hidden>Review and export</button></div>
+<p id="profileProgress" role="status"></p></details>
+<div class="row"><button id="extendCharacter">Add more examples</button><button id="forgetCharacter">Forget profile</button></div>
+</div>
+<p id="profileNotice" role="status"></p>
+</details>
 <div id="learnStats"></div>
 <p id="learnSummary"></p>
 <div id="learnCompare"></div>
@@ -365,9 +385,16 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <details id="savedScans" hidden><summary>Archived predictions</summary><div id="scanDownloads"></div></details>
 <label>Source links<textarea id="batchLinks" rows="3" autocomplete="off" spellcheck="false" placeholder="https://danbooru.donmai.us/posts?tags=landscape"></textarea></label>
 <div class="grid">
-<label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
+<label>Action<select id="batchMode"><option value="test">Test only</option><option value="learn">Check and learn</option><option value="character">Character Learning</option><option value="study">Artist study</option><option value="dataset">Prepare captions</option></select></label>
 <label>Pages per source<input id="batchPages" type="number" min="1" max="100" value="2"></label>
 </div>
+<div id="characterOptions" hidden>
+<div class="grid"><label>Exact character tag<input id="studyCharacter" maxlength="150" placeholder="vex_(league)" spellcheck="false"></label>
+<label>Appearance group (optional)<input id="studyLook" maxlength="60" placeholder="Default"></label></div>
+<div class="row"><button id="findCharacter">Find matching character tags</button><small id="characterHint" role="status"></small></div>
+<div class="row" id="characterHits"></div>
+<small>Leave Source links blank to search by character tag. For an outfit, paste a filtered search and name the group. The group name alone does not filter images. Scan specific outfits first because duplicates are skipped. Only solo posts qualify. If Danbooru lists a second character tag for an outfit, include it in the search and use that exact tag as the group name. Searches can include all public ratings.</small>
+<button id="studyProfiles">Open character profiles</button></div>
 <p id="batchHint"></p>
 <label><input id="batchWatch" type="checkbox"> Check for new posts every six hours while open</label>
 <details id="ruleAuth"><summary>Rule34.xxx access</summary>
@@ -400,7 +427,7 @@ body.manga .promptFiles{display:none}.promptFiles{width:100%}
 <div class="row"><button id="highOnly">High scores · 0.85+</button><button id="normalCut">Standard · 0.35+</button></div><small>Scores rank suggestions. A score of 0.85 does not guarantee 85% accuracy. Toggle learned corrections to compare against the original scores.</small><label>Filter predictions<input type="search" id="tagFilter" placeholder="Try eyes or hair"></label>
 <details id="possibleNames"><summary id="nameSummary">Possible characters</summary>
 <label>Minimum character score <output id="nameCutText"></output><input aria-label="Minimum character score" type="range" id="nameCut" min="5" max="99" value="80"></label>
-<small>Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
+<small>Local matches compare full images with your character profiles. Set the cutoff to 0.70 to match dashboard testing. Scores are model suggestions, not probabilities. Compare the full image and a marked face separately. Accept a name to add it to the draft. Include these names controls prompt export.</small>
 <div class="row" id="nameChoices"></div><p id="nameStatus" role="status"></p></details>
 <small id="scanInfo"></small><div id="predictions"></div>
 <div class="row"><button id="selectShown">Select visible</button><button id="clearChosen">Deselect all</button><button id="copyChosen">Copy selected</button><button id="exportScan">Save analysis</button></div>
@@ -1294,13 +1321,20 @@ function renderNames(){
  const cut=num('nameCut')/100,box=$('nameChoices')
  $('nameCutText').textContent=cut.toFixed(2);box.replaceChildren()
  const matches=Object.entries(scores||{}).filter(([,score])=>score>=cut).slice(0,3)
- $('nameSummary').textContent='Possible characters · '+(v===2?'select one image':r?.identity||matches.length)
+ const local=v===0?(r?.localMatches||[]).filter(m=>m.score>=cut):[]
+ $('nameSummary').textContent='Possible characters · '+(v===2?'select one image':r?.identity||(matches.length+local.length))
  const status=$('nameStatus')
  status.textContent=v===2?'Choose one image to review names.':!scores?'Analyze this view to check for names.':r.rejected?.[key]?'Suggestions dismissed for this view.':matches.length?'Check the image before accepting.':'No match above the cutoff.'
  const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;box.append(b)}
  if(!r||v===2)return
+ if(v===0&&r.localMatches?.length&&!local.length)status.textContent+=' Best local similarity '+r.localMatches[0].score.toFixed(3)+' falls below the cutoff.'
  if(r.rejected?.[key])button('Show again',()=>{delete r.rejected[key];renderNames()})
- else if(matches.length){
+ else if(matches.length||local.length){
+  if(local.length)status.textContent='Local profile similarity · Check the image before accepting.'
+  for(const m of local)button('Local · '+m.name+' · '+m.look+' · '+m.score.toFixed(3),()=>{
+   r.identity=m.name;$('characterTags').value=spelling(m.name);$('includeNames').checked=false
+   $('imageDraft').open=true;renderNames()
+  })
   for(const [name,score] of matches)button(name+' · '+score.toFixed(2),()=>{
    r.identity=name;$('characterTags').value=spelling(name);$('includeNames').checked=false
    $('imageDraft').open=true;renderNames()
@@ -1352,7 +1386,7 @@ async function analyzeItem(r,crop,identify=false){
  if(!r?.file)throw Error('Add an original image in Reference desk first.')
  if(!key)throw Error('Select a region and draw a box on the reference first.')
  const saved=scans.get(r)||{}
- if(saved[key]&&(!identify||r.characterScores?.[key]))return
+ if(saved[key]&&!identify)return
  const box=crop?r.boxes[$('region').selectedIndex]:[0,0,1,1]
  const url=URL.createObjectURL(r.file)
  try{
@@ -1366,7 +1400,7 @@ async function analyzeItem(r,crop,identify=false){
   const pair=await api(crop?'analyze':'calibrated',{pixels:btoa(str),characters:true})
   saved[key]=pair.raw||pair
   ;(r.characterScores??={})[key]=pair.characters||{}
-  if(!crop)corrections.set(r,pair.scores||saved[key])
+  if(!crop){corrections.set(r,pair.scores||saved[key]);r.localMatches=pair.learned||[]}
   scans.set(r,saved)
  }finally{URL.revokeObjectURL(url)}
 }
@@ -1545,27 +1579,160 @@ bind('archiveScan',async()=>{
  if(batchBusy)return
  const r=await api('batchArchive')
  renderBatch(r)
- $('batchLinks').value='';$('batchMode').value='test';$('batchWatch').checked=false;batchHint()
- $('artistMsg').textContent='Previous predictions saved under Archived predictions.'
+ $('batchLinks').value='';$('studyCharacter').value=$('studyLook').value='';$('batchWatch').checked=false;batchHint()
+ $('artistMsg').textContent='Predictions saved under Archived predictions. Your scan action is still selected.'
  if(artistWaiting)chooseArtist(artistWaiting)
  await showArchives()
 })
-let batchTimer, batchBusy=false, batchKnown=false
+let batchTimer, batchBusy=false, batchKnown=false, preferenceLoaded=false
 function batchHint(){
  const mode=val('batchMode')
+ $('characterOptions').hidden=mode!=='character'
  $('batchHint').textContent=({
+  character:'Save local visual profiles, face details when detected and draft captions. About 1 in 5 images is kept for testing. Images are fetched again only when you import a dataset.',
   test:'Compare predictions at 35% confidence with supported post tags. No lessons saved.',
   learn:'Danbooru only. Reserve roughly 1 in 5 unseen images for testing. Save corrections from the rest.',
-  study:'Count recurring predicted tags across all links. No changes to the tagger.',
+  study:'Find recurring tags. Add representative gallery pages as references, then Analyze all references. Select rendering or lighting tags and use Append selected to influence your prompt.',
   dataset:'Prepare a JSON manifest of source identifiers, suggested captions and confidence scores. Images are not saved.'
  })[mode]
 }
-$('batchMode').onchange=batchHint
+$('findCharacter').onclick=async()=>{
+ const q=val('studyCharacter'),box=$('characterHits'),hint=$('characterHint')
+ box.replaceChildren();hint.textContent='Searching Danbooru…';$('findCharacter').disabled=true
+ try{
+  const list=await api('characterFind',{query:q})
+  if(q!==val('studyCharacter')||batchKnown){hint.textContent='';return}
+  hint.textContent=list.length?'Select a character tag.':'No matching names found.'
+  for(const row of list){
+   const b=document.createElement('button');b.textContent=row.name+' · '+row.count
+   b.onclick=()=>{$('studyCharacter').value=row.name;box.replaceChildren();hint.textContent=''}
+   box.append(b)
+  }
+ }catch(e){hint.textContent=e.message}
+ finally{$('findCharacter').disabled=batchKnown}
+}
+$('batchMode').onchange=()=>{preferenceLoaded=true;batchHint();suggestCharacter()}
+$('studyProfiles').onclick=()=>{openSection('characterPanel');refreshLearning()}
+function suggestCharacter(){
+ if(val('batchMode')!=='character'||val('studyCharacter').trim())return
+ try{
+  const url=new URL(val('batchLinks').trim().split(/\r?\n/)[0])
+  const terms=(url.searchParams.get('tags')||'').split(/\s+/).filter(t=>t&&t!=='solo'&&!t.includes(':')&&!t.startsWith('-'))
+  if(terms.length===1)$('studyCharacter').value=terms[0]
+ }catch{}
+}
 batchHint()
 $('batchLinks').oninput=()=>{
+ suggestCharacter()
  if(/rule34\.xxx/i.test(val('batchLinks')))$('ruleAuth').open=true
 }
+let characterProfiles=[],preparingCharacter=false,stopCharacter=false
+function profileDetails(){
+ const p=characterProfiles.find(p=>p.name===val('profileName'))
+ if(!p)return
+ $('profileStats').textContent=p.train+' training · '+p.held+' held out · '+p.faces+' faces detected · '+(p.ready.length?p.ready.length+' appearance groups ready':'Need 3 training images of the same look')
+ $('profileTraits').textContent='Recurring visual predictions · '+(p.traits.join(', ')||'Waiting for training examples')
+ $('profileResults').textContent=p.tested?
+  'Recognized '+p.hits+' of '+p.tested+' held-out images · '+p.lookHits+' also matched the appearance · '+p.wrong+' other test images misidentified as this character.':
+  'Waiting for a ready profile and held-out images.'
+ const prior=val('profileLook')
+ $('profileLook').replaceChildren(new Option('All appearances',''))
+ for(const [name,[n,h]] of Object.entries(p.counts))$('profileLook').add(new Option(name+' · '+n+' training, '+h+' held out',name))
+ if(Object.hasOwn(p.counts,prior))$('profileLook').value=prior
+}
+function renderProfiles(rows){
+ const prior=val('profileName')
+ characterProfiles=rows
+ $('profileSummary').textContent='Character profiles · '+rows.length+' saved'
+ $('profilePicker').hidden=!rows.length
+ $('profileName').replaceChildren(...rows.map(p=>new Option(p.name,p.name)))
+ if(rows.some(p=>p.name===prior))$('profileName').value=prior
+ profileDetails()
+}
+$('profileName').onchange=()=>{$('profileLook').value='';profileDetails();$('profileProgress').textContent=''}
+$('profileReview').onclick=()=>openSection('training')
+$('profileStop').onclick=()=>{stopCharacter=true}
+function characterStudy(extend){
+ openSection('batchPanel')
+ if($('batchMode').disabled){$('batchStatus').textContent='Archive the completed scan or finish the current queue before starting a new study.';return}
+ preferenceLoaded=true;$('batchMode').value='character';$('studyCharacter').value=extend?val('profileName'):''
+ $('studyLook').value=extend?val('profileLook'):''
+ batchHint();$('studyCharacter').focus()
+}
+$('newCharacter').onclick=()=>characterStudy(false)
+$('extendCharacter').onclick=()=>characterStudy(true)
+$('forgetCharacter').onclick=async()=>{
+ const name=val('profileName')
+ if(!name||!confirm('Forget '+name+' and its learned examples on this PC? Imported references and archives stay saved.'))return
+ try{
+  await api('characterForget',{name})
+  $('profileNotice').textContent='Profile removed. Reanalyze references to refresh previous suggestions.'
+  await refreshLearning()
+ }catch(e){$('profileNotice').textContent=e.message}
+}
+function balancedExamples(rows){
+ const train=rows.filter(r=>r.role==='train'),hold=rows.filter(r=>r.role==='holdout'),out=[]
+ let i=0,j=0
+ while(i<train.length||j<hold.length){
+  if(j<hold.length&&(i===train.length||out.length%5===1))out.push(hold[j++])
+  else out.push(train[i++])
+ }
+ return out
+}
+async function prepareCharacter(){
+ if(importing||preparingCharacter||scanning||sourceBusy||active)throw Error('Finish the current job before importing.')
+ const name=val('profileName'),look=val('profileLook'),limit=num('profileLimit'),message=$('profileProgress')
+ if(!name||!Number.isSafeInteger(limit)||limit<1)throw Error('Choose a character and a positive whole number of images.')
+ const room=Math.min(limit,referenceLimit()-refs.length)
+ if(!(room>0))throw Error('Increase the reference limit or open a new project.')
+ if(refs.some(r=>['train','holdout'].includes(characterItems.get(r)?.role)&&r.identity!==name))
+  throw Error('This project has another or unconfirmed training identity. Use a fresh project to keep them separate.')
+ const controls=['profilePrepare','profileName','profileLook','profileLimit','forgetCharacter','trainTarget','remove','clear','loadStyle','projectExport','pick','folder','startPrep']
+ const restore=controls.map(k=>$(k).disabled)
+ controls.forEach(k=>$(k).disabled=true)
+ preparingCharacter=importing=true;stopCharacter=false;$('profileStop').hidden=false
+ let added=0,skipped=0,reason='',first=refs.length
+ try{
+  message.textContent='Checking source list…'
+  const rows=await api('characterManifest',{name,look})
+  const seen=new Set(refs.map(r=>r.pageIdentity))
+  const queue=balancedExamples(rows.filter(r=>!seen.has('dan:'+r.post)))
+  if(!queue.length){message.textContent='No new images in this group.';return}
+  for(const r of queue){
+   if(stopCharacter||added>=room)break
+   message.textContent='Fetching '+(added+skipped+1)+' of '+queue.length+' · '+added+' added'
+   try{
+    const {content,ext}=await api('characterFile',{name,post:r.post})
+    const file=new File([Uint8Array.from(atob(content),c=>c.charCodeAt(0))],'dan-'+r.post+'.'+ext,{type:'image/'+(ext==='jpg'?'jpeg':ext),lastModified:0})
+    const url=URL.createObjectURL(file)
+    try{
+     const im=await getImage(url)
+     if(im.naturalWidth*im.naturalHeight>40000000)throw Error('Image too large.')
+     const item={name:file.name,file,signature:file.name+'|'+file.size+'|0',identity:name,
+      collection:name+' · '+r.look,pageIdentity:'dan:'+r.post,f:{0:features(im)},boxes:{}}
+     refs.push(item);characterItems.set(item,{role:r.role,caption:r.caption});added++
+    }finally{URL.revokeObjectURL(url)}
+   }catch(e){
+    skipped++;reason=e.message
+    if(/429|connection|reach Danbooru|rate limit/i.test(reason)||skipped>=5)break
+   }
+   if(!stopCharacter&&added<room)await new Promise(resolve=>setTimeout(resolve,1200))
+  }
+  message.textContent=(stopCharacter?'Stopped · ':'')+added+' added · '+skipped+' skipped. '+(reason||'Review the images, captions and holdouts before export.')
+ }finally{
+  controls.forEach((k,i)=>$(k).disabled=restore[i])
+  preparingCharacter=importing=false;$('profileStop').hidden=true
+  if(added){
+   refreshRefs(first);selectTraining('character')
+   if(!val('trigger').trim())$('trigger').value=('char_'+name.replace(/[^a-z0-9]+/gi,'_').replace(/_+$/,'')).slice(0,80)
+   $('profileReview').hidden=false;showProject()
+  }
+ }
+}
+$('profilePrepare').onclick=()=>prepareCharacter().catch(e=>$('profileProgress').textContent=e.message)
+
 function renderLearning(d){
+ renderProfiles(d.profiles||[])
  const latest=d.runs[0], pct=v=>v==null?'—':v.toFixed(1)+'%'
  const metrics=([hit,pred,truth])=>[pred?100*hit/pred:null,truth?100*hit/truth:null,pred+truth?200*hit/(pred+truth):null]
  const add=(parent,tag,text='')=>{
@@ -1577,7 +1744,7 @@ function renderLearning(d){
  for(const [name,value] of [['Lifetime lessons',d.lifetime],['Saved lessons',d.saved],['Paused tags',d.paused.length]]){
   const card=add(stats,'div');add(card,'b',value.toLocaleString());add(card,'small',name)
  }
- $('learnHealth').textContent='Waiting for a comparison'
+ $('learnHealth').textContent='General tags · Waiting for a comparison'
  $('learnSummary').textContent='Run a Danbooru batch with Check and learn or Test only. Studio compares predictions with labels on images excluded from learning.'
  $('learnHistory').hidden=!latest
  if(latest){
@@ -1639,7 +1806,7 @@ setInterval(()=>{if(!document.hidden&&$('analyzer').open&&$('refPane').open)refr
 function renderBatch(r){
  const q=r.queue,active=!!r.active
  $('archiveScan').hidden=!q?.finished||active
- for(const id of ['batchLinks','batchPages','batchMode','batchWatch'])$(id).disabled=!!q
+ for(const id of ['batchLinks','batchPages','batchMode','batchWatch','studyCharacter','studyLook','findCharacter'])$(id).disabled=!!q
  $('browseMatches').hidden=!q?.sources?.some(x=>x.site==='eh')
  $('batchGo').hidden=!!q;$('batchPause').hidden=!active
  $('batchResume').hidden=!q||active||q.finished
@@ -1649,13 +1816,18 @@ function renderBatch(r){
  $('batchProgress').hidden=!q
  $('batchCounts').textContent=''
  $('batchStatus').textContent=r.message||'Ready'
- if(!q){batchKnown=false;return}
+ if(!q){
+  if(!preferenceLoaded&&r.preferred){$('batchMode').value=r.preferred;preferenceLoaded=true;batchHint();suggestCharacter()}
+  batchKnown=false;return
+ }
  if(!batchKnown){
   $('batchLinks').value=q.sources.map(x=>{
    if(x.site==='eh')return x.url+(x.start>1?'?p='+(x.start-1):'')
    if(x.site==='r34')return 'https://rule34.xxx/index.php?page=post&'+(x.post?'s=view&id='+x.post:'s=list&tags='+encodeURIComponent(x.tags)+'&pid='+x.offset)
    return 'https://danbooru.donmai.us/'+(x.post?'posts/'+x.post:x.artist?'artists/'+x.artist:'posts?tags='+encodeURIComponent(x.tags)+'&page='+x.start)
   }).join('\n')
+  $('characterHits').replaceChildren();$('characterHint').textContent=''
+  preferenceLoaded=true;$('studyCharacter').value=q.character||'';$('studyLook').value=q.look||''
   $('batchPages').value=q.pages;$('batchMode').value=q.mode;$('batchWatch').checked=q.watch
   $('ruleAuth').open=!active&&q.sources.some(x=>x.site==='r34')
   batchHint();batchKnown=true
@@ -1667,6 +1839,7 @@ function renderBatch(r){
  $('batchProgress').value=q.finished?$('batchProgress').max:q.index*q.pages+q.page
  $('batchCounts').textContent=[q.scanned+' pages read',q.checked+' analyzed',q.duplicates+' duplicates',q.skipped+' skipped',q.learned+' learned',q.held+' held out'].join(' · ')
  const line=t=>{const p=document.createElement('p');p.textContent=t;box.append(p)}
+ if(q.mode==='character')line(q.character+' · '+q.look+' · Open character profiles to check recognition and prepare a LoRA dataset.')
  if(q.top.length)line('Recurring predictions · '+q.top.map(([k,v])=>k+' ('+v+')').join(', '))
  for(const [name,[hits,predicted,truth]] of Object.entries(q.metrics)){
   const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—'
@@ -1683,13 +1856,14 @@ async function batchAction(op){
  try{
   let args={}
   if(op==='batchStart'||op==='batchResume'){
-   args={links:val('batchLinks'),pages:num('batchPages'),mode:val('batchMode'),watch:$('batchWatch').checked,
+   args={character:canon(val('studyCharacter')),look:val('studyLook'),links:val('batchLinks'),pages:num('batchPages'),mode:val('batchMode'),watch:$('batchWatch').checked,
     uid:val('ruleUser'),secret:val('ruleSecret')}
    $('ruleSecret').value=''
   }
   const r=await api(op,args)
   active=r.active
   renderBatch(r)
+  if(!active&&r.queue?.mode==='character')refreshLearning()
   if(!active||op==='batchStart'||r.queue?.mode==='learn')showArchives().catch(e=>note(e.message))
   if(!r.queue&&artistWaiting&&op==='batchClear'){
    const row=artistWaiting;setTimeout(()=>chooseArtist(row),0)
@@ -1869,7 +2043,7 @@ async function listTitles(rule,offset=0){
    if(batchKnown)throw Error('Export and clear the previous batch before adding a gallery.')
    const current=val('batchLinks').trim().split('\n').filter(Boolean)
    openBatch([...new Set([...current,item.link])].join('\n'))
-   $('batchMode').value='study';batchHint()
+   preferenceLoaded=true;$('batchMode').value='study';batchHint()
   }),watchButton('Copy link',async()=>{await navigator.clipboard.writeText(item.link);$('watchMsg').textContent='Gallery link copied.'}))
   box.append(entry)
  }

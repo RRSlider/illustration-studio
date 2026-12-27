@@ -436,5 +436,46 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(el('learnGraph').querySelectorAll('i').length,2)
  assert.match(el('learnCompare').textContent,/65.9%/)
  console.log('Learning dashboard, health, history and paused tags passed')
+ const charFetch=w.fetch
+ w.fetch=async(url,opts)=>{
+  const d=JSON.parse(opts.body)
+  const fixture={
+   characterFind:[{name:'hero_(series)',count:50}],
+   batchArchive:{preferred:'character'},batchArchives:{archives:[],lessons:4},
+   characterManifest:[{post:1,role:'train',look:'A',caption:'hood'},{post:2,role:'holdout',look:'A',caption:'coat'}],
+   characterFile:{content:'YWJj',ext:'png'}
+  }
+  if(!fixture[d.action])return charFetch(url,opts)
+  return {ok:true,headers:{get:()=> 'application/json'},json:async()=>fixture[d.action]}
+ }
+ go("preferenceLoaded=false;renderBatch({preferred:'learn'})")
+ assert.equal(el('batchMode').value,'learn')
+ el('batchLinks').value='https://danbooru.donmai.us/posts?tags=hero_%28series%29'
+ el('batchMode').value='character';el('batchMode').onchange()
+ assert.equal(el('studyCharacter').value,'hero_(series)')
+ assert(!el('characterOptions').hidden)
+ el('studyCharacter').value='her';await el('findCharacter').onclick()
+ el('characterHits').firstChild.click()
+ assert.equal(el('studyCharacter').value,'hero_(series)')
+ await el('archiveScan').onclick()
+ assert.equal(el('batchMode').value,'character')
+ assert.equal(el('studyCharacter').value,'')
+ go("renderProfiles([{name:'hero',train:6,held:2,faces:4,ready:['A'],traits:['hood'],counts:{A:[6,2]},tested:2,hits:1,lookHits:1,wrong:0}])")
+ assert.match(el('profileResults').textContent,/1 of 2/)
+ go("refs=[];active=false;selectTraining('character');$('trigger').value='';selectTraining('style');$('limitMode').selectedIndex=0")
+ w.File=File
+ await go('prepareCharacter()')
+ assert.equal(go('refs.length'),2,el('profileProgress').textContent)
+ assert.equal(go('trainingTarget'),'character')
+ assert.equal(el('trigger').value,'char_hero')
+ const charZip=Buffer.from(await (await go('buildProject()')).arrayBuffer())
+ assert(charZip.includes(Buffer.from('char_hero, hood')))
+ assert(charZip.includes(Buffer.from('holdout/00002.png')))
+ await go('prepareCharacter()')
+ assert.equal(go('refs.length'),2)
+ go("refs[0].characterScores={full:{}};refs[0].localMatches=[{score:.88,name:'hero',look:'A'}];$('scanView').selectedIndex=0;$('nameCut').value='80';renderNames()")
+ assert.match(el('nameChoices').textContent,/Local · hero/)
+ w.fetch=charFetch
+ console.log('Character lookup, archive preference, local recognition and LoRA dataset import passed')
  await tick();assert.deepEqual(errors,[]);console.log('Blind check, cutoff, selection and frequency passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

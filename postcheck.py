@@ -63,7 +63,7 @@ def media_url(url, sizes):
     return bool(hit and hit[1] in sizes)
 
 
-def load(pid):
+def load(pid, character=None, appearance=None):
     try:
         d = json.loads(read(f"https://danbooru.donmai.us/posts/{pid}.json", 2000000))
     except ValueError as exc:
@@ -75,6 +75,12 @@ def load(pid):
     tags = set(d.get("tag_string_general", "").split())
     if not tags:
         raise SkipPost("No general tags to compare.")
+    if character:
+        names = set(d.get("tag_string_character", "").split())
+        if character not in names:
+            raise SkipPost("Requested character tag absent.")
+        if "solo" not in tags or names - {character, appearance}:
+            raise SkipPost("Use solo posts with only the selected character and optional appearance tag.")
     original = d.get("file_url")
     sample = d.get("large_file_url")
     if not original and not sample and not d.get("preview_file_url"):
@@ -111,6 +117,8 @@ def load(pid):
             raise
         if url == original and d.get("file_size") and len(img) != d["file_size"]:
             raise ValueError("Incomplete image download.")
+        if character:
+            return img, tags, url.rsplit(".", 1)[-1]
         return img, tags
     raise SkipPost("Image unavailable or over the download limit.")
 
@@ -329,3 +337,136 @@ def forget(pid):
     with database() as db:
         db.execute("DELETE FROM lessons WHERE post=?", (pid,))
         return db.execute("SELECT count(*) FROM lessons").fetchone()[0]
+
+# Character learning is independent of general-tag calibration and built-in names.
+def profile_tables(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS character_examples(
+        post INTEGER PRIMARY KEY, digest TEXT UNIQUE, name TEXT, look TEXT,
+        held INTEGER, features TEXT, caption TEXT, ext TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS character_stats(
+        name TEXT PRIMARY KEY, summary TEXT, model TEXT)""")
+
+
+def unit(values):
+    norm = math.sqrt(sum(v*v for v in values.values())) or 1
+    return {k: v/norm for k, v in values.items()}
+
+
+def descriptor(parts):
+    return {key: unit({k: math.sqrt(v) for k, v in values.items()
+                       if k not in ("solo", "1girl", "1boy", "looking_at_viewer")})
+            for key, values in parts.items() if values}
+
+
+def similarity(a, b):
+    total = weight = 0
+    for key, w in (("tags", 4), ("color", 2), ("detail", 4), ("face", 2), ("eyes", 1)):
+        if a.get(key) and b.get(key):
+            total += w * sum(v*b[key].get(k, 0) for k, v in a[key].items())
+            weight += w
+    return round(total / weight, 4) if weight else 0
+
+
+def models(db):
+    return {name: json.loads(model) for name, model in
+            db.execute("SELECT name,model FROM character_stats WHERE model!='{}'")}
+
+
+def rank_profiles(vector, profiles):
+    matches = []
+    for name, looks in profiles.items():
+        score, look = max((similarity(vector, center), label) for label, center in looks.items())
+        matches.append(dict(name=name, look=look, score=score))
+    return sorted(matches, key=lambda m: (-m["score"], m["name"]))[:3]
+
+
+def rebuild_profiles(db, name):
+    # Compute a separate normalized mean per look, with no held-out images.
+    from collections import Counter, defaultdict
+    groups = defaultdict(dict)
+    counts = {}
+    train = held = faces = 0
+    for look, test, data in db.execute(
+            "SELECT look,held,features FROM character_examples WHERE name=?", (name,)):
+        parts = json.loads(data)
+        counts.setdefault(look, [0, 0])[test] += 1
+        faces += int("face" in parts)
+        if test:
+            held += 1
+            continue
+        train += 1
+        for key, values in parts.items():
+            groups[look].setdefault(key, Counter()).update(values)
+    if train + held:
+        centers = {look: {k: unit(c) for k, c in parts.items()}
+                   for look, parts in groups.items() if counts[look][0] >= 3}
+        traits = Counter()
+        for group in groups.values():
+            traits.update(group.get("tags", {}))
+        summary = dict(name=name, train=train, held=held, faces=faces, counts=counts,
+                       traits=[k for k, _ in traits.most_common(8)], ready=list(centers))
+        db.execute("INSERT OR REPLACE INTO character_stats VALUES(?,?,?)",
+                   (name, json.dumps(summary), json.dumps(centers)))
+    else:
+        db.execute("DELETE FROM character_stats WHERE name=?", (name,))
+    # Re-score every holdout against all eligible identities, including competitors.
+    profiles = models(db)
+    summaries = {k: dict(json.loads(v), hits=0, wrong=0, tested=0, lookHits=0)
+                 for k, v in db.execute("SELECT name,summary FROM character_stats")}
+    for actual, look, data in db.execute(
+            "SELECT name,look,features FROM character_examples WHERE held=1"):
+        if actual not in profiles:
+            continue
+        row = summaries[actual]
+        row["tested"] += 1
+        best = rank_profiles(json.loads(data), profiles)[0]
+        if best["score"] >= 0.70:
+            if best["name"] == actual:
+                row["hits"] += 1
+                row["lookHits"] += int(best["look"] == look)
+            else:
+                summaries[best["name"]]["wrong"] += 1
+    db.executemany("UPDATE character_stats SET summary=? WHERE name=?",
+                   [(json.dumps(v), k) for k, v in summaries.items()])
+
+
+def profile_list(db):
+    profile_tables(db)
+    return [json.loads(v) for v, in db.execute("SELECT summary FROM character_stats ORDER BY name")]
+
+
+def character_file(d):
+    with database() as db:
+        profile_tables(db)
+        row = db.execute("SELECT name,look,digest,ext FROM character_examples WHERE post=?",
+                         (d["post"],)).fetchone()
+    if not row or row[0] != d["name"]:
+        raise ValueError("Character example unavailable. Refresh the dashboard.")
+    data, _, ext = load(d["post"], row[0], row[1])
+    if hashlib.sha256(data).hexdigest() != row[2] or ext != row[3]:
+        raise SkipPost("The source image changed. Skipped for review.")
+    return dict(content=base64.b64encode(data).decode(), ext=ext)
+
+
+def character_manifest(d):
+    with database() as db:
+        profile_tables(db)
+        return [dict(post=p, look=l, role="holdout" if h else "train", caption=c)
+                for p, l, h, c in db.execute(
+                    "SELECT post,look,held,caption FROM character_examples WHERE name=? ORDER BY post",
+                    (d["name"],)) if not d.get("look") or l == d["look"]]
+
+
+def character_find(query):
+    q = query.strip().lower().replace(" ", "_")
+    if not re.fullmatch(r"[\w][\w.()'!+-]{1,149}", q):
+        raise ValueError("Type at least two letters of a character name.")
+    rows = artist_api("tags", {
+        "search[name_matches]": "*" + q + "*", "search[category]": 4,
+        "search[order]": "count", "limit": 12,
+        "only": "name,category,post_count,is_deprecated",
+    })
+    return [dict(name=r["name"], count=r["post_count"]) for r in rows
+            if r.get("category") == 4 and not r.get("is_deprecated")
+            and r.get("post_count", 0) > 0 and q in r.get("name", "")
+            and re.fullmatch(r"[\w][\w.()'!+-]{0,149}", r["name"])]

@@ -92,7 +92,47 @@ def character_scores(rows, scores):
     return dict(sorted(candidates, key=lambda pair: -pair[1])[:3])
 
 
-def predict(b, file):
+@lru_cache(maxsize=1)
+def face_detector():
+    # The tagger subprocess uses -I. Load only the sibling desktop detector.
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("vision", Path(__file__).with_name("vision.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.Detector()
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+def profile_features(data, raw):
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    def palette(image):
+        hsv = np.asarray(image.resize((48, 48)).convert("HSV"))
+        counts = np.histogramdd(hsv.reshape(-1, 3), bins=(12, 3, 3), range=((0, 256),)*3)[0]
+        return {str(i): int(v) for i, v in enumerate(counts.flat) if v}
+
+    im = Image.fromarray(data[0]).convert("RGB")
+    # Ignore white padding when estimating the global palette.
+    profile = {"tags": raw, "color": palette(im.crop((64, 64, 384, 384)))}
+    detector = face_detector()
+    if detector:
+        faces = detector.boxes(im, "face")
+        if len(faces) == 1:
+            face = im.crop(faces[0])
+            if min(face.size) >= 24:
+                profile["face"] = palette(face)
+                eyes = detector.boxes(face, "eye")
+                if eyes:
+                    profile["eyes"] = palette(face.crop(max(eyes, key=lambda b: (b[2]-b[0])*(b[3]-b[1]))))
+                crop = ImageOps.pad(face.convert("RGBA"), (448, 448), color="white")
+                profile["detail"] = predict(crop.tobytes(), False)["raw"]
+    return profile
+
+
+def predict(b, file, profile=False):
     import numpy as np
 
     if file:
@@ -120,11 +160,14 @@ def predict(b, file):
         for r, v in zip(rows, y)
         if r["category"] == "0" and v >= 0.05
     }
-    return (
+    result = (
         dict(raw=raw, preview=base64.b64encode(preview.getvalue()).decode())
         if file
         else dict(raw=raw, characters=character_scores(rows, y))
     )
+    if profile:
+        result["profile"] = profile_features(data, raw)
+    return result
 
 
 def serve():
@@ -141,7 +184,7 @@ def serve():
         if len(data) != size:
             return
         try:
-            reply = {"result": predict(data, header[0] == 1)}
+            reply = {"result": predict(data, bool(header[0] & 1), bool(header[0] & 2))}
         except Exception:
             reply = {
                 "error": "Unable to analyze this image. Check the file, memory and Tagger setup."
@@ -180,15 +223,15 @@ def release(timer=None):
 atexit.register(release)
 
 
-def analyze(data, file=False, *, characters=False):
+def analyze(data, file=False, *, characters=False, profile=False):
     import base64
 
     return analyze_bytes(
-        base64.b64decode(data, validate=True), file, characters=characters
+        base64.b64decode(data, validate=True), file, characters=characters, profile=profile
     )
 
 
-def analyze_bytes(b, file=False, *, characters=False):
+def analyze_bytes(b, file=False, *, characters=False, profile=False):
     global _worker, _idle
     executable = python
     if not executable.exists() and (
@@ -225,7 +268,7 @@ def analyze_bytes(b, file=False, *, characters=False):
         timeout.daemon = True
         timeout.start()
         try:
-            p.stdin.write(bytes([int(file)]) + len(b).to_bytes(4, "big"))
+            p.stdin.write(bytes([int(file) | (2 if profile else 0)]) + len(b).to_bytes(4, "big"))
             p.stdin.write(b)
             p.stdin.flush()
             reply = json.loads(p.stdout.readline())
