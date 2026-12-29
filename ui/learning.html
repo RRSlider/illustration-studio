@@ -1,4 +1,27 @@
 <div id="spaceLearning" role="tabpanel" aria-labelledby="learningTab" hidden>
+<details class="box" id="quickPanel">
+<summary>Quick Review · Check uncertain tags</summary>
+<p>Review one tag per image from saved Danbooru lessons. Previews load from Danbooru and may include any rating in your scans. Your votes stay on this computer.</p>
+<div id="qrSetup">
+<div class="grid">
+<label>Category<select id="qrGroup"><option>Mixed</option><option>Face and eyes</option><option>Framing</option><option>Lighting</option><option>Style</option><option>Rendering</option><option>Pose</option><option>Clothing</option></select></label>
+<label>Images<select id="qrSize"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+</div>
+<button id="qrStart" class="primary">Start review</button>
+</div>
+<button id="qrResume" hidden>Resume review</button>
+<small id="qrStatus" role="status"></small>
+<dialog id="qrDialog" aria-labelledby="qrQuestion">
+<div class="row"><strong id="qrCount"></strong><button id="qrUndo">Undo · Ctrl+Z</button><button id="qrPause">Pause · Esc</button></div>
+<progress id="qrProgress" aria-label="Review progress"></progress>
+<h2 id="qrQuestion" aria-live="polite"></h2>
+<div id="qrImages"><img id="qrFull" alt="Full image"><img id="qrFace" alt="Face detail" hidden></div>
+<div id="qrAnswers"><button id="qrNo">← No</button><button id="qrUnsure">↓ Unsure</button><button id="qrYes" class="primary">Yes →</button></div>
+<p id="qrNotice" role="status"></p>
+<div class="row"><button id="qrRetry" hidden>Retry image</button><button id="qrSkip" hidden>Skip unavailable image</button></div>
+<small id="qrLast"></small>
+</dialog>
+</details>
 <details class="box" id="learningPanel">
 <summary>Learning Dashboard · Tag accuracy and automatic rollback</summary>
 <div class="row"><strong id="learnHealth" role="status">Loading…</strong><button id="learnRefresh">Refresh</button></div>

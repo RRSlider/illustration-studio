@@ -95,7 +95,7 @@ body:not([data-space=references]) #previewPair{grid-template-columns:minmax(0,1f
 #spaceLearning{grid-template-columns:repeat(2,minmax(0,1fr))}
 #spaceReferences{grid-column:1;grid-row:1}
 body[data-space=references] #refPane{grid-column:2}
-#analyzer,#learningPanel,#training,#batchPanel,#mixer{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:0 0 14px}
+#analyzer,#quickPanel,#learningPanel,#training,#batchPanel,#mixer{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:0 0 14px}
 #workbench summary,#spaceLearning summary{overflow-wrap:anywhere}
 #workbench details,#spaceLearning details,.tourTarget,#workbench canvas,#pickVisual{scroll-margin-top:154px}
 .mgStage{top:136px}
@@ -127,7 +127,7 @@ body[data-space=references] #refPane{grid-column:2}
  #workspaceTabs [aria-selected=true]{bottom:0}
  #workspaceTabs [data-working]::after{right:4px;top:5px}
  #workbench details,#spaceLearning details,.tourTarget,#workbench canvas,#pickVisual{scroll-margin-top:110px}
- #analyzer,#learningPanel,#training,#batchPanel,#mixer,#refPane{padding:12px}
+ #analyzer,#quickPanel,#learningPanel,#training,#batchPanel,#mixer,#refPane{padding:12px}
 }
 @media(max-width:410px){#workspaceTabs svg{display:none}}
 @media(min-width:681px) and (max-width:805px){#workspaceTabs svg{display:none}}
@@ -202,3 +202,17 @@ select option:disabled{color:var(--sub)}
 #danRows strong{color:var(--text)}
 #danRows button{display:block;margin:8px 0 3px;font-size:14px;padding:5px 10px}
 #danRows small{display:block;overflow-wrap:anywhere}
+
+#quickPanel{grid-column:1/-1}
+#qrSetup{max-width:560px}
+#qrDialog{width:min(850px,96vw);max-height:96vh;overflow:auto;padding:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
+#qrDialog::backdrop{background:#080d12cc}
+#qrCount{margin-right:auto}
+#qrDialog progress{display:block;width:100%;height:6px;margin-top:12px;accent-color:var(--accent)}
+#qrQuestion{margin:12px 0;font-size:21px;text-align:center;overflow-wrap:anywhere}
+#qrImages:not([hidden]){display:flex;height:clamp(150px,50vh,620px);background:var(--bg);gap:8px;border-radius:8px;overflow:hidden}
+#qrImages img{flex:1;min-width:0;width:100%;height:100%;object-fit:contain}
+#qrAnswers:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+#qrAnswers button{min-height:48px}
+#qrNotice{white-space:pre-line;margin:8px 0}
+#qrStatus,#qrLast{display:block;margin-top:8px}

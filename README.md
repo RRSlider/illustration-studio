@@ -390,3 +390,11 @@ For a separate source checkout, run `git clone --branch v0.1.0-preview.2 https:/
 ## Development checks
 
 Edit the sources in `ui/` and the Python runtime. Run `python ui/build.py` to regenerate the self-contained `index.html` used by previous desktop updaters. Commit the sources and rebuilt file together. With the desktop dependencies and jsdom 26 installed, `python ci/check.py` runs bundle verification, Python tests, interface tests and an isolated Qt startup check. The workflow template in `ci/checks.yml.example` targets Windows and Linux on development.
+
+### Quick Review
+
+Open **Learning → Quick Review** and pick a category and batch size. Studio ranks saved Danbooru lessons by disagreements and uncertainty, then varies the tags and shows one question per image. It can offer fewer questions if there are few matching lessons. Previews can include all ratings in the scanned sources. Studio requests those public posts again and checks each image against its saved digest. It keeps a small preview cache in memory. No personal reference is sent.
+
+Use **← No**, **↓ Unsure**, or **→ Yes** to save and advance. **Esc** pauses. **Ctrl+Z** or **Undo** returns to the previous question, including after completion until you start another batch. Retry or skip unavailable images. A skip leaves the question eligible for a future batch. Unsure retires the image and tag pair without changing scores.
+
+Yes and No add a bounded adjustment per tag to learned full-image scans. Paused tags stay paused. The original tagger, Danbooru labels and existing personal reviews stay intact. Results compare the current scoring with and without this batch's votes on the same held-out tag candidates. Small samples and missing source labels can make these numbers noisy.

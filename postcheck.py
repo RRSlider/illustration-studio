@@ -4,7 +4,7 @@ import re, json, math, sqlite3, hashlib, contextlib
 from pathlib import Path
 from urllib import request, parse, error
 import tagger
-import time, threading, base64
+import time, threading, base64, secrets
 from functools import lru_cache
 
 dbfile = Path.home() / ".local/share/illustration-studio-dev/wd-vit-v3.sqlite"
@@ -284,6 +284,8 @@ def database():
         db.execute("CREATE TABLE IF NOT EXISTS visual_fit(id INTEGER PRIMARY KEY, data TEXT)")
         db.execute("CREATE TRIGGER IF NOT EXISTS invalidate_visual AFTER DELETE ON lessons "
                    "BEGIN DELETE FROM visual_fit; END")
+        db.execute("CREATE TABLE IF NOT EXISTS quick_session(id INTEGER PRIMARY KEY,data TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS quick_votes(digest TEXT,tag TEXT,vote INTEGER CHECK(vote IN(-1,0,1)),session TEXT,PRIMARY KEY(digest,tag))")
         db.commit()  # Complete initial migration before callers start their transactions.
         yield db
 
@@ -605,17 +607,8 @@ def upload_scores(db, pixels, raw, *, compare=False, measurements=None, source_d
         _uploads[digest] = (frozenset(raw), features)
         if len(_uploads) > 256:
             del _uploads[next(iter(_uploads))]
-    scores = adjusted(db, raw)
-    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
-    for group, weights in visual_model(db).get("weights", {}).items():
-        for tag, fit in weights.items():
-            if tag not in paused and raw.get(tag, 0) >= .05:
-                scores[tag] = visual_predict(fit, visual_features(group, raw, tag), raw[tag])
-    gallery_scores(db, scores)
-    # Separate bounded log-odds adjustment for local scans only. A tie is neutral.
-    for tag, net, n in db.execute("SELECT tag,sum(vote),count(*) FROM upload_feedback GROUP BY tag"):
-        if tag in scores and tag not in paused:
-            scores[tag] = shift(scores[tag], .6 * net / (4 + n))
+    ctx, human = quick_context(db), quick_offsets(db)
+    scores = {tag:quick_score(ctx,raw,tag,human) for tag in raw}
     votes = dict(db.execute("SELECT tag,vote FROM upload_feedback WHERE digest=?", (digest,)))
     memory = memory_suggestions(db, digest, features, scores, votes)
     result = dict(scores=scores, uploadDigest=digest, feedback=votes, memory=memory)
@@ -841,3 +834,211 @@ def character_find(query):
             if r.get("category") == 4 and not r.get("is_deprecated")
             and r.get("post_count", 0) > 0 and q in r.get("name", "")
             and re.fullmatch(r"[\w][\w.()'!+-]{0,149}", r["name"])]
+
+
+# Quick Review keeps human decisions apart from the source and test labels.
+FACE_TAG = re.compile(r"(^|_)(eyes?|pupils?|eyelashes|eyebrows?|eyeliner|eyelids?|mouth|lips|teeth|smile|blush|nose|fangs?|wink|heterochromia|freckles|frown|face)($|_)")
+REVIEW_GROUPS = ("Mixed", "Face and eyes", "Framing", "Lighting", "Rendering", "Style", "Pose", "Clothing")
+REVIEW_PATTERNS = {
+    "Face and eyes": FACE_TAG,
+    "Pose": re.compile(r"standing|sitting|kneeling|squatting|lying|leaning|walking|running|jumping|arms?_|legs?_|hands?_|pose|bending"),
+    "Clothing": re.compile(r"shirt|dress|skirt|pants|shorts|jacket|coat|uniform|sleeve|collar|gloves|socks|shoes|boots|hat|ribbon|jewelry|earrings"),
+}
+
+
+def quick_offsets(db, exclude=""):
+    return {tag: .8*net/(4+n) for tag, net, n in db.execute(
+        "SELECT tag,sum(vote),count(*) FROM quick_votes WHERE vote!=0 AND session!=? GROUP BY tag",
+        (exclude,))}
+
+
+def quick_context(db):
+    base = offsets(db)
+    paused = {t for t, in db.execute("SELECT tag FROM paused_tags")}
+    feedback = {t: .6*net/(4+n) for t, net, n in db.execute(
+        "SELECT tag,sum(vote),count(*) FROM upload_feedback GROUP BY tag")}
+    fits = {t:(group,fit) for group,weights in visual_model(db).get("weights",{}).items()
+            for t,fit in weights.items()}
+    return base, paused, feedback, fits, gallery_status(db)["shifts"]
+
+
+def quick_score(ctx, raw, tag, votes):
+    base, paused, feedback, fits, gallery = ctx
+    p = raw[tag]
+    if tag not in paused:
+        if tag in fits and p >= .05:
+            group, fit = fits[tag]
+            p = visual_predict(fit, visual_features(group, raw, tag), p)
+        else:
+            p = shift(p, base.get(tag,0))
+    p = shift(p, gallery.get(tag,0))
+    if tag not in paused:
+        p = shift(p, votes.get(tag,0))
+        p = shift(p, feedback.get(tag,0))
+    return p
+
+
+def quick_plan(db, group, size):
+    if group not in REVIEW_GROUPS or type(size) is not int or size not in (10,25,50,100):
+        raise ValueError("Choose a review category and batch size.")
+    ctx, human = quick_context(db), quick_offsets(db)
+    seen = set(db.execute("SELECT digest,tag FROM quick_votes"))
+    ranked = []
+    for pid,digest,data in db.execute("SELECT post,digest,votes FROM lessons WHERE post>0 ORDER BY post"):
+        labels = json.loads(data)
+        raw = {t:round(1-v if v>=0 else -v/.35,4) for t,v in labels.items()}
+        best = None
+        for t,p in raw.items():
+            if (digest,t) in seen or t in ctx[1] or t in ('artist_name','signature','watermark','commentary_request'):
+                continue
+            if group in FIT_GROUPS and t not in FIT_GROUPS[group]:
+                continue
+            if group in REVIEW_PATTERNS and not REVIEW_PATTERNS[group].search(t):
+                continue
+            if p < .12 and labels[t]<0 and t not in ctx[3]:
+                continue
+            score = quick_score(ctx,raw,t,human)
+            guess, listed = score>=.35, labels[t]>=0
+            mismatch = guess != listed
+            distance = abs(score-.35)
+            if not mismatch and distance>.09 and guess==(p>=.35):
+                continue
+            priority = (2 if mismatch and guess else 1 if mismatch else 0)
+            priority += .6*(guess!=(p>=.35)) + .5-min(.5,distance)
+            candidate = (priority,t,score,listed)
+            if best is None or candidate>best:
+                best=candidate
+        if best:
+            priority,t,score,listed=best
+            ranked.append((priority,pid,digest,t,score,listed))
+    # Interleave tags to avoid a single common question dominating a batch.
+    counts, pool = {}, []
+    for rank,pid,digest,t,score,listed in sorted(ranked,reverse=True):
+        repeat = counts.get(t,0)
+        counts[t] = repeat+1
+        pool.append((rank-.28*repeat,dict(post=pid,digest=digest,tag=t,score=score,listed=listed)))
+    items=[item for _,item in sorted(pool,key=lambda r:-r[0])[:size]]
+    if not items:
+        raise ValueError("No more uncertain predictions here. Try another category or learn more posts.")
+    return dict(session=secrets.token_hex(16), group=group,
+                items=items, answers=[])
+
+
+def quick_report(db, session):
+    # Same independent images and current model on both sides. Only this
+    # session's votes differ. Never train on the replay images.
+    tags = {t for t, in db.execute("SELECT tag FROM quick_votes WHERE session=? AND vote!=0",(session,))}
+    if not tags:
+        return dict(images=0,unchanged=True)
+    ctx=quick_context(db)
+    variants=[quick_offsets(db,session),quick_offsets(db)]
+    counts=[[0,0,0],[0,0,0]]
+    images=0
+    for data, in db.execute("SELECT sample FROM gallery_checks WHERE digest NOT IN (SELECT digest FROM lessons) AND digest NOT IN (SELECT digest FROM quick_votes)"):
+        sample=json.loads(data)
+        subset=tags.intersection(sample)
+        if not subset:
+            continue
+        images+=1
+        raw={t:v[0] for t,v in sample.items()}
+        for tag in subset:
+            truth=sample[tag][1]
+            for votes,row in zip(variants,counts):
+                guess=quick_score(ctx,raw,tag,votes)>=.35
+                row[0]+=int(guess and truth)
+                row[1]+=int(guess)
+                row[2]+=int(truth)
+    return dict(images=images,counts=counts)
+
+
+@lru_cache(maxsize=3)
+def quick_image(pid,digest,zoom):
+    import io
+    from PIL import Image,ImageOps
+    data,_=load(pid)
+    if hashlib.sha256(data).hexdigest()!=digest:
+        raise ValueError("The source image has changed. Skip this question.")
+    with Image.open(io.BytesIO(data)) as src:
+        if src.width*src.height>40000000:
+            raise ValueError("Image too large. Skip this question.")
+        im=ImageOps.exif_transpose(src).convert("RGB")
+    def jpg(img,limit):
+        img.thumbnail((limit,limit))
+        buf=io.BytesIO()
+        img.save(buf,"JPEG",quality=91)
+        return 'data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
+    result={}
+    if zoom:
+        try:
+            import vision
+            boxes=vision.Detector().boxes(im,"face")
+            if boxes:
+                result["face"]=jpg(im.crop(max(boxes,key=lambda b:(b[2]-b[0])*(b[3]-b[1]))),512)
+        except (ImportError,ValueError,OSError,RuntimeError):
+            pass
+    result["image"]=jpg(im,1024)
+    return result
+
+
+_quick_lock=threading.Lock()
+
+
+def quick_action(d):
+    op=d.get("op","state")
+    with _quick_lock, database() as db:
+        row=db.execute("SELECT data FROM quick_session WHERE id=1").fetchone()
+        s=json.loads(row[0]) if row else None
+        if op=="start":
+            if s and len(s["answers"])<len(s["items"]):
+                raise ValueError("Resume the current review first.")
+            s=quick_plan(db,d.get("group","Mixed"),d.get("size",25))
+        elif not s:
+            if op=="state":
+                return {}
+            raise ValueError("Start a review first.")
+        elif op!="state":
+            i=len(s["answers"])
+            pos=d.get("index")
+            # A speculative fetch can arrive just after the preceding vote.
+            if op=="image" and type(pos) is int:
+                pos+=int(d.get("next") is True)
+            if type(pos) is not int or d.get("session")!=s["session"] or (pos!=i and not (op=="image" and pos==i+1)):
+                raise ValueError("This review has changed. Reopen Quick Review.")
+            if op=="image":
+                if pos>=len(s["items"]):
+                    raise ValueError("No pending image.")
+                item=s["items"][pos]
+                args=item["post"],item["digest"],bool(FACE_TAG.search(item["tag"]))
+            elif op=="answer" and i<len(s["items"]):
+                vote=d.get("vote")
+                item=s["items"][i]
+                if vote is not None:
+                    if type(vote) is not int or vote not in (-1,0,1):
+                        raise ValueError("Choose Yes, No or Unsure.")
+                    db.execute("INSERT INTO quick_votes VALUES(?,?,?,?)",
+                               (item["digest"],item["tag"],vote,s["session"]))
+                s["answers"].append(vote)
+            elif op=="undo" and i:
+                item=s["items"][i-1]
+                s["answers"].pop()
+                db.execute("DELETE FROM quick_votes WHERE digest=? AND tag=? AND session=?",
+                           (item["digest"],item["tag"],s["session"]))
+            else:
+                raise ValueError("No such review action.")
+        if op!="image":
+            if op!="state":
+                db.execute("INSERT OR REPLACE INTO quick_session VALUES(1,?)",(json.dumps(s),))
+                db.commit()
+            i=len(s["answers"])
+            n=len(s["items"])
+            state=dict(session=s["session"],group=s["group"],index=i,total=n)
+            if i<n:
+                state["tag"]=s["items"][i]["tag"]
+            else:
+                state["report"]=quick_report(db,s["session"])
+            if i:
+                last=s["items"][i-1]
+                state["last"]=dict(tag=last["tag"],score=last["score"],listed=last["listed"],vote=s["answers"][-1])
+            return state
+    # No database locks during network or image work.
+    return quick_image(*args)

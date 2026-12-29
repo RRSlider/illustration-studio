@@ -809,6 +809,46 @@ w.HTMLElement.prototype.scrollIntoView=()=>{}
  assert.equal(el('learnGraph').querySelectorAll('i').length,2)
  assert.match(el('learnCompare').textContent,/65.9%/)
  console.log('Learning dashboard, health, history and paused tags passed')
+ {
+  const old=w.fetch,seen=[],answers=[]
+  let started=false
+  w.fetch=async(url,opts)=>{
+   const d=JSON.parse(opts.body)
+   if(d.action!=='quickReview')return old(url,opts)
+   seen.push(d)
+   if(d.op==='start')started=true
+   if(d.op==='answer')answers.push(d.vote)
+   if(d.op==='undo')answers.pop()
+   const data=d.op==='image'?{image:'data:image/png;base64,AA==',face:'data:image/png;base64,AA=='}:
+    !started?{}:{session:'qa',group:'Face and eyes',total:2,index:answers.length,
+      tag:answers.length?'eyelashes':'blue_eyes',
+      last:answers.length?{vote:answers.at(-1),tag:'blue_eyes',listed:false,score:.44}:null,
+      report:answers.length===2?{images:5,counts:[[1,3,3],[2,3,3]]}:null}
+   return {ok:true,headers:{get:()=> 'application/json'},json:async()=>data}
+  }
+  const dial=el('qrDialog'),key=(key,extra={})=>dial.dispatchEvent(new w.KeyboardEvent('keydown',{key,...extra}))
+  await el('qrStart').onclick()
+  assert.match(el('qrQuestion').textContent,/blue eyes/)
+  assert.equal(el('qrLast').textContent,'')
+  assert.equal(el('qrFace').hidden,false)
+  assert(seen.some(d=>d.op==='image'&&d.next))
+  key('ArrowLeft');key('ArrowRight');await tick()
+  assert.deepEqual(answers,[-1])
+  assert.match(el('qrQuestion').textContent,/eyelashes/)
+  assert.match(el('qrLast').textContent,/44%/)
+  key('Escape');assert(!dial.open)
+  await el('qrResume').onclick()
+  key('z',{ctrlKey:true});await tick()
+  assert.deepEqual(answers,[])
+  assert.match(el('qrQuestion').textContent,/blue eyes/)
+  key('ArrowDown');await tick();key('ArrowRight');await tick()
+  assert.deepEqual(answers,[0,1])
+  assert.match(el('qrNotice').textContent,/After.*66.7%/)
+  await el('qrUndo').onclick();assert.equal(answers.length,1)
+  el('qrPause').click()
+  w.fetch=old
+  console.log('Quick Review, preload, advance, pause, resume, keyboard votes, results and undo passed')
+ }
  const origGapNet=w.fetch
  let gapRequest
  w.fetch=async(url,opts)=>{

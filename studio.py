@@ -354,6 +354,9 @@ def action(d):
     if a in ("characterManifest", "characterFile"):
         import postcheck
         return postcheck.character_manifest(d) if a == "characterManifest" else postcheck.character_file(d)
+    if a == "quickReview":
+        import postcheck
+        return postcheck.quick_action(d)
     if a == "learningDashboard":
         import batch
         return batch.dashboard()

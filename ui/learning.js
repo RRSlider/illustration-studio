@@ -529,3 +529,105 @@ function openBatch(links){
 }
 let matchOffset=0,matchStamp='',matchRequest=0,matchDebounce
 const matchParams=()=>({gid:num('matchGallery'),query:val('matchQuery'),filter:val('matchFilter'),cut:Math.min(100,Math.max(0,num('matchCut'))),offset:matchOffset})
+
+// Quick Review keeps only the previous, visible and upcoming previews in memory.
+;(()=>{
+ const dialog=$('qrDialog'), previews=new Map()
+ let state={},busy=false,ready=false,version=0
+ const active=()=>state.index<state.total
+ const request=(op,extra={})=>api('quickReview',{op,index:state.index,session:state.session,...extra})
+ const words=t=>t.replaceAll('_',' ')
+ const options=()=>{
+  $('qrSetup').hidden=active()
+  $('qrResume').hidden=!state.total
+  $('qrResume').textContent=active()?'Resume review · '+state.index+' / '+state.total:'View results or undo'
+  $('qrStatus').textContent=active()?state.group+' · Saved automatically':'Yes and No adjust future full-image scans. Unsure records no correction.'
+ }
+ function enable(value){
+  ready=value
+  for(const id of ['qrNo','qrYes','qrUnsure'])$(id).disabled=!value
+  $('qrUndo').disabled=busy||!state.index
+ }
+ function picture(next=false){
+  const i=state.index+Number(next)
+  if(!previews.has(i))previews.set(i,request('image',{next}).then(async p=>{
+   const img=new Image();img.src=p.image;await img.decode()
+   return p
+  }).catch(error=>({error})))
+  return previews.get(i)
+ }
+ function results({images,counts,unchanged}){
+  if(unchanged)return 'No Yes or No answers. Scores are unchanged.'
+  if(!images)return 'No matching held-out examples for the tags you changed. Your answers are saved.'
+  const pct=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—'
+  const fmt=([h,p,t])=>'Precision '+pct(h,p)+' · Recall '+pct(h,t)+' · F1 '+pct(2*h,p+t)
+  return 'Before   '+fmt(counts[0])+'\nAfter       '+fmt(counts[1])+'\n\nSame '+images+' held-out images, reviewed tag candidates only. Danbooru labels may be incomplete.'
+ }
+ async function display(){
+  const v=++version
+  options()
+  enable(false)
+  if(!dialog.open)return
+  const {index,total,tag,last}=state
+  $('qrCount').textContent=state.group+' · '+index+' of '+total+' done'
+  $('qrProgress').max=total;$('qrProgress').value=index
+  $('qrPause').textContent=active()?'Pause · Esc':'Done'
+  $('qrLast').textContent=last?'Previous · '+words(last.tag)+' · '+(last.vote===null?'Skipped':({'1':'Yes','0':'Unsure','-1':'No'})[last.vote])+' · Studio '+Math.round(100*last.score)+'% · '+(last.listed?'Listed by Danbooru':'Unlisted on Danbooru'):''
+  $('qrRetry').hidden=$('qrSkip').hidden=true
+  $('qrImages').hidden=$('qrAnswers').hidden=!active()
+  $('qrFull').hidden=$('qrFace').hidden=true
+  $('qrQuestion').textContent=active()?'Does this image show “'+words(tag)+'”?':'Review complete'
+  if(!active()){$('qrNotice').textContent=results(state.report);return}
+  for(const i of previews.keys())if(Math.abs(i-index)>1)previews.delete(i)
+  $('qrNotice').textContent='Loading image…'
+  const p=await picture()
+  if(v!==version||!dialog.open)return
+  if(p.error){
+   $('qrNotice').textContent=p.error.message
+   $('qrRetry').hidden=$('qrSkip').hidden=false
+   return
+  }
+  $('qrFull').src=p.image;$('qrFull').hidden=false
+  if(p.face){$('qrFace').src=p.face;$('qrFace').hidden=false}
+  $('qrNotice').textContent=''
+  enable(true)
+  if(index+1<total)picture(true)
+ }
+ async function change(op,extra={},show=true){
+  if(busy)return
+  const previous=state.session
+  busy=true;version++;enable(false)
+  $('qrStart').disabled=$('qrResume').disabled=true
+  try{
+   state=await request(op,extra)
+   if(previous!==state.session)previews.clear()
+   if(show&&state.total&&!dialog.open&&['start','state'].includes(op))dialog.showModal()
+  }catch(e){
+   $(dialog.open?'qrNotice':'qrStatus').textContent=e.message+' Close and reopen Quick Review to reload.'
+   return
+  }finally{
+   busy=false
+   $('qrStart').disabled=$('qrResume').disabled=false
+  }
+  await display()
+ }
+ $('quickPanel').ontoggle=()=>{if($('quickPanel').open)change('state',{},false)}
+ $('qrStart').onclick=()=>change('start',{size:num('qrSize'),group:val('qrGroup')})
+ $('qrResume').onclick=()=>change('state')
+ $('qrPause').onclick=()=>dialog.close()
+ dialog.onclose=()=>{version++;ready=false;previews.clear();for(const id of ['qrFull','qrFace'])$(id).removeAttribute('src')}
+ $('qrUndo').onclick=()=>change('undo')
+ $('qrRetry').onclick=()=>{previews.delete(state.index);display()}
+ $('qrSkip').onclick=()=>change('answer',{vote:null})
+ const keys={ArrowLeft:-1,ArrowDown:0,ArrowRight:1}
+ for(const [id,vote] of [['qrNo',-1],['qrUnsure',0],['qrYes',1]])$(id).onclick=()=>{if(ready)change('answer',{vote})}
+ dialog.addEventListener('keydown',e=>{
+  const undo=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'
+  if(!undo&&!(e.key in keys)&&e.key!=='Escape')return
+  e.preventDefault();e.stopPropagation()
+  if(e.repeat)return
+  if(e.key==='Escape')dialog.close()
+  else if(undo){if(state.index)change('undo')}
+  else if(ready)change('answer',{vote:keys[e.key]})
+ })
+})()
